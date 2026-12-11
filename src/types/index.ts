@@ -90,3 +90,58 @@ export interface ElementTag {
   description?: string;
   createdAt?: string;
 }
+
+// ---- Runware public catalog (see src/lib/runware/catalog.ts) ----
+
+export type RunwareModelStatus = "live" | "deprecated" | "coming-soon";
+
+export interface RunwareModel {
+  id: string;
+  air: string;
+  name: string;
+  status: RunwareModelStatus | string;
+  capabilities: string[];
+  creator?: string;
+  architecture?: string;
+  /** Output kind derived from capabilities; "other" = audio, text, 3D, tooling. */
+  outputKind: ModelMode | "other";
+}
+
+export interface PricingRate {
+  amount: number;
+  unit: string;
+  display: string;
+}
+
+export interface ModelPricing {
+  currency: string;
+  rates: PricingRate[];
+}
+
+/** One declarative constraint from the schema's `x-constraints`. */
+export interface Constraint {
+  operation: string;
+  parameters: string[];
+  scope?: string;
+  minimum?: number;
+  maximum?: number;
+}
+
+export interface ModelSizeOption {
+  title: string;
+  width: number;
+  height: number;
+}
+
+export interface RunwareModelSchema {
+  id: string;
+  air: string;
+  name: string;
+  pricing: ModelPricing | null;
+  modes: { id: string; inputs: string[] }[];
+  constraints: Constraint[];
+  /** Fixed width/height pairs the model accepts, when it restricts them. */
+  sizes: ModelSizeOption[];
+  /** Names of the request properties the model accepts. */
+  properties: string[];
+}
