@@ -2,6 +2,8 @@ import { createServerClient } from "@supabase/ssr";
 import type { AuthUser as User } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 
+import type { Database } from "@/types/database.types";
+
 // Refreshes the session and returns the response with updated cookies plus the
 // authenticated user. It does not redirect; the caller decides what to do.
 export async function updateSession(
@@ -9,7 +11,7 @@ export async function updateSession(
 ): Promise<{ response: NextResponse; user: User | null }> {
   let response = NextResponse.next({ request });
 
-  const supabase = createServerClient(
+  const supabase = createServerClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
