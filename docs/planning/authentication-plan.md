@@ -1,30 +1,48 @@
-# Planejamento: Autenticação do Boia
+# Planejamento: Autenticação do Boia (Supabase Auth)
 
 **Projeto:** Boia (clone do Boia.space)
-**Data:** 2026-11-24
-**Documento relacionado:** `runware-integration-plan.md`
-**Objetivo:** Implementar autenticação real (login/cadastro) com sessão persistente, habilitando multiusuário e tornândp possível o BYOK seguro (chave Runware criptografada por usuário).
+**Data:** 2026-11-24 · **Reconciliado com o Supabase em 2026-12-11** (v2)
+**Documentos relacionados:** `database-plan.md` (fonte de verdade de schema, RLS, Storage e Vault) e `runware-integration-plan.md`
+**Objetivo:** autenticação real (login/cadastro) com sessão persistente, habilitando multiusuário e o BYOK seguro (chave Runware por usuário, guardada no Supabase Vault).
+
+> **Divisão de responsabilidade entre os dois planos**
+> - Este documento: **fluxos de autenticação, sessão, proteção de rotas, Cache Components, BYOK (fluxo) e ordem de implementação**.
+> - `database-plan.md`: **tabelas, policies RLS, Storage, Vault (RPCs), triggers e consultas**. Não duplicar schema aqui; em caso de divergência, o plano de banco vence.
+>
+> **O que mudou em relação à v1 (Better Auth + Neon + Drizzle):**
+>
+> | Tema | v1 (descartada) | v2 (vigente) |
+> |---|---|---|
+> | Identidade e sessão | Better Auth, tabelas `user/session/account/verification` | **Supabase Auth** (`auth.users`) + `@supabase/ssr` |
+> | Banco | Neon + Drizzle | **Supabase Postgres** + migrations SQL (`supabase/migrations/`) |
+> | Hash de senha | argon2 (`@node-rs/argon2`) | gerenciado pelo Supabase Auth (nenhum pacote) |
+> | Rate limit de login | tabela `loginAttempt` | rate limits nativos do Supabase Auth |
+> | Chave Runware | AES-256-GCM + `RUNWARE_ENCRYPTION_KEY` | **Supabase Vault** via RPCs `service_role` |
+> | Autorização | `WHERE user_id = :uid` na aplicação | **RLS** no banco (`auth.uid()`) + filtro na app como defesa em profundidade |
+> | `verifySession()` | `auth.api.getSession()` | `supabase.auth.getUser()` |
+> | Rota `/api/auth/[...all]` | handler do Better Auth | **não existe**; usa-se `/auth/confirm` e `/auth/callback` (§5) |
+> | Pacotes | `better-auth`, `drizzle-orm`, `postgres`, `@node-rs/argon2` | `@supabase/supabase-js`, `@supabase/ssr` |
 
 ---
 
 ## 1. Contexto: por que autenticação agora
 
-O plano de integração Runware decidiu pela **Opção 3 (BYOK multiusuário)**. Isso exige responder à pergunta: *de quem é esta chave Runware?* Sem identidade do usuário, não há como:
+O plano de integração Runware decidiu pela **Opção 3 (BYOK multiusuário)**. Isso exige responder: *de quem é esta chave Runware?* Sem identidade do usuário, não há como:
 
 - Amarrar uma chave a uma pessoa
 - Impedir que um usuário leia as gerações de outro
 - Auditar quem gastou o quê
 - Decidir se a geração sai da conta do servidor ou da conta do usuário
 
-Além disso, o app hoje é uma SPA local com **todos os dados em `useState`** (gerações, projetos, elementos). Sem servidor, não há multiusuário possível.
+O app hoje é uma SPA local com **todos os dados em `useState`** (gerações, projetos, elementos). Sem servidor, não há multiusuário.
 
-**Pré-requisito:** a integração Runware (Fases 1-4) deve vir **antes** ou **junto** da auth, porque é a auth que torna o proxy seguro. A ordem está definida na §7.
+**Pré-requisito:** a integração Runware (Fases 1-4) deve vir **antes** ou **junto** da auth, porque é a auth que torna o proxy seguro. Ordem na §7.
 
 ---
 
 ## 2. Restrições do projeto (verificadas no código)
 
-Este é **Next.js 16.4.6** com **Cache Components habilitado**. Isso muda regrastradicionais:
+Este é **Next.js 16.4.6** com **Cache Components habilitado**:
 
 ```ts
 // next.config.ts (já existente)
@@ -35,170 +53,143 @@ const nextConfig: NextConfig = {
 };
 ```
 
+> Antes de escrever código de auth, ler o guia correspondente em `node_modules/next/dist/docs/` (regra do `AGENTS.md`: esta versão do Next tem breaking changes).
+
 ### 2.1 Consequências diretas
 
 | Regra | Implicação para a auth |
 |---|---|
-| `cookies()` só pode ser lido **dentro de `<Suspense>`** | A UI autenticada (header com avatar, saldo) precisa ficar atrás de uma boundary. Fora dela, é **erro de build**. |
-| `use cache` (público) **não pode** ler `cookies()` | Dados da sessão não podem ser cacheados no servidor com `use cache` puro |
-| `use cache: private` **pode** ler `cookies()` | Solução para ler a sessão com cache — mas o resultado fica **só no browser**, nunca no servidor |
-| `use cache` aceita `userId` como argumento | Para cachear no servidor, extraia o `userId` e passe como argumento |
+| `cookies()` só pode ser lido **dentro de `<Suspense>`** | A UI autenticada (header com avatar, saldo) fica atrás de uma boundary. Fora dela, é **erro de build**. Vale também para `createServerClient` do Supabase, que lê `cookies()`. |
+| `use cache` (público) **não pode** ler `cookies()` | O client do Supabase (que depende de cookies) não pode ser criado dentro de `use cache` puro |
+| `use cache: private` **pode** ler `cookies()` | Solução para ler a sessão com cache — o resultado fica **só no browser**, nunca no servidor |
+| `use cache` aceita `userId` como argumento | Para cachear no servidor, extraia o `userId` **antes** e passe como argumento; a query dentro não usa cookies (ver nota abaixo) |
 | `redirect()` dentro de `use cache: private` | Funciona — o `redirect` lança e não é cacheado |
 | `middleware.ts` → **deprecado**, agora é `proxy.ts` | Usar `src/proxy.ts` |
-| `export const instant = false` | escape para rotas que ainda não seguem as regras de cache |
+| `export const instant = false` | Escape para rotas que ainda não seguem as regras de cache |
+
+> **Nota (nova, por causa do Supabase):** dentro de um `use cache` normal não há cookies, logo não há sessão do usuário e as policies RLS veriam `anon`. Dados do usuário cacheados no servidor só funcionam com um client que **não dependa da sessão** (por exemplo `service_role` filtrando explicitamente por `userId`, com `cacheTag(userId)`). Como isso contorna o RLS, **o padrão é não cachear dados do usuário no servidor**: ler com o client da sessão (RLS ativo), sem `use cache`. Só usar a exceção para dados caros e comprovadamente seguros (ex.: catálogo de modelos, que é público).
 
 ### 2.2 O problema do `src/app/page.tsx` atual
 
 O arquivo é `"use client"` com 471 linhas, todo o estado da aplicação dentro dele. Isso **impede** a leitura de sessão no servidor.
 
-**Duas opções:**
-
 **Opção A — Manter tudo client-side, proteger só as rotas API**
 - A página continua `"use client"`
-- A sessão é verificada **apenas** nas Route Handlers (`/api/runware/*`)
-- O client busca o estado do usuário via `GET /api/auth/me`
-- **Prós:** mudança mínima, não quebra o layout existente, mais rápido de implementar
-- **Contras:** a página renderiza antes de saber se o usuário está logado → flash de conteúdo não-autenticado; cache components fica meio inerte
+- A sessão é verificada **apenas** nas Route Handlers (`/api/runware/*`) e nas Server Actions
+- O client busca o usuário via `GET /api/auth/me`
+- **Prós:** mudança mínima, mais rápido
+- **Contras:** a página renderiza antes de saber se o usuário está logado (flash); Cache Components fica meio inerte
 
 **Opção B — Migrar para Server Components com boundary**
-- `src/app/page.tsx` vira Server Component
-- Estado da UI (aba ativa, sidebar, composer) migra para Client Component filho
+- `src/app/page.tsx` vira Server Component; estado da UI migra para Client Component filho
 - Leitura de sessão no servidor, atrás de `<Suspense>`
-- **Prós:** padrão idiomático do Next 16, melhor com cache components, sem flash
-- **Contras:** refatoração grande do arquivo mais crítico do app
+- **Prós:** padrão idiomático do Next 16, sem flash
+- **Contras:** refatoração grande do arquivo mais crítico
 
-**Recomendação: Opção A como passo 1, migrar para B depois.** O plano de integração Runware já vai exigir mexer no `page.tsx`; fazer as duas coisas de uma vez aumenta o risco. A Opção A entrega multiusuário funcional; a B é otimização de performance/UX.
+**Recomendação (mantida): Opção A primeiro, B depois.** O proxy (§3, Decisão E) já impede que um visitante deslogado chegue a `/`, então o flash da Opção A é pequeno: a página só renderiza para quem tem sessão.
 
 ---
 
 ## 3. Decisões de arquitetura
 
-### Decisão A — Biblioteca de auth: **Better Auth**
+### Decisão A — Autenticação: **Supabase Auth**
 
-Comparação com as alternativas disponíveis:
+Substitui Better Auth. Motivos (detalhados no `database-plan.md` §0):
+- Uma única fonte de identidade: `auth.uid()` alimenta o RLS, o Storage e o Vault.
+- Sessão, hash de senha, reset de senha, verificação de e-mail, OAuth e rate limit já resolvidos e mantidos pelo provedor.
+- Zero tabelas de auth no nosso schema; o perfil vive em `public.users`, espelhado por trigger (`handle_auth_user`).
 
-| Lib | Versão | Prós | Contras |
-|---|---|---|---|
-| **Better Auth** | 1.7.28 | TypeScript-first, self-hosted, schema via Drizzle, funciona com qualquer DB, session cookie gerenciada, **plugins para API keys** | Mais novo que Auth.js |
-| Auth.js / NextAuth v5 | 4.24.15 | Maduro, muito exemplo | v5 em beta há anos, `next-auth` v4 é a estável mas é para Pages Router |
-| Clerk | 7.10.9 | Zero config, UI pronta | SaaS, dependency de terceiros, cobra |
-| Supabase | — | Completo | Precisa de projeto Supabase, vendor lock-in |
-| Auth0 | — | Corporativo | SaaS, caro |
-| **Custom (iron-session + bcrypt)** | — | Zero dependency, controle total | Mais código, mais risco de erro, sem social login |
+**Plano B abandonado:** `iron-session` + `bcrypt` foi o plano B da v1; com Supabase não faz sentido manter.
 
-**Escolhido: Better Auth.** Motivos:
-- É **self-hosted** — a sessão e os usuários ficam no nosso banco, sem vendor
-- Schema gerenciado (Drizzle), sem SQL manual
-- Tem plugin de **API key** — útil para futuro: o app poderia gerar uma chave de API própria para o usuário consumir
-- TypeScript-first, encaixa bem com o resto do projeto
-- `better-auth@1.7.28` é a versão `latest` estável
+**Métodos de login do MVP:** e-mail + senha. OAuth (Google) e magic link ficam para depois (§10) — o Supabase já suporta, é só configuração.
 
-**Alternativa de menor escopo, se o tempo apertar:** `iron-session` + `bcrypt` + tabelas próprias (o Next.js 16 docs usa exatamente `iron-session` como exemplo). ~150 linhas a mais de código, mas zero dependência externa de auth. Manter como **plano B**.
+### Decisão B — Banco de dados: **Supabase Postgres**
 
-### Decisão B — Banco de dados
+Ver `database-plan.md` (schema, RLS, triggers, Storage). Nada de ORM no MVP: `@supabase/supabase-js` com tipos gerados (`supabase gen types`). Drizzle fica opcional e não é necessário para auth.
 
-O app precisa de persistência para: usuários, sessões, chaves Runware criptografadas, gerações, projetos, elementos.
+### Decisão C — Onde a chave Runware fica: **Supabase Vault**
 
-| Opção | Quando usar |
-|---|---|
-| **PostgreSQL (Neon/Supabase)** | **Recomendado.** Servidor Postgres gerenciado, conexão via `postgres` (driver puro JS, edge-compatible). Neon tem free tier generoso. |
-| SQLite local | Só para dev. Não escala para multiusuário e complica deploy. |
-| Vercel Postgres | Depreciado — a Vercel migrou para Neon/Supabase |
-
-**Escolhido: PostgreSQL via Neon**, acessado com `postgres` (driver puro, sem binário nativo — evita dor de cabeça em serverless).
-
-**ORM: Drizzle ORM** (`drizzle-orm@0.45.4`). Tipado, leve, e o Better Auth tem integração oficial via `drizzleAdapter`.
-
-> **Nota:** a conexão com o banco **não** deve usar `use cache` com o mesmo lifecycle do catálogo público. Dados do usuário vão em funções separadas com tag por `userId`.
-
-### Decisão C — Onde a chave Runware fica
-
-Requisito: a chave do usuário nunca pode ser lida pelo browser, nem em trânsito além do necessário.
+Requisito: a chave do usuário nunca pode ser lida pelo browser.
 
 ```
-┌─────────────┐   POST /api/runware/generate    ┌──────────────────┐
-│   Browser   │ ───────────────────────────────> │  Next.js server  │
-│  (sem chave)│                                  │                  │
-└─────────────┘                                  │  1. verifySession│
-                                                 │  2. decrypt key  │
-                                                 │     (AES-256-GCM)│
-                                                 │  3. call Runware │
-                                                 └────────┬─────────┘
+┌─────────────┐   POST /api/runware/generate    ┌──────────────────────┐
+│   Browser   │ ───────────────────────────────> │  Next.js server      │
+│  (sem chave)│                                  │                      │
+└─────────────┘                                  │  1. verifySession()  │
+                                                 │  2. rpc read_runware │
+                                                 │     _key (service_   │
+                                                 │     role, Vault)     │
+                                                 │  3. call Runware     │
+                                                 └────────┬─────────────┘
                                                           │ Bearer key
                                                           v
                                                  api.runware.ai
 ```
 
-**Criptografia:** AES-256-GCM, chave mestra em `RUNWARE_ENCRYPTION_KEY` (env var, 32 bytes). O IV aleatório é armazenado junto ao ciphertext. Autenticado (GCM) → detecta adulteração.
+- A tabela `runware_credentials` guarda só `secret_id`, `key_hint`, `status`, `last_validated_at`, `balance_usd`.
+- `save_runware_key` e `read_runware_key` são `SECURITY DEFINER`, com `EXECUTE` apenas para `service_role`. O `userId` passado vem **sempre** de `supabase.auth.getUser()`, nunca do body.
+- Sem `RUNWARE_ENCRYPTION_KEY`, sem `src/lib/crypto.ts`. Rotação = `vault.update_secret` no mesmo `secret_id`.
+- Caveat (do plano de banco): o texto da chave aparece na memória do servidor durante a chamada à Runware. CSP, logs sem a chave e proteção da `service_role` continuam obrigatórios.
+- **Formatos de chave da Runware** (verificar ao implementar): validar com regex antes de salvar, para pegar erro de digitação.
 
-**Por que não guardar em texto plano?** Um dump do banco expõe todas as chaves. Com criptografia, o dump expõe apenas ciphertext inútil sem a env var.
+### Decisão D — Sessão: cookies do `@supabase/ssr`
 
-**Formatos de chave da Runware** (verificar ao implementar): `rw_live_...`, `rw_test_...`. Validar com regex antes de salvar, para pegar erro de digitação antes de gravar.
+O Supabase mantém `access_token` (JWT curto) + `refresh_token`; o `@supabase/ssr` os guarda em cookies e o proxy os renova a cada request.
 
-### Decisão D — Sessão: cookie httpOnly + banco
-
-**Database sessions** (não stateless), conforme a doc do Next.js:
-- O cookie guarda **apenas um ID de sessão cifrado**
-- Os dados da sessão ficam no banco
-- Permite: revogar sessões, "sair de todos os dispositivos", auditar último uso
-- O Better Auth gerencia isso nativamente
-
-**Configuração do cookie:**
-```ts
-{
-  httpOnly: true,       // JS não acessa
-  secure: true,         // só https
-  sameSite: "lax",      // padrão; "strict" se possível
-  path: "/",
-  maxAge: 30 * 24 * 60 * 60,  // 30 dias
-}
-```
-
-**Por que httpOnly é crítico aqui:** com `localStorage` (como está hoje), qualquer XSS lê a chave Runware. Com cookie httpOnly, o XSS **não** consegue ler o cookie — mas ainda pode fazer requisições autenticadas. Por isso: **CSP + sanitização de prompt** são necessários de qualquer forma (o prompt do usuário vai para a Runware).
+- **Revogação / "sair de todos os dispositivos":** `supabase.auth.signOut({ scope: "global" })`. A sessão é validada no servidor de auth por `getUser()`.
+- **Duração:** configurada no dashboard do Supabase (JWT expiry, tempo máximo/inatividade da sessão), não em código.
+- **Cookies não são `httpOnly` por padrão no `@supabase/ssr`**, porque o `createBrowserClient` precisa lê-los. *(Verificar na versão instalada.)* Isso muda a premissa da v1 ("XSS não lê a sessão"). Consequências e mitigação:
+  - Um XSS poderia ler o token de sessão. **CSP rigorosa (Fase F) passa a ser obrigatória, não opcional**, e o prompt do usuário é a principal superfície.
+  - Mitigação adicional: fazer **todo** login/cadastro/logout por Server Actions (o `createServerClient` define os cookies no servidor) e **não** usar o browser client para operações de auth; assim dá para restringir as opções do cookie (`sameSite: "lax"`, `secure`, e `httpOnly` se o browser client não for usado para dados).
+  - A chave Runware **não** depende disso: ela nunca está em cookie nem no browser, só no Vault.
 
 ### Decisão E — Rotas protegidas: `proxy.ts` + DAL
 
-**Duas camadas, como manda a doc:**
+**Duas camadas:**
 
-1. **`src/proxy.ts`** (substitui `middleware.ts` no Next 16) — *checagem otimista*
-   - Só lê o cookie (sem hit no banco) → rápido
-   - Redireciona para `/login` se não houver sessão
-   - É a **primeira** barreira, não a única
-
-2. **DAL (`src/lib/dal.ts`)** — *checagem segura*
-   - `verifySession()` valida a sessão no banco
-   - Chamado **dentro** de cada Route Handler, Server Action e DAL function
-   - É a barreira real
+1. **`src/proxy.ts`** (substitui `middleware.ts`) chama `updateSession` (`src/lib/supabase/proxy.ts`):
+   - renova os cookies de sessão em **toda** request que passa por ele;
+   - redireciona para `/login` se não houver usuário (checagem otimista);
+   - é a **primeira** barreira, não a única.
+2. **DAL (`src/lib/dal.ts`)** — checagem segura:
+   - `verifySession()` chama `supabase.auth.getUser()` (valida com o servidor de auth, ao contrário de `getSession()`, que só lê o cookie);
+   - chamada **dentro** de cada Route Handler, Server Action e função da DAL;
+   - é a barreira real. Mais o RLS no banco como terceira camada.
 
 > A doc é explícita: *"Proxy should not be your only line of defense"*.
 
-**Matcher do proxy (cuidado — o guia avisa):**
+**Mudança em relação à v1 — `/api/*` agora passa pelo proxy.** Na v1 recomendava-se deixar `/api/*` fora do matcher. Com Supabase, o refresh do token acontece no proxy; se as Route Handlers ficarem de fora, um access token expirado não é renovado e o handler vê o usuário como deslogado. Portanto:
+- `/api/*` **entra** no matcher só para **renovar a sessão**;
+- o proxy **não redireciona** `/api/*` (devolve a response normal); o 401 vem do `verifySession()` no handler.
+
 ```ts
 export const config = {
   matcher: [
-    "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };
 ```
-Sem o negative match, o proxy roda em todo request e bloqueia CSS/JS/imagens.
 
-**Exceção importante:** as rotas `/api/runware/*` **precisam** passar pelo proxy para pegar o 401 padronizado, mas a verificação real acontece no handler. Alternativa: deixar `/api/*` fora do matcher e proteger cada handler via DAL. **Recomendação:** deixar `/api/*` **fora** do matcher (evita que o proxy e a DAL fiquem duplicados) e proteger cada handler explicitamente.
+Rotas públicas (sem redirecionamento): `/login`, `/signup`, `/auth/*` (callbacks), `/v/:slug` (Vitrine, usuário `anon`).
 
 ### Decisão F — Cache Components: o padrão correto
 
-Seguindo `authentication-with-cache-components.md`:
+Seguindo `authentication-with-cache-components.md` (conferir em `node_modules/next/dist/docs/`):
 
 ```ts
-// src/lib/session.ts
+// src/lib/supabase/server.ts
 import "server-only";
 import { cookies } from "next/headers";
-import { cache } from "react";
+import { createServerClient } from "@supabase/ssr";
 
-export const getSession = cache(async () => {
-  const cookieStore = await cookies();
-  // Better Auth provides its own session helper
-  return auth.api.getSession({ headers: cookieStore });
-});
+export async function createClient() {
+  const cookieStore = await cookies(); // exige <Suspense> acima (Cache Components)
+  return createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    { cookies: { /* getAll / setAll sobre cookieStore */ } },
+  );
+}
 ```
 
 ```ts
@@ -206,120 +197,69 @@ export const getSession = cache(async () => {
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
 
 export const verifySession = cache(async () => {
-  const session = await getSession();
-  if (!session?.user) {
-    redirect("/login");
-  }
-  return { userId: session.user.id, user: session.user };
+  const supabase = await createClient();
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (error || !user) redirect("/login");
+  return { userId: user.id, email: user.email };
 });
 ```
 
-**Ponto crucial:** `cache()` do React deduplica **dentro de um render pass**. Em Server Actions e Route Handlers não funciona (não são render pass) — ali cada chamada roda. Isso é aceitável: são operações de leitura rápida.
+**Ponto crucial:** `cache()` do React deduplica **dentro de um render pass**. Em Server Actions e Route Handlers não deduplica — cada chamada roda (um round-trip ao servidor de auth). Aceitável; evitar chamar `verifySession()` mais de uma vez por handler.
 
-**`use cache: private`** — usar onde fizer sentido:
+> Route Handlers de `/api/*` não devem usar `redirect("/login")` (devolveriam 307 para um fetch). Prever uma variante `requireUser()` que **lança/retorna 401** para APIs, e `verifySession()` com redirect para páginas e Server Actions de formulário.
+
+**`use cache: private`** para o perfil leve exibido no header:
+
 ```ts
-// src/lib/dal.ts
 export async function getCurrentUser() {
   "use cache: private";
   cacheLife({ stale: 60 });
-  const session = await getSession();
-  if (!session?.user) redirect("/login");
-  return { id: session.user.id, name: session.user.name };
+  const { userId } = await verifySession();
+  // ler public.users com o client da sessão (RLS: self)
 }
 ```
-Cuidado: `use cache: private` guarda o resultado **só no browser**. Para dados que precisam ficar no servidor (ex.: o saldo Runware do usuário), extraia o `userId` e passe para um `use cache` normal com `cacheTag`.
 
-**Nunca** colocar `email`, `apiKey` ou PII em `cacheTag` — as tags são gravadas em texto plano.
+Resultado fica **só no browser**. Saldo Runware e demais dados do usuário: ver a nota da §2.1 (sem cache de servidor por padrão).
+
+**Nunca** colocar `email`, chave ou PII em `cacheTag` — as tags são gravadas em texto plano.
 
 ### Decisão G — `export const instant = false`
 
-O guia de migração recomenda aplicar isso nas rotas que ainda não seguem as regras de cache, para o build passar e ir convertendo aos poucos.
-
-**Aplicar em:** `src/app/page.tsx` (que é `"use client"` com `Math.random()` no `handleGenerate` — **`Math.random()` durante prerender é erro de build** que o `instant = false` **não** resolve).
-
-> **Atenção — isso é um problema já existente, não de auth:** `page.tsx` linha 208 tem `seed: Math.floor(Math.random() * 99999999)` dentro do `handleGenerate`, que roda no client, então está OK. Mas `INITIAL_GENERATIONS` etc. são estáticos. Vou verificar no momento da implementação com `next build`.
+Aplicar nas rotas que ainda não seguem as regras de cache, para o build passar e converter aos poucos. `Math.random()` no prerender é erro de build que o `instant = false` **não** resolve; `page.tsx` só o usa dentro de `handleGenerate` (client, em evento), então está OK — confirmar com `next build` na implementação.
 
 ---
 
-## 4. Esquema de dados
+## 4. Modelo de dados
 
-### 4.1 Tabelas de auth (geradas pelo Better Auth)
+**Fonte de verdade: `database-plan.md` §3–§5.** Resumo do que a auth usa:
 
-```ts
-// src/lib/db/schema.ts (gerado/gerenciado pelo Better Auth)
-user: {
-  id, name, email, emailVerified, image,
-  createdAt, updatedAt
-}
+| Objeto | Origem | Uso na auth |
+|---|---|---|
+| `auth.users` | Supabase Auth (gerenciado) | identidade, e-mail, metadados (`name`, `avatar_url`) |
+| `public.users` | trigger `handle_auth_user` (insert e update em `auth.users`) | perfil lido pela UI (`UserMenu`); RLS: self |
+| `public.runware_credentials` | `database-plan.md` §4 | `key_hint`, `status`, `balance_usd` para a UI; escrita só via RPC |
+| `vault.secrets` | Supabase Vault | a chave Runware em si |
 
-session: {
-  id, userId, token, expiresAt, ipAddress, userAgent
-}
+Não há tabelas de `session`, `account` ou `verification` (v1 §4.1 removida) nem `loginAttempt`.
 
-account: {          // provedores OAuth (futuro)
-  id, userId, accountId, providerId, accessToken, refreshToken, ...
-}
+### 4.1 Onde cada acesso acontece
 
-verification: {     // magic link, reset de senha
-  id, identifier, value, expiresAt
-}
-```
-
-### 4.2 Tabelas do domínio
-
-```ts
-runwareCredential: {
-  id,
-  userId,              // FK → user.id, UNIQUE
-  encryptedKey,        // ciphertext AES-256-GCM
-  iv,                  // 12 bytes, base64
-  keyHint,             // últimos 4 chars, para UI ("...a3f9")
-  status: "active" | "invalid" | "disabled",
-  lastValidatedAt,
-  createdAt, updatedAt
-}
-
-generation: {
-  id, userId, projectId?, modelId, modelAir,
-  prompt, negativePrompt?,
-  type: "image" | "video",
-  imageUrl?, videoUrl?,
-  cost, costBrl, seed,
-  dimensions?, aspectRatio?, quality?,
-  status: "processing" | "ready" | "failed",
-  taskUUID,              // ← para consultar o status no Runware
-  isFavorite, createdAt, updatedAt
-}
-
-project: {
-  id, userId, name, isPrivate, coverUrl?, createdAt, updatedAt
-}
-
-element: {
-  id, userId, name, version, handle, kind, status,
-  triggerTag, avatarUrl?, description?, createdAt, updatedAt
-}
-
-elementImage: {
-  id, elementId, originalUrl, thumbUrl?, createdAt
-}
-```
-
-> **Nota sobre `element` e `elementImage`:** os elementos do app (Rapaz, Feirante, etc.) são Currently mockados com URLs do Unsplash. Ao persistir, as imagens devem ir para o **media storage da Runware** ou um storage próprio (Fase 5 do plano de integração). Por enquanto, guardar a URL.
-
-### 4.3 Onde cada tabela é acessada
-
-**Regra da doc de Data Security:** *"only the Data Access Layer should access `process.env`"* e *"database packages and environment variables are not imported outside the Data Access Layer"*.
+**Regra da doc de Data Security:** *"only the Data Access Layer should access `process.env`"* e pacotes de banco/segredo **não** são importados fora da DAL.
 
 ```
-src/lib/db/index.ts      → conexão (server-only)
-src/lib/db/schema.ts     → tabelas
-src/lib/dal.ts           → ÚNICO lugar que importa db + verifica sessão
-src/lib/runware/*.ts     → client Runware (server-only)
-src/app/api/**/route.ts  → chama a DAL, nunca importa db direto
+src/lib/supabase/server.ts   → client da sessão (anon key + cookies), server-only
+src/lib/supabase/client.ts   → createBrowserClient (anon key), só para componentes client
+src/lib/supabase/admin.ts    → client service_role, server-only; ÚNICO uso: RPCs do Vault e jobs
+src/lib/supabase/proxy.ts    → updateSession (chamado por src/proxy.ts)
+src/lib/dal.ts               → verifySession / requireUser + queries; único lugar que usa supabaseAdmin
+src/lib/runware/*.ts         → client Runware (server-only)
+src/app/api/**/route.ts      → chama a DAL; nunca importa o admin client direto
 ```
+
+**Regras de ouro (herdadas do plano de banco):** `service_role` nunca no browser; `anon` key pública é aceitável porque a segurança vem do RLS; `user_id` do body **nunca** decide permissão.
 
 ---
 
@@ -334,12 +274,12 @@ src/
 │   │   ├── login/page.tsx
 │   │   └── signup/page.tsx
 │   ├── (app)/
-│   │   └── layout.tsx                # ← shell autenticado (Sidebar + header)
-│   ├── login/page.tsx                # redirect → (auth)/login
-│   ├── signup/page.tsx
+│   │   └── layout.tsx                # shell autenticado (Sidebar + header)
+│   ├── auth/
+│   │   ├── confirm/route.ts          # verifyOtp (token_hash) — confirmação de e-mail / recovery
+│   │   └── callback/route.ts         # exchangeCodeForSession (OAuth/PKCE, futuro)
 │   └── api/
-│       ├── auth/[...all]/route.ts    # ← handler do Better Auth
-│       ├── auth/session/route.ts     # GET me / DELETE logout
+│       ├── auth/me/route.ts          # GET usuário atual (Opção A: client busca estado)
 │       ├── runware/
 │       │   ├── models/route.ts
 │       │   ├── schemas/[id]/route.ts
@@ -349,28 +289,28 @@ src/
 │       ├── generations/route.ts
 │       ├── projects/route.ts
 │       └── elements/route.ts
+├── actions/
+│   └── auth.ts                       # Server Actions: signup, login, logout (+ reset, futuro)
 ├── components/
 │   ├── auth/
 │   │   ├── LoginForm.tsx             # 'use client' + useActionState
 │   │   ├── SignupForm.tsx
 │   │   └── UserMenu.tsx              # avatar + logout
 │   └── ...
-└── lib/
-    ├── auth.ts                       # ← instância do Better Auth (server-only)
-    ├── auth-client.ts                # ← client-side hooks (não server-only!)
-    ├── dal.ts                        # ← verifySession + queries (server-only)
-    ├── db/
-    │   ├── index.ts
-    │   └── schema.ts
-    ├── crypto.ts                     # ← AES-256-GCM (server-only)
-    ├── validation.ts                 # ← schemas zod
-    └── runware/
-        ├── client.ts
-        ├── catalog.ts
-        └── generate.ts
+├── lib/
+│   ├── supabase/ (server, client, admin, proxy)
+│   ├── dal.ts
+│   ├── validation.ts                 # schemas zod
+│   └── runware/ (client, catalog, generate)
+├── types/
+│   └── database.types.ts             # supabase gen types
+supabase/
+└── migrations/0001_initial_schema.sql
 ```
 
-**Ponto crítico: `auth-client.ts` vs `auth.ts`.** O `auth.ts` (instância do servidor) **não** pode ser importado por Client Components. O `auth-client.ts` é um módulo separado e leve. Misturar os dois causa vazamento de segredo.
+Removidos em relação à v1: `src/lib/auth.ts`, `src/lib/auth-client.ts`, `src/lib/db/*`, `src/lib/crypto.ts`, `api/auth/[...all]`, `api/auth/session`.
+
+**Ponto crítico:** `server.ts` e `admin.ts` são `server-only`; `client.ts` é o único importável por Client Components. O `admin.ts` jamais pode ser alcançado por um import de componente client (vazaria a `service_role`).
 
 ---
 
@@ -379,37 +319,38 @@ src/
 ### 6.1 Cadastro
 
 ```
-1. Usuário preenche nome/email/senha no <SignupForm>
-2. form action → Server Action (signup)
-3. Server Action valida com Zod (name ≥ 2, email válido, senha ≥ 8 + 1 letra + 1 número + 1 especial)
-4. better-auth: hash da senha (argon2) + cria user + session
-5. Server Action redireciona → /
+1. Usuário preenche nome/e-mail/senha no <SignupForm>
+2. form action → Server Action `signup`
+3. Zod valida (name ≥ 2, e-mail válido, senha ≥ 8 + 1 letra + 1 número + 1 especial)
+4. supabase.auth.signUp({ email, password, options: { data: { name }, emailRedirectTo } })
+5. Trigger handle_auth_user cria public.users
+6. MVP ("Confirm email" desligado): sessão criada na hora → redirect /
+   Futuro (se ligado): tela "verifique seu e-mail" → link → /auth/confirm (verifyOtp) → /
 ```
 
-**Por que Server Action e não fetch no client?**
-- A senha nunca passa pelo JavaScript do browser além do submit do form
-- `useActionState` dá o estado de loading + erros de graça
-- O `redirect()` funciona no servidor
+**Por que Server Action:** a senha só passa pelo submit do form; `useActionState` dá loading e erros; `redirect()` roda no servidor; os cookies são definidos no servidor (ver Decisão D).
+
+> A política de senha precisa existir **também** no dashboard do Supabase (comprimento mínimo e requisitos), pois o Zod no client/Server Action não impede chamadas diretas à API do Auth.
 
 ### 6.2 Login
 
 ```
-1. <LoginForm> → Server Action (login)
+1. <LoginForm> → Server Action `login`
 2. Zod valida formato
-3. better-auth verifica credenciais
-4. Cria session no banco + cookie httpOnly
+3. supabase.auth.signInWithPassword({ email, password })
+4. Cookies de sessão gravados pelo createServerClient
 5. redirect → /
 ```
 
-**Enumeração de usuário:** retornar **a mesma mensagem** para "e-mail não existe" e "senha errada". Nunca revelar se um e-mail está cadastrado.
+**Enumeração de usuário:** mesma mensagem para "e-mail não existe" e "senha errada" (`Invalid login credentials` → texto genérico em PT). O `signUp` com e-mail já cadastrado também não deve revelar a existência da conta (com "Confirm email" ligado o Supabase já se comporta assim).
 
-**Rate limiting no login:** 5 tentativas por e-mail por 15 min. Um login brute-force é o vetor mais óbvio. Implementação: tabela `loginAttempt` ou contador em memória (memória não funciona em serverless — precisa do banco).
+**Rate limiting:** usar os limites nativos do Supabase Auth (tentativas de login/sign-up/e-mail por hora e por IP) configurados no dashboard. Não implementar `loginAttempt`. Limites por usuário nas rotas de **geração** (custo) continuam sendo nossa responsabilidade (Fase F).
 
 ### 6.3 Logout
 
 ```
-1. UserMenu → Server Action (logout)
-2. better-auth: invalida a session no banco + limpa o cookie
+1. UserMenu → Server Action `logout`
+2. supabase.auth.signOut()          # "sair de todos os dispositivos" = scope: "global"
 3. redirect → /login
 ```
 
@@ -417,73 +358,99 @@ src/
 
 ```
 1. RunwareConfigModal (client) → POST /api/runware/credential
-2. Route Handler: verifySession() → 401 se não autenticado
+2. Route Handler: requireUser() → 401 se não autenticado
 3. Valida formato da chave (regex)
-4. **Testa a chave** contra a Runware: POST api.runware.ai/v1 { taskType: "accountManagement", operation: "getDetails" }
-   - Se 401 → a chave é inválida → 422 "Chave inválida"
-   - Se OK → guarda o balance retornado
-5. Criptografa (AES-256-GCM) e salva no banco, amarrada ao userId
-6. Retorna { keyHint, balance } — **nunca a chave**
+4. Testa a chave: POST api.runware.ai/v1 { taskType: "accountManagement", operation: "getDetails" }
+   - 401 → 422 "Chave inválida"
+   - OK → guarda o balance
+5. supabaseAdmin.rpc("save_runware_key", { p_user_id: user.id, p_key, p_key_hint })
+   (userId vem de getUser(), nunca do body)
+6. Atualiza runware_credentials.balance_usd / last_validated_at / status
+7. Retorna { keyHint, balance } — nunca a chave
 ```
 
-**Validar antes de salvar** é essential: evita guardar lixo e dá feedback imediato ao usuário.
+Validar antes de salvar evita guardar lixo e dá feedback imediato.
 
 ### 6.5 Geração (com BYOK)
 
 ```
-1. Client → POST /api/runware/generate { prompt, model, ... }
+1. Client → POST /api/runware/generate { prompt, model, projectId, ... }
 2. Route Handler:
-   a. verifySession()                          → 401
-   b. busca credential do userId (decifra)    → 404 "nenhuma chave configurada"
-   c. constrói task a partir do schema do modelo
-   d. POST api.runware.ai/v1 com a chave do usuário
-   e. faz polling se async
-   f. salva a generation no banco (userId)
-   g. retorna a GenerationItem
+   a. requireUser()                                   → 401
+   b. supabaseAdmin.rpc("read_runware_key", user.id)  → 404 "nenhuma chave configurada"
+   c. resolve o projeto: se `projectId` vier, valida que o usuário é membro (RLS/helper) → 403;
+      se não vier, cria um "Novo projeto" (generations.project_id é NOT NULL) e usa o id criado
+   d. constrói a task a partir do schema do modelo
+   e. POST api.runware.ai/v1 com a chave do usuário
+   f. polling se async
+   g. grava a generation (status "generating" com task_uuid → "ready", image_url como fallback, media_synced=false)
+      - se a Runware devolver 401: marca runware_credentials.status = 'invalid' (via admin, na DAL) e responde 422
+   h. reenvia a mídia ao bucket privado `generations` (imagem síncrono; vídeo assíncrono) e preenche image_path/media_synced
+   i. retorna a GenerationItem (URL assinada gerada na leitura)
 3. Client: adiciona à galeria, atualiza saldo
 ```
+
+O INSERT em `generations` usa o client da sessão (RLS exige `user_id = auth.uid()` e membro do projeto); a `service_role` é usada **só** na leitura da chave.
+
+#### 6.5.1 Retomada de geração (decidido em 2026-12-11)
+
+A request de `generate` pode morrer (timeout, aba fechada), sobretudo em vídeo. A linha em `generations` já existe com `status = 'generating'` e `task_uuid`. Quem conclui é uma rota de retomada:
+
+```
+GET /api/generations/[id]/status   (polling do client, com backoff)
+1. requireUser(); lê a generation (RLS: só o autor)
+2. se status != 'generating' → devolve o estado atual
+3. rpc read_runware_key → Runware { taskType: "getResponse", taskUUID: task_uuid }
+4. processing → devolve { status: "generating", progress }
+   success    → grava image_url/video_url, reenvia ao Storage (imagem síncrono; vídeo conforme o deploy),
+                preenche *_path, media_synced, cost_usd, seed; status = 'ready'
+   error      → status = 'failed'
+5. A operação é idempotente: duas chamadas simultâneas não podem duplicar o reupload
+   (reivindicar a linha com update ... where status = 'generating' e media_synced = false).
+```
+
+Gerações presas em `generating` há mais que um limite (ex.: 30 min) são marcadas `failed` por job de manutenção (Fase F6).
 
 ### 6.6 Saldo
 
 ```
 GET /api/runware/account
-→ verifySession()
-→ decifra a chave
-→ accountManagement/getDetails → balance
+→ requireUser()
+→ rpc read_runware_key → accountManagement/getDetails → balance
+→ atualiza runware_credentials.balance_usd
 → { balance, credits, brl }
 ```
-
-Cada geração debita o saldo real — o header deve refletir o saldo real, não um número inventado.
 
 ---
 
 ## 7. Ordem de implementação
 
-### Fase A — Fundação da auth (sem mexer na UI existente)
+### Fase A — Fundação Supabase + auth (sem mexer na UI existente)
 
 | # | Tarefa | Entrega |
 |---|---|---|
-| A1 | Dependências | `better-auth`, `drizzle-orm`, `postgres`, `zod`, `argon2` |
-| A2 | `.env.local` + `.env.example` | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `RUNWARE_ENCRYPTION_KEY` |
-| A3 | Schema Drizzle + migration | Tabelas de auth + domínio |
-| A4 | `src/lib/auth.ts` | Instância Better Auth com `drizzleAdapter` |
-| A5 | `src/lib/auth-client.ts` | Hooks client-side |
-| A6 | `src/app/api/auth/[...all]/route.ts` | Handler do Better Auth |
-| A7 | `src/lib/dal.ts` | `verifySession()`, `getCurrentUser()` |
-| A8 | **Teste**: signup → session → `/api/auth/session` retorna o user | Prova que a base funciona |
+| A1 | Criar projeto Supabase (e `supabase init` / `supabase start` local) **e conferir o Vault**: habilitado, assinaturas de `vault.create_secret/update_secret/delete_secret`, view `vault.decrypted_secrets` e permissão para a FK `runware_credentials.secret_id → vault.secrets` | projeto + dev local + Vault validado (a migration depende dele) |
+| A2 | Dependências | `@supabase/supabase-js`, `@supabase/ssr`, `zod` |
+| A3 | `.env.local` + `.env.example` | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY` |
+| A4 | Aplicar `supabase/migrations/0001_initial_schema.sql` | tabelas, RLS, triggers, buckets, Vault |
+| A5 | Configurar Auth no dashboard | Site URL `http://localhost:3000`, redirect `http://localhost:3000/**`, "Confirm email" **desligado**, signups abertos, política de senha, rate limits (§11) |
+| A6 | `src/lib/supabase/{server,client,admin,proxy}.ts` | clients |
+| A7 | `src/lib/dal.ts` | `verifySession()`, `requireUser()` |
+| A8 | `supabase gen types` → `src/types/database.types.ts` | tipos |
+| A9 | **Teste:** signup → `public.users` criado pelo trigger → `getUser()` retorna o usuário | prova que a base funciona |
 
-**Critério de aceite:** `curl` cria um usuário, faz login, e o cookie de sessão funciona.
+**Critério de aceite:** criar usuário, logar, e uma query com a sessão enxerga só as linhas do próprio usuário (RLS); com `anon` não enxerga nada.
 
 ### Fase B — UI de login/cadastro
 
 | # | Tarefa |
 |---|---|
 | B1 | `(auth)/layout.tsx` — layout visual próprio (sem sidebar) |
-| B2 | `LoginForm.tsx` com `useActionState` |
-| B3 | `SignupForm.tsx` com `useActionState` |
+| B2 | `LoginForm.tsx` com `useActionState` + Server Action `login` |
+| B3 | `SignupForm.tsx` + Server Action `signup` |
 | B4 | Validação Zod compartilhada em `src/lib/validation.ts` |
-| B5 | Rate limiting no login (tabela `loginAttempt`) |
-| B6 | Mensagem genérica para credencial inválida |
+| B5 | *(adiado, e-mail desligado no MVP)* `/auth/confirm` (verifyOtp) e telas de "verifique seu e-mail" |
+| B6 | Mensagens genéricas para credencial inválida |
 
 **Critério de aceite:** fluxo completo de cadastro e login na UI, com erros inline.
 
@@ -491,68 +458,67 @@ Cada geração debita o saldo real — o header deve refletir o saldo real, não
 
 | # | Tarefa |
 |---|---|
-| C1 | `src/proxy.ts` — redirect otimista + matcher correto |
-| C2 | `verifySession()` em todas as Route Handlers de `/api/runware/*` |
-| C3 | `verifySession()` nos Server Actions de mutação |
+| C1 | `src/proxy.ts` — `updateSession` + redirect otimista + matcher (inclui `/api/*` só para refresh) |
+| C2 | `requireUser()` em todas as Route Handlers de `/api/runware/*` |
+| C3 | `verifySession()` nas Server Actions de mutação |
 | C4 | `UserMenu.tsx` no header (dentro de `<Suspense>`) |
 | C5 | Migrar `page.tsx` para `(app)/layout.tsx` com shell autenticado |
 
-**Critério de aceite:** sem sessão, `POST /api/runware/generate` → 401. Com sessão → 200.
+**Critério de aceite:** sem sessão, `POST /api/runware/generate` → 401; com sessão → 200; token expirado é renovado pelo proxy.
 
-### Fase D — BYOK seguro
+### Fase D — BYOK seguro (Vault)
 
 | # | Tarefa |
 |---|---|
-| D1 | `src/lib/crypto.ts` — AES-256-GCM |
-| D2 | `src/app/api/runware/credential/route.ts` — POST/DELETE |
+| D1 | *(movido para A1)* Revalidar o Vault em produção, se o ambiente mudar |
+| D2 | `src/app/api/runware/credential/route.ts` — POST/DELETE via RPCs |
 | D3 | Validação da chave contra a Runware antes de salvar |
 | D4 | `RunwareConfigModal` — conecta ao backend, mostra saldo real, **remove o `localStorage`** |
-| D5 | `src/lib/dal.ts` — `getRunwareCredential(userId)` |
+| D5 | `src/lib/dal.ts` — `getRunwareKey(userId)` (único chamador do RPC) |
 
-**Critério de aceite:** a chave é salva cifrada, não aparece no HTML nem em nenhuma resposta da API.
+**Critério de aceite:** a chave é salva no Vault, não aparece no HTML nem em resposta da API, e `read_runware_key` falha para `authenticated`/`anon`.
 
 ### Fase E — Persistência do domínio
 
 | # | Tarefa |
 |---|---|
-| E1 | CRUD de `generation` |
-| E2 | CRUD de `project` |
-| E3 | CRUD de `element` + `elementImage` |
-| E4 | Migrar `page.tsx` de `useState` para fetch ao banco |
+| E1 | CRUD de `generations` (+ rota de retomada `/api/generations/[id]/status`, reupload ao Storage, URLs assinadas) |
+| E2 | CRUD de `projects` / `project_members` |
+| E3 | CRUD de `elements` + `element_images` + `project_elements` |
+| E4 | Migrar `page.tsx` de `useState` para dados do banco |
 
-**Critério de aceite:** recarregar a página mantém tudo. Usuário A não vê os dados do usuário B.
+**Critério de aceite:** recarregar a página mantém tudo. Usuário A não vê os dados do usuário B (verificado por RLS, não só pela app).
 
 ### Fase F — Endurecimento
 
 | # | Tarefa |
 |---|---|
-| F1 | CSP (`next.config.ts` → `headers()`) |
+| F1 | **CSP** (`next.config.ts` → `headers()`) — obrigatória, ver Decisão D |
 | F2 | Rate limiting nas rotas de geração (custo!) |
-| F3 | Rotação de `RUNWARE_ENCRYPTION_KEY` (versionar no ciphertext) |
-| F4 | Logs sem PII (nunca logar a chave Runware) |
-| F5 | Testes:矩阵 de autorização (A não acessa dados de B) |
+| F3 | Rotação da chave (via `vault.update_secret`) e runbook da `service_role` |
+| F4 | Logs sem PII (nunca logar a chave Runware nem tokens) |
+| F5 | Testes: matriz de autorização (A não acessa dados de B; `anon` só vê a Vitrine) |
+| F6 | Job/Edge Function de limpeza de órfãos no Storage |
 
 ---
 
 ## 8. Dependências
 
 ```bash
-npm i better-auth drizzle-orm postgres zod @node-rs/argon2
-npm i -D drizzle-kit
+npm i @supabase/supabase-js @supabase/ssr zod
+npm i -D supabase          # CLI: migrations, gen types, supabase start
 ```
 
-**Versões verificadas hoje:**
+Removidos da v1: `better-auth`, `drizzle-orm`, `postgres`, `@node-rs/argon2`, `drizzle-kit`. **Verificar versões no momento da instalação** (`npm view <pacote> version`); as versões listadas na v1 não se aplicam.
 
-| Pacote | Versão |
-|---|---|
-| `better-auth` | 1.7.28 |
-| `drizzle-orm` | 0.45.4 |
-| `postgres` | 4.1.1 |
-| `zod` | 4.6.7 |
-| `@node-rs/argon2` | 2.2.2 |
-| `drizzle-kit` | (dev) |
+**Variáveis de ambiente**
 
-> `argon2` (`@node-rs/argon2`) em vez de `bcrypt` — mais moderno, sem gargalo de 72 bytes, e é o default do Better Auth. É um binário nativo: verificar se o runtime de deploy (Vercel Edge vs Node) suporta. Se der problema, trocar por `bcryptjs` (JS puro, mais lento).
+| Variável | Onde | Observação |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | client + server | pública |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | client + server | pública; segurança vem do RLS |
+| `SUPABASE_SERVICE_ROLE_KEY` | **só servidor** | bypassa RLS; nunca com prefixo `NEXT_PUBLIC_` |
+| ~~`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `DATABASE_URL`, `RUNWARE_ENCRYPTION_KEY`~~ | — | removidas |
 
 ---
 
@@ -560,39 +526,52 @@ npm i -D drizzle-kit
 
 | Risco | Impacto | Mitigação |
 |---|---|---|
-| **Chave Runware vazada** | 🔴 Crítico | Cifrada em repouso (AES-256-GCM); nunca em resposta de API; nunca em log; `localStorage` removido |
-| Vazamento de sessão por XSS | 🔴 Alto | Cookie httpOnly + `sameSite` + CSP; o conteúdo do prompt é a principal superfície de XSS |
-| **IDOR** (usuário A vê gerações do B) | 🔴 Alto | Toda query filtra por `userId` vindo do `verifySession()`, **nunca** do body da request |
-| Brute force no login | 🟡 Médio | Rate limiting por e-mail; mensagem genérica |
-| Custo descontrolado (geração em massa) | 🟡 Médio | Rate limiting por usuário em `/api/runware/generate`; opcionalmente cota diária |
-| `Math.random()` no prerender quebra o build | 🟡 Médio | `export const instant = false` + mover para Client Component |
-| Cache Components × sessão | 🟡 Médio | Seguir `use cache: private` para sessão; `use cache` + `cacheTag(userId)` para dados do usuário |
-| Neon free tier estourar | 🟢 Baixo | Pooled connections; `postgres` com `max: 1` em serverless |
+| **Chave Runware vazada** | 🔴 Crítico | Vault; RPCs só para `service_role`; nunca em resposta de API nem em log; `localStorage` removido |
+| **Vazamento da `service_role`** | 🔴 Crítico | Só em `admin.ts` (`server-only`), sem prefixo `NEXT_PUBLIC_`, nunca importada por componente client; segredo só nas envs do deploy |
+| Roubo de sessão por XSS | 🔴 Alto | Cookies do `@supabase/ssr` podem não ser `httpOnly` (Decisão D): CSP obrigatória, auth só por Server Actions, sanitizar prompt |
+| **IDOR** (A vê gerações de B) | 🔴 Alto | RLS no banco (`auth.uid()`) + filtro por `userId` do `getUser()` na app; `user_id` do body nunca é aceito |
+| Policy RLS errada/ausente | 🔴 Alto | `ENABLE ROW LEVEL SECURITY` em toda tabela; testes F5 com clientes `anon` e de outro usuário |
+| Proxy não renova token em `/api/*` | 🟡 Médio | Incluir `/api/*` no matcher só para refresh (Decisão E) |
+| Brute force no login | 🟡 Médio | Rate limits nativos do Supabase Auth; mensagem genérica |
+| Custo descontrado (geração em massa) | 🟡 Médio | Rate limiting por usuário em `/api/runware/generate`; opcionalmente cota diária |
+| `getSession()` usado no servidor por engano | 🟡 Médio | Só `getUser()` no servidor; revisar em code review |
+| Cache Components × sessão | 🟡 Médio | `use cache: private` para o perfil; sem cache de servidor para dados do usuário (§2.1) |
+| Dependência do Supabase (lock-in, cota, disponibilidade) | 🟡 Médio | Schema em SQL versionado em `supabase/migrations/`; Postgres portável; Auth e Vault são os pontos de acoplamento |
+| Mídia órfã no Storage | 🟢 Baixo | Job de limpeza (F6) |
 | Migração do `page.tsx` quebrar a UI | 🟢 Baixo | Fazer por último (Fase E), com a UI já estável |
 
 ---
 
 ## 10. O que este plano NÃO faz
 
-- **Não implementa OAuth/Google login** — fica para depois (o Better Auth tem `socialProviders` pronto)
-- **Não implementa 2FA**
-- **Não implementa recuperação de senha por email** — precisa de provider de email (Resend/Postmark)
-- **Não migra os projetos/elementos mockados para o banco imediatamente** — Fase E
-- **Não faz a integração Runware** — isso é o `runware-integration-plan.md`
+- **Não implementa OAuth/Google nem magic link** — fica para depois (configuração no Supabase + `/auth/callback`).
+- **Não implementa 2FA** — o Supabase tem MFA; fora do MVP.
+- **Não implementa a recuperação de senha na UI** — o Supabase envia o e-mail; falta a tela e a rota `/auth/confirm` de recovery. SMTP próprio (Resend/Postmark) é recomendado para produção (o SMTP padrão tem limite baixo).
+- **Não migra os projetos/elementos mockados** — Fase E.
+- **Não faz a integração Runware** — isso é o `runware-integration-plan.md`.
+- **Não define o schema** — isso é o `database-plan.md`.
 
 ---
 
-## 11. Perguntas em aberto (bloqueiam a Fase A)
+## 11. Perguntas em aberto
 
-1. **Qual provedor de banco?** Recomendo **Neon** (Postgres gerenciado, free tier, `DATABASE_URL` única). Alternativa: Supabase, ou um Postgres já existente na Central IT (dado o contexto do e-mail corporativo). **Preciso saber se há um Postgres institucional disponível** — isso muda a operação.
+Respondidas pela mudança de stack:
+- ~~Qual provedor de banco?~~ → **Supabase** (confirmado).
 
-2. **E-mail para verificação / recuperação de senha?** Se não houver provedor, o cadastro fica sem verificação de e-mail (aceitável para um beta) e sem reset de senha.
+Decididas em 2026-12-11:
 
-3. **First user admin?** O app tem um `DeniedModal` e uma aba de ajuda — é multi-tenant real (qualquer um cria conta) ou convites? Isso muda se precisa de e-mail verificado obrigatório.
+| # | Pergunta | Decisão | Consequência |
+|---|---|---|---|
+| 1 | Verificação de e-mail obrigatória? | **Não** | Desligar "Confirm email" no Supabase; o cadastro cria a sessão na hora (§6.1, ramo "desligado"). Sem SMTP no MVP. `/auth/confirm` e a tela "verifique seu e-mail" ficam para quando o e-mail for ligado (reset de senha também depende disso). Risco: contas com e-mail digitado errado ou de terceiros; compensar com os rate limits do Auth e, se necessário, CAPTCHA. |
+| 2 | Cadastro aberto ou por convite? | **Aberto** | Signups públicos habilitados. Qualquer pessoa cria conta e usa a própria chave Runware (BYOK), então não há custo de geração para nós. Os rate limits de signup do Auth passam a ser a principal defesa contra abuso; sem e-mail verificado, considerar CAPTCHA (Turnstile/hCaptcha) em `/signup`. |
+| 3 | Deploy alvo | **Ainda não definido** | Não bloqueia a Fase A. Bloqueia a Fase E (reupload da mídia e polling de vídeo, ver `database-plan.md` §6): decidir antes de E1. Até lá, projetar o `generate` sem depender de conexão longa (polling por `taskUUID`). |
+| 4 | Supabase em nuvem ou self-hosted? | **Nuvem** | Usar o projeto hospedado; `supabase start` só para dev local. Conferir Vault e policies de Storage no plano/região escolhido (D1). |
+| 5 | Migrar mocks ou começar vazio? | **Começar vazio** | Sem script de seed/migração dos dados mockados. Os mocks saem do `page.tsx` na Fase E; a UI precisa de estados vazios decentes (sem projetos, sem gerações, sem elementos). |
+| 6 | Redirect URLs | **Só local por enquanto** | Site URL `http://localhost:3000`; redirect URLs `http://localhost:3000/**`. Adicionar preview e produção quando o deploy (item 3) for definido. |
 
-4. **Deploy alvo confirmado?** Vercel (serverless) muda o pooling do banco e o timeout do polling de vídeo. Se for Node persistente, dá para usar WebSocket na Runware e SQLite local.
-
-5. **Migrar os projetos/elementos mockados para o banco, ou começar vazio?** Começar vazio é mais simples; migrar preserva a demo.
+Ainda em aberto (não bloqueia a Fase A):
+- Deploy alvo (item 3), a decidir antes da Fase E.
+- Provedor de SMTP e CAPTCHA, a decidir quando o e-mail de verificação/reset for ligado ou se houver abuso de signup.
 
 ---
 
@@ -600,13 +579,15 @@ npm i -D drizzle-kit
 
 | Tema | Decisão |
 |---|---|
-| Biblioteca | Better Auth 1.7.28 (self-hosted, Drizzle, tipado) |
-| Banco | PostgreSQL (Neon) via `postgres` + Drizzle ORM |
-| Sessão | Database session, cookie httpOnly + secure + sameSite=lax, 30 dias |
-| Hash de senha | argon2 (`@node-rs/argon2`) |
-| Chave Runware | AES-256-GCM, cifrada em repouso, amarrada ao `userId` |
-| Validação | Zod 4, schemas compartilhados entre client e server |
-| Proteção de rota | `proxy.ts` (otimista) + DAL (segura) — as duas |
-| Cache Components | `use cache: private` para sessão; `use cache` + `cacheTag(userId)` para dados |
+| Autenticação | **Supabase Auth** (e-mail + senha no MVP) via `@supabase/ssr` |
+| Banco | **Supabase Postgres**; schema e RLS em `database-plan.md` |
+| Sessão | Cookies do `@supabase/ssr` renovados pelo `proxy.ts`; validação com `getUser()`; revogação global via `signOut({ scope: "global" })` |
+| Hash de senha / rate limit | Gerenciados pelo Supabase Auth (configurar no dashboard) |
+| Chave Runware | **Supabase Vault** (`secret_id`), RPCs só `service_role`, `userId` sempre de `getUser()` |
+| Autorização | **RLS** (`auth.uid()`) + filtro na app em profundidade |
+| Validação | Zod, schemas compartilhados entre client e server (e política de senha também no Supabase) |
+| Proteção de rota | `proxy.ts` (otimista, renova sessão, inclui `/api/*` só para refresh) + DAL (`verifySession`/`requireUser`) + RLS |
+| Cache Components | `use cache: private` para o perfil; sem cache de servidor para dados do usuário |
+| Mídia | Bucket privado + URL assinada (ver plano de banco) |
 | UI | Opção A primeiro (client-side), migração para Server Components depois |
-| Ordem | Auth fundação → UI → proteção → BYOK → persistência → endurecimento |
+| Ordem | Supabase + fundação → UI → proteção → BYOK (Vault) → persistência → endurecimento |

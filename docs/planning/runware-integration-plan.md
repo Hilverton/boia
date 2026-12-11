@@ -89,7 +89,7 @@ src/app/api/runware/
   account/route.ts       GET  → balance real
 ```
 
-A chave vive **apenas** em `.env.local` (`RUNWARE_API_KEY`), lida no servidor. O browser nunca a vê.
+> **Atualização (2026-12-11):** a decisão vigente é **BYOK** (chave por usuário, no Supabase Vault; ver `authentication-plan.md` e `database-plan.md`). `models` e `schemas` usam catálogo público e **não precisam de chave**. `account` e `generate` exigem sessão e leem a chave com `read_runware_key` (service_role) no servidor; há ainda `api/runware/credential` (salvar/remover). `RUNWARE_API_KEY` em `.env.local` serve **apenas como fallback de desenvolvimento** (nunca em produção). O browser nunca vê a chave.
 
 ### Decisão B — WebSocket vs REST
 
@@ -100,7 +100,7 @@ A chave vive **apenas** em `.env.local` (`RUNWARE_API_KEY`), lida no servidor. O
 | Polling vídeo | Automático (SDK) | Manual com `getResponse` |
 | Compatibilidade Vercel/serverless | Problemático (sem conexão longa) | ✅ |
 
-**Escolhido: REST.** O deploy alvo é serverless (Vercel). O SDK oficial usa WebSocket por padrão, o que complica serverless. Vamos usar REST + polling com backoff, reaproveitando a lógica do SDK como referência.
+**Escolhido: REST (por padrão).** O deploy alvo **ainda não foi definido**; REST funciona nos dois cenários (serverless e Node persistente) e evita conexão longa. O SDK oficial usa WebSocket por padrão, o que complica serverless. Vamos usar REST + polling com backoff, reaproveitando a lógica do SDK como referência.
 
 **Reconsiderar** se o uso de WebSocket for necessário (streaming de vídeo ao vivo).
 
@@ -259,7 +259,7 @@ A aplicação foi construída com o **GitHub Rea** (agente de IA do GitHub), que
 
 ## 7. Perguntas em aberto (precisam de decisão)
 
-1. **Chave por usuário ou chave única do servidor?** O modal atual sugere "cada usuário coloca a sua chave" (BYOK). Se for BYOK, a chave precisa ir para o servidor de qualquer forma (para o proxy) — ou o app passa a ser 100% client-side com a chave exposta. **Recomendação:** chave do servidor (single-tenant) por enquanto; BYOK multi-tenant exige autenticação de usuário.
+1. ✅ **Decidido: BYOK multiusuário** (chave por usuário no Supabase Vault). A recomendação anterior (chave única do servidor) foi descartada.
 2. **Escopo de modelos na UI:** todos os ~180 (imagem, vídeo, áudio, LLM, 3D, upscale) ou só imagem + vídeo? **Recomendação:** começar com imagem + vídeo; as outras modalidades têm requisitos de UI distintos.
 3. **Onde persistir as gerações?** Hoje ficam em `useState` (somem ao recarregar). **Recomendação:** `localStorage` como mínimo, ou um banco se o app for multi-usuário.
 4. **Deploy alvo?** Vercel (serverless, timeout curto) ou Node persistente? Muda a estratégia de polling de vídeo.
@@ -268,6 +268,14 @@ A aplicação foi construída com o **GitHub Rea** (agente de IA do GitHub), que
 ---
 
 ## 8. Ordem de execução sugerida
+
+> **Dependência com a auth (2026-12-11):** a Fase 1 (catálogo, schemas) é pública e pode andar em paralelo com as Fases A–C da auth. Saldo (`account`) e geração real (Fases 2 em diante) precisam da chave do usuário: só começam depois da Fase D da auth (BYOK/Vault). Sem isso, usar o fallback de dev `RUNWARE_API_KEY`.
+
+**Moeda:** o app exibe e persiste custo em USD (`cost_usd`); sem conversão para BRL no MVP.
+
+**Mapeamento de status** (resposta Runware → `generations.status`): `processing` → `generating`; `success` → `ready`; `error` → `failed`. `progress` (0–100) não é persistido; vive só na resposta do polling.
+
+**Referências de imagem (Fase 5):** as imagens de elementos ficam no bucket privado `elements` (Supabase). Para a Runware, o servidor gera uma URL assinada de curta duração (ou usa `imageUpload`) no momento da geração; decisão a confirmar na Fase 5.
 
 1. **Fase 1.1** — `client.ts` + `.env.local` + rota `/api/runware/models` → validar com `curl` que a chave funciona
 2. **Fase 1.2** — rota de schema + pricing → validar preço de um modelo contra o doc
