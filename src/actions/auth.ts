@@ -1,5 +1,6 @@
 "use server";
 
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import type { ZodError } from "zod";
 
@@ -12,6 +13,10 @@ const SIGNUP_ERROR =
   "Não foi possível criar a conta. Verifique os dados e tente novamente.";
 const RATE_LIMIT_ERROR =
   "Muitas tentativas. Aguarde alguns minutos e tente de novo.";
+const SERVICE_ERROR =
+  "Serviço indisponível no momento. Tente novamente em instantes.";
+const SIGNUP_PASSWORD_WEAK =
+  "A senha deve ter no mínimo 8 caracteres, com letra, número e caractere especial.";
 const NO_SESSION_ERROR =
   "Conta criada, mas não foi possível iniciar a sessão. Entre pela tela de login.";
 
@@ -41,6 +46,13 @@ function firstFieldErrors(
     }
   }
   return fieldErrors;
+}
+
+function isServiceFailure(error: { status?: number; code?: string }): boolean {
+  return (
+    isAuthRetryableFetchError(error as Parameters<typeof isAuthRetryableFetchError>[0]) ||
+    (error.status ?? 0) >= 500
+  );
 }
 
 function isRateLimit(error: { status?: number; code?: string }): boolean {
@@ -75,6 +87,14 @@ export async function signup(
   });
 
   if (error) {
+    if (error.code === "weak_password") {
+      return { fieldErrors: { password: SIGNUP_PASSWORD_WEAK }, values };
+    }
+    if (isServiceFailure(error)) {
+      // Log only code/status: never the e-mail, password or error message.
+      console.error("signup: auth service failure", error.code, error.status);
+      return { error: SERVICE_ERROR, values };
+    }
     return {
       error: isRateLimit(error) ? RATE_LIMIT_ERROR : SIGNUP_ERROR,
       values,
@@ -109,6 +129,10 @@ export async function login(
   });
 
   if (error) {
+    if (isServiceFailure(error)) {
+      console.error("login: auth service failure", error.code, error.status);
+      return { error: SERVICE_ERROR, values };
+    }
     return {
       error: isRateLimit(error) ? RATE_LIMIT_ERROR : LOGIN_ERROR,
       values,
@@ -120,6 +144,10 @@ export async function login(
 
 export async function logout(): Promise<void> {
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  // "local" drops this browser's session cookies before any network call, so the
+  // user is signed out here even if Supabase is unreachable. (The default scope
+  // is "global", which keeps the cookies when revocation fails and signs out
+  // every other device too.)
+  await supabase.auth.signOut({ scope: "local" });
   redirect("/login");
 }

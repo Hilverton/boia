@@ -12,7 +12,11 @@ const NAME_ERROR = "Informe seu nome (mínimo 2 caracteres).";
 const EMAIL_ERROR = "Informe um e-mail válido.";
 const SIGNUP_PASSWORD_WEAK =
   "A senha deve ter no mínimo 8 caracteres, com letra, número e caractere especial.";
-const SIGNUP_PASSWORD_LONG = "A senha pode ter no máximo 72 caracteres.";
+const SIGNUP_PASSWORD_LONG =
+  "A senha pode ter no máximo 72 bytes (letras acentuadas e emojis contam mais).";
+
+// bcrypt (used by Supabase Auth) limits passwords to 72 BYTES, not characters.
+const utf8Length = (value: string) => new TextEncoder().encode(value).length;
 const LOGIN_PASSWORD_EMPTY = "Informe sua senha.";
 
 export const signupSchema = z.object({
@@ -26,7 +30,7 @@ export const signupSchema = z.object({
   password: z
     .string()
     .min(8, SIGNUP_PASSWORD_WEAK)
-    .max(72, SIGNUP_PASSWORD_LONG)
+    .refine((value) => utf8Length(value) <= 72, SIGNUP_PASSWORD_LONG)
     .regex(/[a-zA-Z]/, SIGNUP_PASSWORD_WEAK)
     .regex(/[0-9]/, SIGNUP_PASSWORD_WEAK)
     .regex(/[^a-zA-Z0-9]/, SIGNUP_PASSWORD_WEAK),
