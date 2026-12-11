@@ -4,8 +4,6 @@ import { cacheLife } from "next/cache";
 import { z } from "zod";
 
 import type {
-  Constraint,
-  ModelPricing,
   ModelSizeOption,
   RunwareModel,
   RunwareModelSchema,
@@ -77,28 +75,47 @@ export async function getCatalog(): Promise<RunwareModel[]> {
     const entry = parsed.data;
     models.push({ ...entry, outputKind: outputKind(entry.capabilities) });
   }
+  // An empty result means the upstream shape drifted: fail (not cached) instead
+  // of caching an empty catalog for 6 hours.
+  if (models.length === 0) throw new Error("Runware catalog: no valid entries");
   return models;
 }
 
-const rateSchema = z.object({
+// looseObject keeps keys we do not name (sale prices, add-ons...) instead of
+// silently dropping them. `rates` is optional: ~1/3 of models only publish
+// `measured` or `examples` prices.
+const rateSchema = z.looseObject({
   amount: z.number(),
   unit: z.string(),
   display: z.string(),
+  label: z.string().optional(),
+  after: z.number().optional(),
 });
-const pricingSchema = z.object({
+const sampleSchema = z.looseObject({
+  configuration: z.string(),
+  price: z.number(),
+});
+const pricingSchema = z.looseObject({
   currency: z.string(),
-  rates: z.array(rateSchema),
+  basis: z.string().optional(),
+  rates: z.array(rateSchema).optional(),
+  measured: z.array(sampleSchema).optional(),
+  examples: z.array(sampleSchema).optional(),
 });
-const modeSchema = z.object({
+const modeSchema = z.looseObject({
   id: z.string(),
   inputs: z.array(z.string()).default([]),
+  frames: z.array(z.string()).optional(),
+  frameCount: z.number().optional(),
 });
-const constraintSchema = z.object({
+const constraintSchema = z.looseObject({
   operation: z.string(),
   parameters: z.array(z.string()),
   scope: z.string().optional(),
   minimum: z.number().optional(),
   maximum: z.number().optional(),
+  // Conditional constraint: applies only when this condition holds.
+  when: z.record(z.string(), z.unknown()).optional(),
 });
 
 function parseSizes(allOf: unknown): ModelSizeOption[] {
@@ -126,16 +143,19 @@ function parseSizes(allOf: unknown): ModelSizeOption[] {
   return sizes;
 }
 
-/** Schema and pricing of one model. `id` must already match MODEL_ID_PATTERN. */
-export async function getModelSchema(
-  id: string,
-): Promise<RunwareModelSchema | null> {
+export async function isKnownModel(id: string): Promise<boolean> {
+  return MODEL_ID_PATTERN.test(id) && (await getCatalog()).some((m) => m.id === id);
+}
+
+/** Schema and pricing of one model. Call only after isKnownModel(id). */
+export async function getModelSchema(id: string): Promise<RunwareModelSchema> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 21_600, expire: 86_400 });
 
-  // Only ids present in the catalog are fetched: never build a URL from raw input.
+  // Callers must check the id against the catalog first (see isKnownModel):
+  // an unknown id must not create a cache entry.
   const model = (await getCatalog()).find((m) => m.id === id);
-  if (!model) return null;
+  if (!model) throw new Error("Runware schema: id not in catalog");
 
   const raw = (await fetchJson(`${SCHEMA_BASE}${model.id}/schema.json`)) as {
     info?: Record<string, unknown>;
@@ -153,9 +173,9 @@ export async function getModelSchema(
     id: model.id,
     air: model.air,
     name: model.name,
-    pricing: pricing.success ? (pricing.data as ModelPricing) : null,
+    pricing: pricing.success ? pricing.data : null,
     modes: modes.success ? modes.data : [],
-    constraints: constraints.success ? (constraints.data as Constraint[]) : [],
+    constraints: constraints.success ? constraints.data : [],
     sizes: parseSizes(item.allOf),
     properties: Object.keys((item.properties as object | undefined) ?? {}),
   };

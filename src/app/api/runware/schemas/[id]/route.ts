@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { requireUser } from "@/lib/dal";
-import { getModelSchema, MODEL_ID_PATTERN } from "@/lib/runware/catalog";
+import { getModelSchema, isKnownModel, MODEL_ID_PATTERN } from "@/lib/runware/catalog";
 
 export async function GET(
   _request: NextRequest,
@@ -17,11 +17,11 @@ export async function GET(
   }
 
   try {
-    const schema = await getModelSchema(id);
-    if (!schema) {
+    // Checked outside the cached scope so unknown ids never create cache entries.
+    if (!(await isKnownModel(id))) {
       return NextResponse.json({ error: "Modelo não encontrado." }, { status: 404 });
     }
-    return NextResponse.json(schema);
+    return NextResponse.json(await getModelSchema(id));
   } catch (error) {
     console.error("runware schema: unavailable", error instanceof Error ? error.message : "unknown");
     return NextResponse.json(

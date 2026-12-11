@@ -111,11 +111,28 @@ export interface PricingRate {
   amount: number;
   unit: string;
   display: string;
+  /** Variant the rate applies to, e.g. "720p". */
+  label?: string;
+  /** Rate applies only from the Nth unit on. */
+  after?: number;
+  [extra: string]: unknown;
+}
+
+export interface PricingSample {
+  configuration: string;
+  price: number;
+  [extra: string]: unknown;
 }
 
 export interface ModelPricing {
   currency: string;
-  rates: PricingRate[];
+  /** "token" means `amount` is per token, not per output. */
+  basis?: string;
+  rates?: PricingRate[];
+  /** Fallbacks when `rates` is absent. */
+  measured?: PricingSample[];
+  examples?: PricingSample[];
+  [extra: string]: unknown;
 }
 
 /** One declarative constraint from the schema's `x-constraints`. */
@@ -125,6 +142,17 @@ export interface Constraint {
   scope?: string;
   minimum?: number;
   maximum?: number;
+  /** Applies only when this condition holds (e.g. `{ absent: [...] }`). */
+  when?: Record<string, unknown>;
+  [extra: string]: unknown;
+}
+
+export interface ModelModeInfo {
+  id: string;
+  inputs: string[];
+  frames?: string[];
+  frameCount?: number;
+  [extra: string]: unknown;
 }
 
 export interface ModelSizeOption {
@@ -138,7 +166,7 @@ export interface RunwareModelSchema {
   air: string;
   name: string;
   pricing: ModelPricing | null;
-  modes: { id: string; inputs: string[] }[];
+  modes: ModelModeInfo[];
   constraints: Constraint[];
   /** Fixed width/height pairs the model accepts, when it restricts them. */
   sizes: ModelSizeOption[];
