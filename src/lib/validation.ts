@@ -1,0 +1,43 @@
+import * as z from "zod";
+
+export type AuthFieldName = "name" | "email" | "password";
+
+export type AuthFormState = {
+  error?: string;
+  fieldErrors?: Partial<Record<AuthFieldName, string>>;
+  values?: { name?: string; email?: string };
+};
+
+const NAME_ERROR = "Informe seu nome (mínimo 2 caracteres).";
+const EMAIL_ERROR = "Informe um e-mail válido.";
+const SIGNUP_PASSWORD_WEAK =
+  "A senha deve ter no mínimo 8 caracteres, com letra, número e caractere especial.";
+const SIGNUP_PASSWORD_LONG = "A senha pode ter no máximo 72 caracteres.";
+const LOGIN_PASSWORD_EMPTY = "Informe sua senha.";
+
+export const signupSchema = z.object({
+  name: z.string().trim().min(2, NAME_ERROR).max(80, NAME_ERROR),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email(EMAIL_ERROR)
+    .max(254, EMAIL_ERROR),
+  password: z
+    .string()
+    .min(8, SIGNUP_PASSWORD_WEAK)
+    .max(72, SIGNUP_PASSWORD_LONG)
+    .regex(/[a-zA-Z]/, SIGNUP_PASSWORD_WEAK)
+    .regex(/[0-9]/, SIGNUP_PASSWORD_WEAK)
+    .regex(/[^a-zA-Z0-9]/, SIGNUP_PASSWORD_WEAK),
+});
+
+export const loginSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email(EMAIL_ERROR)
+    .max(254, EMAIL_ERROR),
+  password: z.string().min(1, LOGIN_PASSWORD_EMPTY),
+});
