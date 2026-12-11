@@ -1,0 +1,52 @@
+import { NextResponse, type NextRequest } from "next/server";
+
+import { updateSession } from "@/lib/supabase/proxy";
+
+// Paths a signed-out visitor may open. `/v/` is the public showcase (Vitrine).
+const PUBLIC_PATHS = ["/login", "/signup", "/auth"];
+const PUBLIC_PREFIXES = ["/v/"];
+// Signed-in users have no reason to see these.
+const GUEST_ONLY_PATHS = ["/login", "/signup"];
+
+function matches(pathname: string, path: string) {
+  return pathname === path || pathname.startsWith(`${path}/`);
+}
+
+function redirectTo(request: NextRequest, pathname: string, from: NextResponse) {
+  const url = request.nextUrl.clone();
+  url.pathname = pathname;
+  url.search = "";
+  const response = NextResponse.redirect(url);
+  // Carry over any session cookies refreshed by updateSession.
+  from.cookies.getAll().forEach((cookie) => response.cookies.set(cookie));
+  return response;
+}
+
+export async function proxy(request: NextRequest) {
+  const { response, user } = await updateSession(request);
+  const { pathname } = request.nextUrl;
+
+  // API routes only get the session refresh. Each handler answers 401 itself
+  // (requireUser) so fetch() callers never receive a redirect to an HTML page.
+  if (pathname.startsWith("/api/")) return response;
+
+  const isPublic =
+    PUBLIC_PATHS.some((path) => matches(pathname, path)) ||
+    PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+
+  if (!user && !isPublic) return redirectTo(request, "/login", response);
+
+  if (user && GUEST_ONLY_PATHS.some((path) => matches(pathname, path))) {
+    return redirectTo(request, "/", response);
+  }
+
+  return response;
+}
+
+export const config = {
+  matcher: [
+    // Everything except Next internals and static assets. /api is included on
+    // purpose: the proxy must refresh the Supabase session cookies there too.
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+  ],
+};

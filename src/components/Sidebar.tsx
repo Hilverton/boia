@@ -23,6 +23,7 @@ import {
   Check,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { UserMenu } from "@/components/auth/UserMenu";
 import { ProjectItem } from "@/types";
 import { formatPriceBrl, formatRunwareCredits } from "@/data/models";
 
@@ -520,6 +521,8 @@ export function Sidebar({
           </button>
         )}
       </div>
+
+      <UserMenu collapsed={collapsed} />
     </aside>
   );
 }
