@@ -173,3 +173,8 @@ export interface RunwareModelSchema {
   /** Names of the request properties the model accepts. */
   properties: string[];
 }
+
+/** Real account balance returned by `GET /api/runware/account` (USD). */
+export interface RunwareAccount {
+  balance: number;
+}
