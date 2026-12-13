@@ -25,7 +25,6 @@ import {
 import { cn } from "@/lib/utils";
 import { UserMenu } from "@/components/auth/UserMenu";
 import { ProjectItem } from "@/types";
-import { formatPriceBrl, formatRunwareCredits } from "@/data/models";
 
 export type NavTab =
   | "studio"
@@ -42,7 +41,8 @@ interface SidebarProps {
   collapsed: boolean;
   setCollapsed: (c: boolean) => void;
   openConfigModal: () => void;
-  balance: number;
+  balance: number | null;
+  balanceState: "loading" | "ready" | "no-key" | "invalid" | "unauthenticated" | "error";
   projects: ProjectItem[];
   activeProjectId: string | null;
   onSelectProject: (id: string | null) => void;
@@ -58,6 +58,7 @@ export function Sidebar({
   setCollapsed,
   openConfigModal,
   balance,
+  balanceState,
   projects,
   activeProjectId,
   onSelectProject,
@@ -84,6 +85,17 @@ export function Sidebar({
   const filteredProjects = projects.filter((p) =>
     p.name.toLowerCase().includes(projectSearch.toLowerCase())
   );
+
+  const hasBalance = balanceState === "ready" && balance !== null;
+  const balanceLabel = hasBalance
+    ? `$${balance.toFixed(4)}`
+    : balanceState === "loading"
+      ? "…"
+      : balanceState === "no-key" || balanceState === "invalid"
+        ? "Conectar chave"
+        : "Indisponível";
+  const collapsedBalanceLabel = hasBalance ? `$${balance.toFixed(2)}` : balanceLabel;
+  const balanceTooltip = hasBalance ? `Saldo: $${balance.toFixed(4)} USD` : balanceLabel;
 
   const handleCopyLink = (projectId: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -494,10 +506,7 @@ export function Sidebar({
             <div className="flex items-baseline justify-between">
               <div className="flex flex-col">
                 <span className="text-base font-bold text-white font-mono">
-                  ${balance.toFixed(4)}
-                </span>
-                <span className="text-[10px] text-[#4FD49B] font-mono">
-                  {formatRunwareCredits(balance)} pts ≈ {formatPriceBrl(balance)}
+                  {balanceLabel}
                 </span>
               </div>
               <button
@@ -515,9 +524,9 @@ export function Sidebar({
           <button
             onClick={openConfigModal}
             className="flex w-full items-center justify-center py-2 text-xs font-mono font-bold text-[#4FD49B]"
-            title={`Saldo: $${balance.toFixed(4)} (${formatPriceBrl(balance)})`}
+            title={balanceTooltip}
           >
-            ${balance.toFixed(2)}
+            {collapsedBalanceLabel}
           </button>
         )}
       </div>

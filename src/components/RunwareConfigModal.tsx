@@ -8,7 +8,8 @@ interface RunwareConfigModalProps {
   onClose: () => void;
   apiKey: string;
   setApiKey: (key: string) => void;
-  balance: number;
+  balance: number | null;
+  balanceState: "loading" | "ready" | "no-key" | "invalid" | "unauthenticated" | "error";
 }
 
 export function RunwareConfigModal({
@@ -17,9 +18,19 @@ export function RunwareConfigModal({
   apiKey,
   setApiKey,
   balance,
+  balanceState,
 }: RunwareConfigModalProps) {
   const [tempKey, setTempKey] = useState(apiKey);
   const [saved, setSaved] = useState(false);
+
+  const balanceLabel =
+    balanceState === "ready" && balance !== null
+      ? `$${balance.toFixed(4)} USD`
+      : balanceState === "loading"
+        ? "Carregando…"
+        : balanceState === "no-key" || balanceState === "invalid"
+          ? "Nenhuma chave válida salva"
+          : "Indisponível";
 
   if (!isOpen) return null;
 
@@ -78,11 +89,11 @@ export function RunwareConfigModal({
             />
           </div>
 
-          {/* Current balance simulation */}
+          {/* Saldo real da conta Runware */}
           <div className="flex items-center justify-between rounded-xl border border-[#1B2540] bg-[#16203A]/50 px-4 py-2.5">
             <span className="text-xs text-[#97A1BC]">Saldo estimado na Runware</span>
             <span className="font-mono text-sm font-bold text-[#4FD49B]">
-              ${balance.toFixed(4)} USD
+              {balanceLabel}
             </span>
           </div>
 

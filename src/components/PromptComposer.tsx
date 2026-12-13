@@ -18,22 +18,23 @@ import {
   Loader2,
   Search,
 } from "lucide-react";
-import { AIModel, AspectRatio, ModelMode, ModelQuality } from "@/types";
-import { AVAILABLE_MODELS, formatPriceBrl, formatRunwareCredits } from "@/data/models";
+import { AspectRatio, ModelMode, ModelQuality } from "@/types";
 import { cn } from "@/lib/utils";
+import { useRunwareCatalog } from "@/hooks/useRunwareCatalog";
+import { useRunwareSchema } from "@/hooks/useRunwareSchema";
+import { type UiModel } from "@/lib/runware/model-adapter";
+import { estimatePrice, formatUsd } from "@/lib/runware/pricing";
 
 interface PromptComposerProps {
   onGenerate: (
     prompt: string,
-    model: AIModel,
+    model: UiModel,
     aspect: AspectRatio,
     quality: ModelQuality,
     count: number,
     imageRef?: string
   ) => void;
   isGenerating: boolean;
-  selectedModel: AIModel;
-  setSelectedModel: (model: AIModel) => void;
   aspectRatio: AspectRatio;
   setAspectRatio: (ar: AspectRatio) => void;
   quality: ModelQuality;
@@ -66,8 +67,6 @@ const QUALITIES: { value: ModelQuality; label: string; desc: string }[] = [
 export function PromptComposer({
   onGenerate,
   isGenerating,
-  selectedModel,
-  setSelectedModel,
   aspectRatio,
   setAspectRatio,
   quality,
@@ -85,6 +84,7 @@ export function PromptComposer({
   const [showAspectMenu, setShowAspectMenu] = useState(false);
   const [showQualityMenu, setShowQualityMenu] = useState(false);
   const [modelSearch, setModelSearch] = useState("");
+  const [pickedModel, setPickedModel] = useState<UiModel | null>(null);
   const [referenceImage, setReferenceImage] = useState<string | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -102,22 +102,35 @@ export function PromptComposer({
     }
   }, [prompt]);
 
-  // Models filtered by mode and search query
-  const filteredModels = AVAILABLE_MODELS.filter((m) => {
-    if (m.type !== mode) return false;
-    if (!modelSearch.trim()) return true;
-    const q = modelSearch.toLowerCase();
-    return (
-      m.name.toLowerCase().includes(q) ||
-      m.creator.toLowerCase().includes(q) ||
-      m.description.toLowerCase().includes(q)
-    );
+  // Real Runware catalog; the hook debounces the search term and filters by kind
+  const { models: fetchedModels, loading, error } = useRunwareCatalog({
+    kind: mode,
+    q: modelSearch,
   });
+  // The hook keeps the previous list while a new request is in flight: never show the other kind
+  const models = React.useMemo(
+    () => fetchedModels.filter((m) => m.type === mode),
+    [fetchedModels, mode],
+  );
+
+  // Effective model is derived during render (no setState in an effect). A picked model stays
+  // selected while the user searches; the first catalog entry is only the initial default.
+  const effectiveModel =
+    (pickedModel && pickedModel.type === mode ? pickedModel : null) ?? models[0] ?? null;
+
+  const { schema, loading: schemaLoading } = useRunwareSchema(effectiveModel?.id ?? null);
+  const price = estimatePrice(schema?.pricing ?? null);
+  const costLabel =
+    price.kind === "from"
+      ? `a partir de ${formatUsd(price.usd * batchCount)}`
+      : schemaLoading
+        ? "calculando…"
+        : "Preço sob consulta";
 
   // Group models by company (creator)
   const modelsByCreator = React.useMemo(() => {
-    const groups: Record<string, AIModel[]> = {};
-    for (const model of filteredModels) {
+    const groups: Record<string, UiModel[]> = {};
+    for (const model of models) {
       const creator = model.creator || "Outros";
       if (!groups[creator]) {
         groups[creator] = [];
@@ -125,17 +138,13 @@ export function PromptComposer({
       groups[creator].push(model);
     }
     return groups;
-  }, [filteredModels]);
+  }, [models]);
 
   const handleModeChange = (newMode: ModelMode) => {
     if (newMode === mode) return;
     setMode(newMode);
     setShowModelMenu(false);
-    // Auto-select first model of that mode
-    const firstOfMode = AVAILABLE_MODELS.find((m) => m.type === newMode);
-    if (firstOfMode) {
-      setSelectedModel(firstOfMode);
-    }
+    setPickedModel(null);
   };
 
   const handleAddAtTag = () => {
@@ -171,10 +180,10 @@ export function PromptComposer({
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!prompt.trim() || isGenerating) return;
+    if (!prompt.trim() || isGenerating || !effectiveModel) return;
     onGenerate(
       prompt.trim(),
-      selectedModel,
+      effectiveModel,
       aspectRatio,
       quality,
       batchCount,
@@ -189,12 +198,6 @@ export function PromptComposer({
       handleSubmit();
     }
   };
-
-  // Cost calculation
-  const qualityMultiplier = quality === "2K" ? 1.35 : quality === "4K" ? 2.1 : 1.0;
-  const totalCostUsd = selectedModel.costPerGen * qualityMultiplier * batchCount;
-  const totalCostCredits = formatRunwareCredits(totalCostUsd);
-  const totalCostBrl = formatPriceBrl(totalCostUsd);
 
   if (!mounted) {
     return null;
@@ -360,9 +363,11 @@ export function PromptComposer({
                 title="Escolher modelo de IA"
               >
                 <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5500]/20 text-[10px] font-bold text-[#FF5500]">
-                  {selectedModel.creator.charAt(0)}
+                  {effectiveModel ? effectiveModel.creator.charAt(0) : "?"}
                 </span>
-                <span className="font-semibold">{selectedModel.name}</span>
+                <span className="font-semibold">
+                  {effectiveModel ? effectiveModel.name : "Selecionar modelo"}
+                </span>
                 <ChevronDown size={11} className="text-[#97A1BC]" />
               </button>
 
@@ -383,7 +388,7 @@ export function PromptComposer({
                         type="text"
                         value={modelSearch}
                         onChange={(e) => setModelSearch(e.target.value)}
-                        placeholder="Buscar por nome ou empresa..."
+                        placeholder="Buscar por nome..."
                         className="w-full h-7 pl-8 pr-7 rounded-lg border border-[#283456] bg-[#060A16] text-xs text-white placeholder-[#66708E] focus:outline-none focus:border-[#FF5500]"
                       />
                       {modelSearch && (
@@ -400,62 +405,63 @@ export function PromptComposer({
 
                   {/* Grouped Models List */}
                   <div className="overflow-y-auto flex-1 pr-1 space-y-3 mt-1">
-                    {Object.entries(modelsByCreator).map(([creator, models]) => (
-                      <div key={creator} className="space-y-1">
-                        {/* Company Section Header */}
-                        <div className="flex items-center justify-between px-2 py-1 text-[11px] font-bold text-[#FF5500] uppercase tracking-wider bg-[#16203A]/70 rounded-md sticky top-0 backdrop-blur-sm border border-[#283456]/50">
-                          <span className="flex items-center gap-1.5">
-                            <span className="h-1.5 w-1.5 rounded-full bg-[#FF5500]" />
-                            {creator}
-                          </span>
-                          <span className="text-[10px] text-[#97A1BC] lowercase font-normal">
-                            {models.length} {models.length === 1 ? "modelo" : "modelos"}
-                          </span>
-                        </div>
-
-                        {/* Models in Company */}
-                        <div className="space-y-1 pl-1">
-                          {models.map((m) => (
-                            <button
-                              key={m.id}
-                              type="button"
-                              onClick={() => {
-                                setSelectedModel(m);
-                                setShowModelMenu(false);
-                                setModelSearch("");
-                              }}
-                              className={cn(
-                                "w-full flex flex-col items-start px-2.5 py-1.5 rounded-lg text-left transition-all cursor-pointer",
-                                selectedModel.id === m.id
-                                  ? "bg-[#FF5500]/15 text-white border border-[#FF5500]/40 shadow-sm"
-                                  : "hover:bg-[#16203A] text-[#EDF1FA] border border-transparent"
-                              )}
-                            >
-                              <div className="flex w-full items-center justify-between text-xs font-semibold">
-                                <div className="flex items-center gap-1.5">
-                                  <span>{m.name}</span>
-                                  {m.badge && (
-                                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-[#FF5500]/20 text-[#FF5500]">
-                                      {m.badge}
-                                    </span>
-                                  )}
-                                </div>
-                                <span className="font-mono text-[11px] text-[#4FD49B]">
-                                  {formatPriceBrl(m.costPerGen)}
-                                </span>
-                              </div>
-                              <span className="text-[11px] text-[#97A1BC] mt-0.5 line-clamp-1">
-                                {m.description}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
+                    {loading && models.length === 0 ? (
+                      <div className="py-6 text-center text-xs text-[#97A1BC] flex items-center justify-center gap-2">
+                        <Loader2 size={13} className="animate-spin" />
+                        Carregando modelos…
                       </div>
-                    ))}
-                    {Object.keys(modelsByCreator).length === 0 && (
+                    ) : error === "unauthenticated" ? (
                       <div className="py-6 text-center text-xs text-[#97A1BC]">
-                        Nenhum modelo encontrado com "{modelSearch}"
+                        Sessão expirada. Entre novamente.
                       </div>
+                    ) : error === "unavailable" ? (
+                      <div className="py-6 text-center text-xs text-[#97A1BC]">
+                        Catálogo indisponível no momento.
+                      </div>
+                    ) : models.length === 0 ? (
+                      <div className="py-6 text-center text-xs text-[#97A1BC]">
+                        Nenhum modelo encontrado.
+                      </div>
+                    ) : (
+                      Object.entries(modelsByCreator).map(([creator, group]) => (
+                        <div key={creator} className="space-y-1">
+                          {/* Company Section Header */}
+                          <div className="flex items-center justify-between px-2 py-1 text-[11px] font-bold text-[#FF5500] uppercase tracking-wider bg-[#16203A]/70 rounded-md sticky top-0 backdrop-blur-sm border border-[#283456]/50">
+                            <span className="flex items-center gap-1.5">
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#FF5500]" />
+                              {creator}
+                            </span>
+                            <span className="text-[10px] text-[#97A1BC] lowercase font-normal">
+                              {group.length} {group.length === 1 ? "modelo" : "modelos"}
+                            </span>
+                          </div>
+
+                          {/* Models in Company */}
+                          <div className="space-y-1 pl-1">
+                            {group.map((m) => (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => {
+                                  setPickedModel(m);
+                                  setShowModelMenu(false);
+                                  setModelSearch("");
+                                }}
+                                className={cn(
+                                  "w-full flex flex-col items-start px-2.5 py-1.5 rounded-lg text-left transition-all cursor-pointer",
+                                  effectiveModel?.id === m.id
+                                    ? "bg-[#FF5500]/15 text-white border border-[#FF5500]/40 shadow-sm"
+                                    : "hover:bg-[#16203A] text-[#EDF1FA] border border-transparent"
+                                )}
+                              >
+                                <div className="flex w-full items-center justify-between text-xs font-semibold">
+                                  <span>{m.name}</span>
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ))
                     )}
                   </div>
                 </div>
@@ -600,15 +606,15 @@ export function PromptComposer({
             </button>
           </div>
 
-          {/* Botão Oficial: GERAR ≈ créditos ≈ R$ valor */}
+          {/* Botão Oficial: GERAR · preço estimado em USD */}
           <button
             type="button"
             onClick={() => handleSubmit()}
-            disabled={!prompt.trim() || isGenerating}
+            disabled={!prompt.trim() || isGenerating || !effectiveModel}
             className={cn(
               "flex flex-col items-center justify-center h-10 px-4 rounded-xl font-bold text-xs uppercase tracking-wider fire-button disabled:opacity-40 disabled:pointer-events-none select-none cursor-pointer min-w-[170px]"
             )}
-            title={`Gera pela ${selectedModel.provider}`}
+            title={effectiveModel ? `Gera pela ${effectiveModel.creator}` : "Selecione um modelo"}
           >
             {isGenerating ? (
               <div className="flex items-center gap-2">
@@ -619,10 +625,10 @@ export function PromptComposer({
               <>
                 <div className="flex items-center gap-1.5 leading-none">
                   <Sparkles size={13} />
-                  <span>GERAR ≈ {totalCostCredits} ≈ {totalCostBrl}</span>
+                  <span>GERAR ≈ {costLabel}</span>
                 </div>
                 <span className="text-[9px] font-normal tracking-normal text-white/80 lowercase mt-0.5">
-                  pela {selectedModel.provider}
+                  {effectiveModel ? `pela ${effectiveModel.creator}` : "Selecione um modelo"}
                 </span>
               </>
             )}

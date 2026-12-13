@@ -12,17 +12,14 @@ import { DeniedModal } from "@/components/DeniedModal";
 import { ElementsView } from "@/components/ElementsView";
 import { VitrineView } from "@/components/VitrineView";
 import {
-  AVAILABLE_MODELS,
   INITIAL_GENERATIONS,
   INITIAL_PROJECTS,
   INITIAL_ELEMENTS,
   STANDARD_SIZES,
-  formatPriceBrl,
-  formatRunwareCredits,
-  toBrl,
 } from "@/data/models";
+import { useRunwareAccount } from "@/hooks/useRunwareAccount";
+import { type UiModel } from "@/lib/runware/model-adapter";
 import {
-  AIModel,
   AspectRatio,
   ElementTag,
   GenerationItem,
@@ -57,11 +54,10 @@ export default function Home() {
 
   // Runware state
   const [apiKey, setApiKey] = useState("");
-  const [balance, setBalance] = useState(5.4218);
+  const account = useRunwareAccount();
 
   // Studio state
   const [mode, setMode] = useState<ModelMode>("image");
-  const [selectedModel, setSelectedModel] = useState<AIModel>(AVAILABLE_MODELS[0]);
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>("1:1");
   const [quality, setQuality] = useState<ModelQuality>("1K");
   const [batchCount, setBatchCount] = useState<number>(1);
@@ -144,7 +140,7 @@ export default function Home() {
 
   const handleGenerate = (
     promptText: string,
-    model: AIModel,
+    model: UiModel,
     aspect: AspectRatio,
     selectedQuality: ModelQuality,
     count: number,
@@ -152,13 +148,8 @@ export default function Home() {
   ) => {
     setIsGenerating(true);
 
-    const qualityMultiplier =
-      selectedQuality === "2K" ? 1.35 : selectedQuality === "4K" ? 2.1 : 1.0;
-    const unitCostUsd = model.costPerGen * qualityMultiplier;
-    const totalCostUsd = unitCostUsd * count;
-
-    // Deduct cost from simulated Runware balance
-    setBalance((prev) => Math.max(0, prev - totalCostUsd));
+    // Real generation and real cost arrive in Fase 2; this item is still simulated
+    const unitCostUsd = 0;
 
     // Get exact dimensions based on selected quality and aspect ratio
     const dimensions =
@@ -202,7 +193,7 @@ export default function Home() {
           videoUrl: pickedVideo,
           status: "ready",
           cost: unitCostUsd,
-          costBrl: toBrl(unitCostUsd),
+          costBrl: 0,
           createdAt: "Agora mesmo",
           dimensions: dimensions,
           seed: Math.floor(Math.random() * 99999999),
@@ -251,7 +242,8 @@ export default function Home() {
         collapsed={sidebarCollapsed}
         setCollapsed={setSidebarCollapsed}
         openConfigModal={() => setIsConfigModalOpen(true)}
-        balance={balance}
+        balance={account.balance}
+        balanceState={account.state}
         projects={projects}
         activeProjectId={activeProjectId}
         onSelectProject={handleSelectProject}
@@ -321,10 +313,16 @@ export default function Home() {
             >
               <Key size={13} className="text-[#FF5500]" />
               <span className="hidden sm:inline">
-                {apiKey ? "Chave Runware Conectada" : "Conectar Runware"}
+                {account.state === "ready" ? "Chave Runware Conectada" : "Conectar Runware"}
               </span>
               <span className="font-mono text-[#4FD49B] font-bold ml-1">
-                {formatRunwareCredits(balance)} ≈ {formatPriceBrl(balance)}
+                {account.state === "ready" && account.balance !== null
+                  ? `$${account.balance.toFixed(4)} USD`
+                  : account.state === "loading"
+                    ? "Saldo…"
+                    : account.state === "no-key" || account.state === "invalid"
+                      ? "Conectar chave Runware"
+                      : "Saldo indisponível"}
               </span>
             </button>
           </div>
@@ -380,8 +378,6 @@ export default function Home() {
             <PromptComposer
               onGenerate={handleGenerate}
               isGenerating={isGenerating}
-              selectedModel={selectedModel}
-              setSelectedModel={setSelectedModel}
               aspectRatio={aspectRatio}
               setAspectRatio={setAspectRatio}
               quality={quality}
@@ -447,10 +443,14 @@ export default function Home() {
         {/* Runware API Config Modal */}
         <RunwareConfigModal
           isOpen={isConfigModalOpen}
-          onClose={() => setIsConfigModalOpen(false)}
+          onClose={() => {
+            setIsConfigModalOpen(false);
+            account.refresh();
+          }}
           apiKey={apiKey}
           setApiKey={setApiKey}
-          balance={balance}
+          balance={account.balance}
+          balanceState={account.state}
         />
 
         {/* New Project Modal */}
