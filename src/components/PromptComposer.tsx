@@ -16,6 +16,7 @@ import {
   Plus,
   Loader2,
   Search,
+  Paperclip,
 } from "lucide-react";
 import { AspectRatio, ElementTag, ModelMode, ModelQuality } from "@/types";
 import { cn } from "@/lib/utils";
@@ -23,6 +24,12 @@ import { useRunwareCatalog } from "@/hooks/useRunwareCatalog";
 import { useRunwareSchema } from "@/hooks/useRunwareSchema";
 import { type UiModel } from "@/lib/runware/model-adapter";
 import { estimatePrice, formatUsd } from "@/lib/runware/pricing";
+import { shrinkImage } from "@/lib/image-shrink";
+import {
+  MAX_ATTACHMENTS,
+  MAX_ATTACHMENT_CHARS,
+  isImageType,
+} from "@/lib/attachments";
 import { extractHandles } from "@/lib/runware/prompt-refs";
 import {
   applyMention,
@@ -37,7 +44,7 @@ interface PromptComposerProps {
     aspect: AspectRatio,
     quality: ModelQuality,
     count: number,
-    imageRef?: string,
+    attachments?: string[],
     video?: { duration?: number; resolution?: string },
   ) => void;
   isGenerating: boolean;
@@ -109,6 +116,12 @@ export function PromptComposer({
   const [mentionDismissed, setMentionDismissed] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  // Images attached by upload or paste; sent as reference images with the prompt.
+  const [attachments, setAttachments] = useState<Array<{ id: string; dataUrl: string }>>([]);
+  const [attaching, setAttaching] = useState(0);
+  const [attachError, setAttachError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -199,6 +212,63 @@ export function PromptComposer({
     (pickedModel && pickedModel.type === mode ? pickedModel : null) ?? models[0] ?? null;
 
   const { schema, loading: schemaLoading } = useRunwareSchema(effectiveModel?.id ?? null);
+  const referenceInput = schema?.request?.inputs?.referenceImages;
+  const attachmentLimit = Math.min(referenceInput?.maxItems ?? MAX_ATTACHMENTS, MAX_ATTACHMENTS);
+  // Only image models that declare a reference input take attachments (video is not wired yet).
+  const canAttach = mode === "image" && !!referenceInput;
+
+  const addFiles = async (files: File[]) => {
+    const images = files.filter((file) => isImageType(file.type));
+    if (images.length === 0) return;
+    if (!canAttach) {
+      setAttachError("Este modelo não aceita imagens de referência.");
+      return;
+    }
+    const room = attachmentLimit - attachments.length - attaching;
+    if (room <= 0) {
+      setAttachError(`Máximo de ${attachmentLimit} imagens para este modelo.`);
+      return;
+    }
+    const picked = images.slice(0, room);
+    setAttachError(
+      picked.length < images.length ? `Máximo de ${attachmentLimit} imagens para este modelo.` : null,
+    );
+    setAttaching((n) => n + picked.length);
+    for (const file of picked) {
+      try {
+        const dataUrl = await shrinkImage(file);
+        setAttachments((prev) => {
+          const total = prev.reduce((sum, item) => sum + item.dataUrl.length, 0) + dataUrl.length;
+          if (total > MAX_ATTACHMENT_CHARS) {
+            setAttachError("As imagens anexadas passam do tamanho máximo.");
+            return prev;
+          }
+          return [...prev, { id: crypto.randomUUID(), dataUrl }];
+        });
+      } catch {
+        setAttachError("Não foi possível ler uma das imagens.");
+      } finally {
+        setAttaching((n) => n - 1);
+      }
+    }
+  };
+
+  const handlePaste = (e: React.ClipboardEvent) => {
+    const files = Array.from(e.clipboardData.files).filter((file) => isImageType(file.type));
+    if (files.length === 0) return;
+    // An image on the clipboard is not text: keep the normal paste for everything else.
+    e.preventDefault();
+    void addFiles(files);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    setDragging(false);
+    const files = Array.from(e.dataTransfer.files).filter((file) => isImageType(file.type));
+    if (files.length === 0) return;
+    e.preventDefault();
+    void addFiles(files);
+  };
+
   const price = estimatePrice(schema?.pricing ?? null);
 
   // Video options come from the model schema (never from constants).
@@ -294,7 +364,7 @@ export function PromptComposer({
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!prompt.trim() || isGenerating || !effectiveModel) return;
+    if (!prompt.trim() || isGenerating || !effectiveModel || attaching > 0) return;
     // Video needs the schema first: duration and resolution depend on the model.
     if (mode === "video" && !videoSpec) return;
     onGenerate(
@@ -303,7 +373,9 @@ export function PromptComposer({
       aspectRatio,
       quality,
       mode === "video" ? 1 : batchCount,
-      undefined,
+      canAttach && attachments.length > 0
+        ? attachments.slice(0, attachmentLimit).map((item) => item.dataUrl)
+        : undefined,
       mode === "video"
         ? {
             ...(videoDuration !== undefined ? { duration: videoDuration } : {}),
@@ -312,6 +384,8 @@ export function PromptComposer({
         : undefined,
     );
     setPrompt("");
+    setAttachments([]);
+    setAttachError(null);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -360,7 +434,20 @@ export function PromptComposer({
       data-1p-ignore="true"
     >
       <div
-        className="relative rounded-2xl composer-glass p-3 shadow-2xl transition-all border border-[#283456]/60 backdrop-blur-xl bg-[#090E1F]/90"
+        onDragOver={(e) => {
+          if (canAttach && Array.from(e.dataTransfer.types).includes("Files")) {
+            e.preventDefault();
+            setDragging(true);
+          }
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+        }}
+        onDrop={handleDrop}
+        className={cn(
+          "relative rounded-2xl composer-glass p-3 shadow-2xl transition-all border backdrop-blur-xl bg-[#090E1F]/90",
+          dragging ? "border-[#FF5500]" : "border-[#283456]/60",
+        )}
         suppressHydrationWarning
         data-dashlane-ignore="true"
       >
@@ -439,6 +526,38 @@ export function PromptComposer({
           </div>
         )}
 
+        {/* Attached images */}
+        {canAttach && (attachments.length > 0 || attaching > 0) && (
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            {attachments.map((item, index) => (
+              <div
+                key={item.id}
+                className="group relative h-14 w-14 overflow-hidden rounded-lg border border-[#283456] bg-[#060A16]"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={item.dataUrl} alt={`Imagem anexada ${index + 1}`} className="h-full w-full object-contain" />
+                <button
+                  type="button"
+                  onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== item.id))}
+                  className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 cursor-pointer"
+                  aria-label={`Remover imagem anexada ${index + 1}`}
+                >
+                  <X size={10} />
+                </button>
+              </div>
+            ))}
+            {Array.from({ length: attaching }).map((_, i) => (
+              <div
+                key={`loading-${i}`}
+                className="flex h-14 w-14 items-center justify-center rounded-lg border border-dashed border-[#283456] text-[#97A1BC]"
+              >
+                <Loader2 size={14} className="animate-spin" />
+              </div>
+            ))}
+          </div>
+        )}
+        {attachError && <p className="mb-2 px-1 text-[11px] text-red-300">{attachError}</p>}
+
         {/* Textarea Input */}
         <div className="relative">
           <textarea
@@ -452,6 +571,7 @@ export function PromptComposer({
               setMentionDismissed(false);
             }}
             onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
             onKeyUp={(e) => setCaret(e.currentTarget.selectionStart)}
             onClick={(e) => {
               setCaret(e.currentTarget.selectionStart);
@@ -547,6 +667,35 @@ export function PromptComposer({
         {/* Action Controls Bar */}
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#1B2540]/80 pt-2.5 px-1">
           <div className="flex flex-wrap items-center gap-1.5">
+            {/* Imagens de referência (upload) */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                void addFiles(Array.from(e.target.files ?? []));
+                e.target.value = "";
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={!canAttach}
+              className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#283456] bg-[#16203A]/70 text-xs font-medium text-[#97A1BC] hover:text-white hover:bg-[#1E2A48] hover:border-[#FF5500]/40 transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+              title={
+                canAttach
+                  ? "Anexar imagem de referência (ou cole com Ctrl+V)"
+                  : mode === "video"
+                    ? "Imagem de referência ainda não está disponível para vídeo"
+                    : "Este modelo não aceita imagens de referência"
+              }
+            >
+              <Paperclip size={13} />
+              <span className="hidden sm:inline">Imagem</span>
+            </button>
+
             {/* Elementos (@) */}
             <button
               type="button"

@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { ElementTag, ElementImage } from "@/types";
+import { shrinkImage } from "@/lib/image-shrink";
 import {
   Select,
   SelectContent,
@@ -23,27 +24,8 @@ import {
 
 const ACCEPTED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const MAX_IMAGES = 8;
-const MAX_DIMENSION = 2048;
 // Base64 characters of images not yet saved; keeps the request under the 10 MB body limit.
 const MAX_NEW_IMAGES_CHARS = 9_000_000;
-
-/** Resizes to at most 2048 px on the long side and re-encodes (WebP when the browser can). */
-async function shrinkImage(file: File): Promise<string> {
-  const bitmap = await createImageBitmap(file);
-  try {
-    const scale = Math.min(1, MAX_DIMENSION / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("canvas unavailable");
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const webp = canvas.toDataURL("image/webp", 0.88);
-    return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.88);
-  } finally {
-    bitmap.close();
-  }
-}
 
 export interface ElementSeed {
   imageUrl: string;

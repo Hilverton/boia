@@ -313,6 +313,7 @@ export function StudioApp() {
     selectedQuality: ModelQuality,
     count: number,
     targetProjectId: string,
+    attachments?: string[],
   ) => {
     try {
       const response = await fetch("/api/runware/generate", {
@@ -325,6 +326,7 @@ export function StudioApp() {
           quality: selectedQuality,
           count,
           projectId: targetProjectId,
+          ...(attachments && attachments.length > 0 ? { attachments } : {}),
         }),
       });
       const data = (await response.json().catch(() => null)) as {
@@ -530,7 +532,7 @@ export function StudioApp() {
     aspect: AspectRatio,
     selectedQuality: ModelQuality,
     count: number,
-    imageRef?: string,
+    attachments?: string[],
     video?: { duration?: number; resolution?: string },
   ) => {
     setIsGenerating(true);
@@ -544,7 +546,7 @@ export function StudioApp() {
         setIsGenerating(false);
         return;
       }
-      void generateImage(promptText, model, aspect, selectedQuality, count, targetProject);
+      void generateImage(promptText, model, aspect, selectedQuality, count, targetProject, attachments);
       return;
     }
 

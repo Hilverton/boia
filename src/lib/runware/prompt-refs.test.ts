@@ -267,3 +267,17 @@ test("rewritePrompt: an e-mail address is not treated as a handle", () => {
 
   assert.equal(result, "mande para a@b.com");
 });
+
+import { describeAttachments } from "./prompt-refs.ts";
+
+test("describeAttachments labels the extra images after the element ones", () => {
+  assert.equal(
+    describeAttachments("natural", 3, 2),
+    "\n\nAdditional reference images: image 3 and image 4.",
+  );
+  assert.equal(
+    describeAttachments("atImage", 1, 1),
+    "\n\nAdditional reference images: @Image1.",
+  );
+  assert.equal(describeAttachments("natural", 1, 0), "");
+});

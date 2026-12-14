@@ -133,3 +133,20 @@ export function rewritePrompt(input: {
 
   return `Reference images: ${captions.join(" ; ")}.\n\n${body}`;
 }
+
+/**
+ * Sentence appended to the prompt for images the user attached directly (not
+ * through an element). They come after the element images in the reference list.
+ */
+export function describeAttachments(
+  convention: PromptConvention,
+  firstIndex: number,
+  count: number,
+): string {
+  if (count <= 0) return "";
+  const labels: string[] = [];
+  for (let offset = 0; offset < count; offset += 1) {
+    labels.push(captionLabel(convention, firstIndex + offset));
+  }
+  return `\n\nAdditional reference images: ${labels.join(" and ")}.`;
+}

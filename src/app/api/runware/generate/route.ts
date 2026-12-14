@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import * as z from "zod";
 
 import { STANDARD_SIZES } from "@/data/models";
+import { validAttachments } from "@/lib/attachments";
 import { getRunwareKey, requireUser } from "@/lib/dal";
 import {
   GENERATIONS_BUCKET,
@@ -14,7 +15,12 @@ import { getCatalog, getModelSchema, MODEL_ID_PATTERN } from "@/lib/runware/cata
 import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
 import { pickDimensions } from "@/lib/runware/dimensions";
 import { buildImageTask } from "@/lib/runware/image-payload";
-import { detectConvention, extractHandles, rewritePrompt } from "@/lib/runware/prompt-refs";
+import {
+  describeAttachments,
+  detectConvention,
+  extractHandles,
+  rewritePrompt,
+} from "@/lib/runware/prompt-refs";
 import { resolveElementReferences } from "@/lib/runware/references";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type {
@@ -50,6 +56,7 @@ const generateSchema = z.object({
   count: z.number().int().min(1).max(4),
   ignoreMissing: z.boolean().optional().default(false),
   modelQuality: z.string().trim().min(1).max(32).optional(),
+  attachments: z.array(z.string()).max(8).optional().default([]),
 });
 
 interface GeneratedImage {
@@ -298,8 +305,18 @@ export async function POST(request: Request) {
   const parsed = generateSchema.safeParse(body);
   if (!parsed.success) return jsonError("Dados de geração inválidos.", 400);
 
-  const { projectId, modelId, prompt, aspectRatio, quality, count, ignoreMissing, modelQuality } =
-    parsed.data;
+  const {
+    projectId,
+    modelId,
+    prompt,
+    aspectRatio,
+    quality,
+    count,
+    ignoreMissing,
+    modelQuality,
+    attachments,
+  } = parsed.data;
+  if (!validAttachments(attachments)) return jsonError("Imagens anexadas inválidas.", 400);
 
   const { data: project, error: projectError } = await createAdminClient()
     .from("projects")
@@ -340,7 +357,7 @@ export async function POST(request: Request) {
   let positivePrompt = prompt;
   let referenceUrls: string[] = [];
 
-  if (handles.length > 0 || modelQuality !== undefined) {
+  if (handles.length > 0 || modelQuality !== undefined || attachments.length > 0) {
     try {
       spec = (await getModelSchema(modelId)).request;
     } catch (error) {
@@ -348,15 +365,31 @@ export async function POST(request: Request) {
         "runware generate: schema unavailable",
         error instanceof Error ? error.message : "unknown",
       );
-      if (modelQuality !== undefined || (handles.length > 0 && !ignoreMissing)) {
+      if (
+        modelQuality !== undefined ||
+        attachments.length > 0 ||
+        (handles.length > 0 && !ignoreMissing)
+      ) {
         return jsonError("Falha na geração.", 502);
       }
     }
   }
 
+  const modelReferenceInput = spec?.inputs.referenceImages;
+  const modelMaxItems = modelReferenceInput?.maxItems ?? null;
+  if (attachments.length > 0 && spec) {
+    if (!modelReferenceInput) {
+      return jsonError("Este modelo não aceita imagens de referência.", 422);
+    }
+    if (modelMaxItems !== null && attachments.length > modelMaxItems) {
+      return jsonError("Muitas imagens anexadas para este modelo.", 422);
+    }
+  }
+
   if (handles.length > 0 && spec) {
-    const referenceInput = spec.inputs.referenceImages;
-    const maxItems = referenceInput?.maxItems ?? null;
+    const referenceInput = modelReferenceInput;
+    // Attached images take their slots first; elements share what is left.
+    const maxItems = modelMaxItems === null ? null : modelMaxItems - attachments.length;
     let plan;
     try {
       plan = await resolveElementReferences({
@@ -401,6 +434,15 @@ export async function POST(request: Request) {
         });
       }
     }
+  }
+
+  if (attachments.length > 0 && spec) {
+    positivePrompt += describeAttachments(
+      detectConvention(spec.promptDescription),
+      referenceUrls.length + 1,
+      attachments.length,
+    );
+    referenceUrls = [...referenceUrls, ...attachments];
   }
 
   try {
