@@ -62,6 +62,7 @@ export default function Home() {
   const [batchCount, setBatchCount] = useState<number>(1);
   const [generations, setGenerations] = useState<GenerationItem[]>(INITIAL_GENERATIONS);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [generateError, setGenerateError] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<GenerationItem | null>(null);
 
   const handleTabChange = (tab: NavTab) => {
@@ -129,6 +130,86 @@ export default function Home() {
     ? generations.filter((g) => g.projectId === activeProjectId)
     : generations;
 
+  // Real image generation through the server route (the key never reaches the browser).
+  const generateImage = async (
+    promptText: string,
+    model: UiModel,
+    aspect: AspectRatio,
+    selectedQuality: ModelQuality,
+    count: number,
+    targetProjectId: string,
+  ) => {
+    try {
+      const response = await fetch("/api/runware/generate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          modelId: model.id,
+          prompt: promptText,
+          aspectRatio: aspect,
+          quality: selectedQuality,
+          count,
+        }),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        error?: unknown;
+        detail?: unknown;
+        items?: Array<{
+          imageUrl: string;
+          seed: number | null;
+          cost: number | null;
+          width: number;
+          height: number;
+        }>;
+      } | null;
+
+      if (!response.ok || !data || !Array.isArray(data.items)) {
+        const base =
+          typeof data?.error === "string" ? data.error : "Não foi possível gerar a imagem.";
+        const detail = typeof data?.detail === "string" && data.detail ? ` ${data.detail}` : "";
+        setGenerateError(`${base}${detail}`);
+        return;
+      }
+
+      const newItems: GenerationItem[] = data.items.map((item, i) => ({
+        id: `gen-${Date.now()}-${i}`,
+        prompt: promptText,
+        model: model.name,
+        modelKey: model.id,
+        air: model.air,
+        aspectRatio: aspect,
+        quality: selectedQuality,
+        imageUrl: item.imageUrl,
+        status: "ready",
+        cost: item.cost ?? 0,
+        createdAt: "Agora mesmo",
+        dimensions: `${item.width}x${item.height}`,
+        seed: item.seed ?? 0,
+        isFavorite: false,
+        type: "image",
+        projectId: targetProjectId,
+      }));
+
+      setGenerations((prev) => [...newItems, ...prev]);
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === targetProjectId
+            ? {
+                ...p,
+                itemsCount: p.itemsCount + newItems.length,
+                updatedAt: new Date().toISOString(),
+              }
+            : p,
+        ),
+      );
+      account.refresh();
+    } catch {
+      setGenerateError("Não foi possível gerar a imagem.");
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
   const handleGenerate = (
     promptText: string,
     model: UiModel,
@@ -138,8 +219,21 @@ export default function Home() {
     imageRef?: string
   ) => {
     setIsGenerating(true);
+    setGenerateError(null);
 
-    // Real generation and real cost arrive in Fase 2; this item is still simulated
+    if (model.type === "image") {
+      void generateImage(
+        promptText,
+        model,
+        aspect,
+        selectedQuality,
+        count,
+        activeProjectId || "proj-1",
+      );
+      return;
+    }
+
+    // Video generation arrives in Fase 3; this item is still simulated
     const unitCostUsd = 0;
 
     // Get exact dimensions based on selected quality and aspect ratio
@@ -364,6 +458,25 @@ export default function Home() {
               onToggleFavorite={handleToggleFavorite}
               onRemix={handleRemix}
             />
+
+            {generateError && (
+              <div
+                role="alert"
+                className="fixed bottom-32 left-1/2 -translate-x-1/2 z-30 w-full max-w-3xl px-4"
+              >
+                <div className="flex items-start gap-3 rounded-xl border border-red-500/30 bg-[#0F172C] px-4 py-3 text-xs text-red-300 shadow-2xl shadow-black/60">
+                  <span className="flex-1 break-words">{generateError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setGenerateError(null)}
+                    className="rounded-md p-0.5 text-[#97A1BC] hover:text-white transition-colors cursor-pointer"
+                    aria-label="Fechar aviso"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Floating Composer */}
             <PromptComposer
