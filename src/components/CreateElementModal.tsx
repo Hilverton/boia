@@ -45,6 +45,12 @@ async function shrinkImage(file: File): Promise<string> {
   }
 }
 
+export interface ElementSeed {
+  imageUrl: string;
+  name: string;
+  description: string;
+}
+
 interface CreateElementModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -52,6 +58,8 @@ interface CreateElementModalProps {
   onSave: (element: ElementTag) => Promise<string | null>;
   editingElement?: ElementTag | null;
   onDelete?: (id: string) => void;
+  /** Prefills the form from a generation (name, description and first image). */
+  seed?: ElementSeed | null;
 }
 
 export function CreateElementModal({
@@ -60,6 +68,7 @@ export function CreateElementModal({
   onSave,
   editingElement,
   onDelete,
+  seed,
 }: CreateElementModalProps) {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -83,9 +92,19 @@ export function CreateElementModal({
   );
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [seedImageState, setSeedImageState] = useState<{ key: string; ok: boolean } | null>(
+    null
+  );
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const seedLoadRef = useRef<{ key: string; promise: Promise<string> } | null>(null);
+
+  const seedName = seed?.name ?? "";
+  const seedDescription = seed?.description ?? "";
+  const seedImageUrl = seed?.imageUrl ?? "";
+  const seedKey = seed ? `${seedImageUrl}|${seedName}|${seedDescription}` : null;
+  const isLoadingSeedImage = seedKey !== null && seedImageState?.key !== seedKey;
 
   // Sync when editingElement changes
   useEffect(() => {
@@ -106,16 +125,18 @@ export function CreateElementModal({
       setActiveImageIndex(0);
     } else {
       setCategory("personagem");
-      setName("");
+      setName(seedName);
       setVersion("01");
       setHandle("");
       setIsHandleCustom(false);
-      setDescription("");
+      setDescription(seedDescription);
       setStatus("");
       setImages([]);
       setActiveImageIndex(0);
     }
-  }, [editingElement, isOpen]);
+    setSeedImageState(null);
+    setFormError(null);
+  }, [editingElement, isOpen, seedName, seedDescription, seedImageUrl]);
 
   // Auto-generate handle when name or version changes, unless user edited it
   useEffect(() => {
@@ -130,6 +151,50 @@ export function CreateElementModal({
       setHandle(combined);
     }
   }, [name, version, isHandleCustom]);
+
+  // Seed from a generation: load the generated image as the first element image.
+  useEffect(() => {
+    if (!isOpen || !seedKey || editingElement) return;
+
+    const key = seedKey;
+    let cancelled = false;
+
+    let load = seedLoadRef.current?.key === key ? seedLoadRef.current.promise : null;
+    if (!load) {
+      load = fetch(seedImageUrl, { credentials: "omit" })
+        .then((response) => {
+          if (!response.ok) throw new Error("request failed");
+          return response.blob();
+        })
+        .then(async (blob) => {
+          const type = ACCEPTED_IMAGE_TYPES.includes(blob.type) ? blob.type : "image/png";
+          const file = new File([blob], "geracao", { type });
+          return shrinkImage(file);
+        });
+      seedLoadRef.current = { key, promise: load };
+    }
+
+    void load
+      .then((url) => {
+        if (cancelled) return;
+        setSeedImageState({ key, ok: true });
+        // Keep what the user added while the generated image was loading.
+        setImages((prev) =>
+          [{ id: `img-${Date.now()}-seed`, original: url, thumb: url }, ...prev].slice(0, MAX_IMAGES),
+        );
+        setActiveImageIndex(0);
+      })
+      .catch(() => {
+        if (seedLoadRef.current?.key === key) seedLoadRef.current = null;
+        if (cancelled) return;
+        setSeedImageState({ key, ok: false });
+        setFormError("Não foi possível carregar a imagem gerada.");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, seedKey, seedImageUrl, editingElement]);
 
   if (!isOpen) return null;
 
@@ -293,6 +358,10 @@ export function CreateElementModal({
                   alt={name || "Elemento"}
                   className="w-full h-full object-contain max-h-[360px]"
                 />
+              ) : isLoadingSeedImage ? (
+                <span className="text-xs font-medium text-[#97A1BC]">
+                  Carregando imagem…
+                </span>
               ) : (
                 <button
                   type="button"
@@ -554,7 +623,7 @@ export function CreateElementModal({
               )}
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || isLoadingSeedImage}
                 className="px-6 py-2 rounded-xl text-xs font-bold bg-[#FF5500] hover:bg-[#FF6A1A] text-white shadow-lg shadow-[#FF5500]/25 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
               >
                 {saving ? "Salvando…" : "Salvar"}

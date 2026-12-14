@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Star, Download, Copy, Check, Sparkles, Filter, Ratio, Zap } from "lucide-react";
+import { Star, Download, Copy, Check, Sparkles, Filter, Ratio, Zap, UserPlus } from "lucide-react";
 import { GenerationItem } from "@/types";
 import { cn } from "@/lib/utils";
 
@@ -11,6 +11,8 @@ interface MediaGalleryProps {
   onToggleFavorite: (id: string) => void;
   onRemix: (prompt: string) => void;
   onCancelGeneration?: (id: string) => void;
+  /** Opens the element creation prefilled from a ready image generation. */
+  onMakeElement?: (item: GenerationItem) => void;
 }
 
 export function MediaGallery({
@@ -19,6 +21,7 @@ export function MediaGallery({
   onToggleFavorite,
   onRemix,
   onCancelGeneration,
+  onMakeElement,
 }: MediaGalleryProps) {
   const [filter, setFilter] = useState<"all" | "favorites" | "flux">("all");
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -220,6 +223,20 @@ export function MediaGallery({
                     >
                       <Sparkles size={14} />
                     </button>
+
+                    {onMakeElement && item.type === "image" && item.status === "ready" && item.imageUrl && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onMakeElement(item);
+                        }}
+                        className="p-1.5 rounded-lg bg-white/10 hover:bg-[#FF5500] text-white transition-colors"
+                        title="Tornar elemento"
+                        aria-label="Tornar elemento"
+                      >
+                        <UserPlus size={14} />
+                      </button>
+                    )}
                   </div>
 
                   <span className="text-[10px] text-[#97A1BC]">

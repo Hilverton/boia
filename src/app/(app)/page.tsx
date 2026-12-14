@@ -10,8 +10,10 @@ import { HelpPricingView } from "@/components/HelpPricingView";
 import { NewProjectModal } from "@/components/NewProjectModal";
 import { DeniedModal } from "@/components/DeniedModal";
 import { ElementsView } from "@/components/ElementsView";
+import { CreateElementModal } from "@/components/CreateElementModal";
 import { useRunwareAccount } from "@/hooks/useRunwareAccount";
 import { type UiModel } from "@/lib/runware/model-adapter";
+import { suggestElementDescription, suggestElementName } from "@/lib/element-seed";
 import {
   AspectRatio,
   ElementTag,
@@ -54,6 +56,11 @@ export default function Home() {
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [elements, setElements] = useState<ElementTag[]>([]);
   const [pendingMention, setPendingMention] = useState<string | null>(null);
+  const [elementSeed, setElementSeed] = useState<{
+    imageUrl: string;
+    name: string;
+    description: string;
+  } | null>(null);
 
   // Runware state
   const account = useRunwareAccount();
@@ -248,6 +255,14 @@ export default function Home() {
     if ("error" in result) return result.error;
     setElements((prev) => prev.map((el) => (el.id === result.element.id ? result.element : el)));
     return null;
+  };
+
+  const handleMakeElement = (item: GenerationItem) => {
+    setElementSeed({
+      imageUrl: item.imageUrl,
+      name: suggestElementName(item.prompt),
+      description: suggestElementDescription(item.prompt),
+    });
   };
 
   const handleDeleteElement = async (id: string) => {
@@ -714,6 +729,7 @@ export default function Home() {
               onToggleFavorite={handleToggleFavorite}
               onRemix={handleRemix}
               onCancelGeneration={handleCancelGeneration}
+              onMakeElement={handleMakeElement}
             />
 
             {/* Floating Composer */}
@@ -741,6 +757,7 @@ export default function Home() {
             onSelectItem={(item) => setSelectedItem(item)}
             onToggleFavorite={handleToggleFavorite}
             onRemix={handleRemix}
+            onMakeElement={handleMakeElement}
           />
         )}
 
@@ -760,6 +777,7 @@ export default function Home() {
             onSelectItem={(item) => setSelectedItem(item)}
             onToggleFavorite={handleToggleFavorite}
             onRemix={handleRemix}
+            onMakeElement={handleMakeElement}
           />
         )}
 
@@ -819,6 +837,14 @@ export default function Home() {
         <DeniedModal
           isOpen={isDeniedModalOpen}
           onClose={() => setIsDeniedModalOpen(false)}
+        />
+
+        {/* Element creation prefilled from a generation */}
+        <CreateElementModal
+          isOpen={elementSeed !== null}
+          seed={elementSeed}
+          onClose={() => setElementSeed(null)}
+          onSave={handleCreateElement}
         />
       </main>
     </div>
