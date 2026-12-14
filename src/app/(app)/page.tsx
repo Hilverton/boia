@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Sidebar, NavTab } from "@/components/Sidebar";
 import { PromptComposer } from "@/components/PromptComposer";
 import { MediaGallery } from "@/components/MediaGallery";
@@ -12,8 +12,6 @@ import { DeniedModal } from "@/components/DeniedModal";
 import { ElementsView } from "@/components/ElementsView";
 import { VitrineView } from "@/components/VitrineView";
 import {
-  INITIAL_GENERATIONS,
-  INITIAL_PROJECTS,
   INITIAL_ELEMENTS,
   STANDARD_SIZES,
 } from "@/data/models";
@@ -39,6 +37,15 @@ import {
   ChevronRight,
 } from "lucide-react";
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function formatCreatedAt(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime())
+    ? iso
+    : date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+}
+
 export default function Home() {
   const [activeTab, setActiveTab] = useState<NavTab>("studio");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -48,7 +55,7 @@ export default function Home() {
   const [savingsBannerVisible, setSavingsBannerVisible] = useState(true);
 
   // Projects & Elements state
-  const [projects, setProjects] = useState<ProjectItem[]>(INITIAL_PROJECTS);
+  const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [elements, setElements] = useState<ElementTag[]>(INITIAL_ELEMENTS);
 
@@ -60,10 +67,44 @@ export default function Home() {
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>("1:1");
   const [quality, setQuality] = useState<ModelQuality>("1K");
   const [batchCount, setBatchCount] = useState<number>(1);
-  const [generations, setGenerations] = useState<GenerationItem[]>(INITIAL_GENERATIONS);
+  const [generations, setGenerations] = useState<GenerationItem[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generateError, setGenerateError] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<GenerationItem | null>(null);
+
+  // Projects and generations come from the server (the default project is created on first load).
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadData() {
+      try {
+        const [projectsRes, generationsRes] = await Promise.all([
+          fetch("/api/projects", { cache: "no-store" }),
+          fetch("/api/generations", { cache: "no-store" }),
+        ]);
+        if (cancelled) return;
+        if (projectsRes.ok) {
+          const data = (await projectsRes.json()) as { projects?: ProjectItem[] };
+          if (!cancelled && Array.isArray(data.projects)) setProjects(data.projects);
+        }
+        if (generationsRes.ok) {
+          const data = (await generationsRes.json()) as { generations?: GenerationItem[] };
+          if (!cancelled && Array.isArray(data.generations)) {
+            setGenerations(
+              data.generations.map((g) => ({ ...g, createdAt: formatCreatedAt(g.createdAt) })),
+            );
+          }
+        }
+      } catch {
+        // Offline or unauthenticated: the lists stay empty.
+      }
+    }
+
+    void loadData();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleTabChange = (tab: NavTab) => {
     if (tab === "denied") {
@@ -78,18 +119,27 @@ export default function Home() {
     setActiveTab("studio");
   };
 
-  const handleCreateProject = (name: string, isPrivate: boolean) => {
-    const newProject: ProjectItem = {
-      id: `proj-${Date.now()}`,
-      name,
-      isPrivate,
-      itemsCount: 0,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-    setProjects((prev) => [newProject, ...prev]);
-    setActiveProjectId(newProject.id);
-    setActiveTab("studio");
+  const handleCreateProject = async (name: string, isPrivate: boolean) => {
+    try {
+      const response = await fetch("/api/projects", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name, isPrivate }),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        project?: ProjectItem;
+      } | null;
+      if (!response.ok || !data?.project) {
+        setGenerateError("Não foi possível criar o projeto.");
+        return;
+      }
+      const created = data.project;
+      setProjects((prev) => [created, ...prev]);
+      setActiveProjectId(created.id);
+      setActiveTab("studio");
+    } catch {
+      setGenerateError("Não foi possível criar o projeto.");
+    }
   };
 
   const handleRenameProject = (id: string, newName: string) => {
@@ -149,12 +199,14 @@ export default function Home() {
           aspectRatio: aspect,
           quality: selectedQuality,
           count,
+          projectId: targetProjectId,
         }),
       });
       const data = (await response.json().catch(() => null)) as {
         error?: unknown;
         detail?: unknown;
         items?: Array<{
+          id: string;
           imageUrl: string;
           seed: number | null;
           cost: number | null;
@@ -171,8 +223,8 @@ export default function Home() {
         return;
       }
 
-      const newItems: GenerationItem[] = data.items.map((item, i) => ({
-        id: `gen-${Date.now()}-${i}`,
+      const newItems: GenerationItem[] = data.items.map((item) => ({
+        id: item.id,
         prompt: promptText,
         model: model.name,
         modelKey: model.id,
@@ -221,15 +273,15 @@ export default function Home() {
     setIsGenerating(true);
     setGenerateError(null);
 
+    const targetProject = activeProjectId ?? projects[0]?.id ?? null;
+
     if (model.type === "image") {
-      void generateImage(
-        promptText,
-        model,
-        aspect,
-        selectedQuality,
-        count,
-        activeProjectId || "proj-1",
-      );
+      if (!targetProject) {
+        setGenerateError("Nenhum projeto disponível ainda. Aguarde o carregamento ou crie um projeto.");
+        setIsGenerating(false);
+        return;
+      }
+      void generateImage(promptText, model, aspect, selectedQuality, count, targetProject);
       return;
     }
 
@@ -240,7 +292,7 @@ export default function Home() {
     const dimensions =
       STANDARD_SIZES[selectedQuality]?.[aspect]?.join("x") || "1024x1024";
 
-    const targetProjectId = activeProjectId || "proj-1";
+    const targetProjectId = targetProject ?? "local";
 
     // Sample placeholder images and videos
     const sampleImages = [
@@ -303,14 +355,29 @@ export default function Home() {
     }, 1800);
   };
 
-  const handleToggleFavorite = (id: string) => {
+  const applyFavorite = (id: string, value: boolean) => {
     setGenerations((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, isFavorite: !item.isFavorite } : item
-      )
+      prev.map((item) => (item.id === id ? { ...item, isFavorite: value } : item)),
     );
-    if (selectedItem && selectedItem.id === id) {
-      setSelectedItem((prev) => (prev ? { ...prev, isFavorite: !prev.isFavorite } : null));
+    setSelectedItem((prev) => (prev && prev.id === id ? { ...prev, isFavorite: value } : prev));
+  };
+
+  const handleToggleFavorite = async (id: string) => {
+    const current = generations.find((item) => item.id === id);
+    const next = !(current?.isFavorite ?? false);
+    applyFavorite(id, next);
+
+    // Simulated items (video, Fase 3) are not stored: nothing to persist.
+    if (!UUID_PATTERN.test(id)) return;
+    try {
+      const response = await fetch(`/api/generations/${id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ isFavorite: next }),
+      });
+      if (!response.ok) applyFavorite(id, !next);
+    } catch {
+      applyFavorite(id, !next);
     }
   };
 

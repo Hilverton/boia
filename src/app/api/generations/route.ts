@@ -1,0 +1,50 @@
+import { NextResponse } from "next/server";
+import * as z from "zod";
+
+import {
+  signPaths,
+  toGenerationItem,
+  type GenerationSource,
+} from "@/lib/generations";
+import { requireUser } from "@/lib/dal";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+const NO_STORE = { "Cache-Control": "private, no-store" };
+const COLUMNS =
+  "id, prompt, model_key, air, aspect_ratio, quality, image_path, image_url, video_path, video_url, cost_usd, seed, dimensions, negative_prompt, is_favorite, type, project_id, status, created_at";
+
+function jsonError(error: string, status: number) {
+  return NextResponse.json({ error }, { status, headers: NO_STORE });
+}
+
+export async function GET(request: Request) {
+  const user = await requireUser();
+  if (!user) return jsonError("Não autenticado.", 401);
+
+  const projectId = new URL(request.url).searchParams.get("projectId");
+  if (projectId && !z.uuid().safeParse(projectId).success) {
+    return jsonError("Projeto inválido.", 400);
+  }
+
+  let query = createAdminClient()
+    .from("generations")
+    .select(COLUMNS)
+    .eq("user_id", user.userId)
+    .eq("hidden", false);
+
+  if (projectId) query = query.eq("project_id", projectId);
+
+  const { data, error } = await query.order("created_at", { ascending: false }).limit(100);
+
+  if (error) {
+    console.error("generations: load failed", error.message);
+    return jsonError("Não foi possível carregar as gerações.", 500);
+  }
+
+  const rows = (data ?? []) as GenerationSource[];
+  const paths = rows.flatMap((row) => [row.image_path, row.video_path]).filter((path): path is string => !!path);
+  const urls = await signPaths(user.userId, paths);
+  const generations = rows.map((row) => toGenerationItem(row, urls));
+
+  return NextResponse.json({ generations }, { headers: NO_STORE });
+}
