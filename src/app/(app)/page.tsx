@@ -561,6 +561,14 @@ export default function Home() {
     }
   };
 
+  // The detail view navigates through the list the item was opened from.
+  const detailItems =
+    activeTab === "favorites"
+      ? generations.filter((g) => g.isFavorite)
+      : activeTab === "gallery"
+        ? generations
+        : currentProjectGenerations;
+
   const handleRemix = (promptText: string) => {
     setActiveTab("studio");
   };
@@ -776,6 +784,8 @@ export default function Home() {
         {/* Lightbox Modal */}
         <ImageDetailModal
           item={selectedItem}
+          items={detailItems}
+          onSelectItem={(item) => setSelectedItem(item)}
           onClose={() => setSelectedItem(null)}
           onRemix={handleRemix}
           onToggleFavorite={handleToggleFavorite}
