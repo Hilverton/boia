@@ -1,27 +1,64 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Key, CheckCircle, ExternalLink, ShieldAlert, X } from "lucide-react";
 
 interface RunwareConfigModalProps {
   isOpen: boolean;
   onClose: () => void;
-  apiKey: string;
-  setApiKey: (key: string) => void;
   balance: number | null;
   balanceState: "loading" | "ready" | "no-key" | "invalid" | "unauthenticated" | "error";
+  onChanged: () => void;
 }
 
 export function RunwareConfigModal({
   isOpen,
   onClose,
-  apiKey,
-  setApiKey,
   balance,
   balanceState,
+  onChanged,
 }: RunwareConfigModalProps) {
-  const [tempKey, setTempKey] = useState(apiKey);
+  const [tempKey, setTempKey] = useState("");
   const [saved, setSaved] = useState(false);
+  const [connected, setConnected] = useState(false);
+  const [keyHint, setKeyHint] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+
+    async function loadCredential() {
+      // Drop the plain-text key older versions kept in this browser.
+      try {
+        localStorage.removeItem("boia_runware_key");
+      } catch {
+        // Storage unavailable: nothing to clean.
+      }
+      try {
+        const response = await fetch("/api/runware/credential", {
+          cache: "no-store",
+        });
+        if (!response.ok || cancelled) return;
+        const data = (await response.json()) as {
+          connected?: unknown;
+          keyHint?: unknown;
+        };
+        if (cancelled) return;
+        setConnected(data.connected === true);
+        setKeyHint(typeof data.keyHint === "string" ? data.keyHint : null);
+      } catch {
+        // Sem resposta: mantém o estado atual sem expor nada.
+      }
+    }
+
+    void loadCredential();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
 
   const balanceLabel =
     balanceState === "ready" && balance !== null
@@ -34,14 +71,66 @@ export function RunwareConfigModal({
 
   if (!isOpen) return null;
 
-  const handleSave = () => {
-    setApiKey(tempKey);
-    localStorage.setItem("boia_runware_key", tempKey);
-    setSaved(true);
-    setTimeout(() => {
-      setSaved(false);
-      onClose();
-    }, 800);
+  const handleSave = async () => {
+    if (saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/runware/credential", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ key: tempKey }),
+      });
+      if (!response.ok) {
+        setError(
+          response.status === 400
+            ? "Chave inválida."
+            : response.status === 422
+            ? "Chave Runware inválida."
+            : response.status === 502
+              ? "Runware indisponível no momento."
+              : "Não foi possível salvar a chave.",
+        );
+        return;
+      }
+      const data = (await response.json()) as { keyHint?: unknown };
+      setConnected(true);
+      setKeyHint(typeof data.keyHint === "string" ? data.keyHint : null);
+      setTempKey("");
+      setSaved(true);
+      onChanged();
+      setTimeout(() => {
+        setSaved(false);
+        onClose();
+      }, 800);
+    } catch {
+      setError("Não foi possível salvar a chave.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRemove = async () => {
+    if (removing) return;
+    setRemoving(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/runware/credential", {
+        method: "DELETE",
+      });
+      if (!response.ok) {
+        setError("Não foi possível remover a chave.");
+        return;
+      }
+      setConnected(false);
+      setKeyHint(null);
+      setTempKey("");
+      onChanged();
+    } catch {
+      setError("Não foi possível remover a chave.");
+    } finally {
+      setRemoving(false);
+    }
   };
 
   return (
@@ -71,6 +160,20 @@ export function RunwareConfigModal({
             </p>
           </div>
 
+          {keyHint !== null && (
+            <div className="flex items-center justify-between rounded-xl border border-[#1B2540] bg-[#16203A]/50 px-4 py-2.5">
+              <span className="text-xs text-[#97A1BC]">{connected ? "Chave salva" : "Chave salva (inválida)"}: ••••{keyHint}</span>
+              <button
+                type="button"
+                onClick={handleRemove}
+                disabled={removing}
+                className="text-xs font-semibold text-[#FF5500] hover:underline transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+              >
+                Remover chave
+              </button>
+            </div>
+          )}
+
           <div>
             <label className="block text-xs font-semibold text-[#97A1BC] mb-1.5">
               Sua Chave de API (Runware API Key)
@@ -97,6 +200,13 @@ export function RunwareConfigModal({
             </span>
           </div>
 
+          {error && (
+            <p className="flex items-center gap-1.5 text-xs text-[#FF5500]">
+              <ShieldAlert size={13} />
+              <span>{error}</span>
+            </p>
+          )}
+
           <div className="flex items-center justify-between pt-2">
             <a
               href="https://runware.ai/"
@@ -110,13 +220,16 @@ export function RunwareConfigModal({
 
             <button
               onClick={handleSave}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-sm fire-button"
+              disabled={saving || tempKey.trim().length < 8}
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-sm fire-button disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {saved ? (
                 <>
                   <CheckCircle size={16} />
                   <span>Salvo!</span>
                 </>
+              ) : saving ? (
+                <span>Salvando…</span>
               ) : (
                 <span>Salvar chave</span>
               )}

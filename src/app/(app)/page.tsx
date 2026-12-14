@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { Sidebar, NavTab } from "@/components/Sidebar";
 import { PromptComposer } from "@/components/PromptComposer";
 import { MediaGallery } from "@/components/MediaGallery";
@@ -53,7 +53,6 @@ export default function Home() {
   const [elements, setElements] = useState<ElementTag[]>(INITIAL_ELEMENTS);
 
   // Runware state
-  const [apiKey, setApiKey] = useState("");
   const account = useRunwareAccount();
 
   // Studio state
@@ -64,14 +63,6 @@ export default function Home() {
   const [generations, setGenerations] = useState<GenerationItem[]>(INITIAL_GENERATIONS);
   const [isGenerating, setIsGenerating] = useState(false);
   const [selectedItem, setSelectedItem] = useState<GenerationItem | null>(null);
-
-  // Load saved API key on mount
-  useEffect(() => {
-    const saved = localStorage.getItem("boia_runware_key");
-    if (saved) {
-      setApiKey(saved);
-    }
-  }, []);
 
   const handleTabChange = (tab: NavTab) => {
     if (tab === "denied") {
@@ -447,10 +438,9 @@ export default function Home() {
             setIsConfigModalOpen(false);
             account.refresh();
           }}
-          apiKey={apiKey}
-          setApiKey={setApiKey}
           balance={account.balance}
           balanceState={account.state}
+          onChanged={account.refresh}
         />
 
         {/* New Project Modal */}
