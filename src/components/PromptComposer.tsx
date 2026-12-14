@@ -11,19 +11,24 @@ import {
   X,
   Image as ImageIcon,
   Film,
-  Paperclip,
   AtSign,
   Minus,
   Plus,
   Loader2,
   Search,
 } from "lucide-react";
-import { AspectRatio, ModelMode, ModelQuality } from "@/types";
+import { AspectRatio, ElementTag, ModelMode, ModelQuality } from "@/types";
 import { cn } from "@/lib/utils";
 import { useRunwareCatalog } from "@/hooks/useRunwareCatalog";
 import { useRunwareSchema } from "@/hooks/useRunwareSchema";
 import { type UiModel } from "@/lib/runware/model-adapter";
 import { estimatePrice, formatUsd } from "@/lib/runware/pricing";
+import { extractHandles } from "@/lib/runware/prompt-refs";
+import {
+  applyMention,
+  filterMentionCandidates,
+  findMentionQuery,
+} from "@/lib/mentions";
 
 interface PromptComposerProps {
   onGenerate: (
@@ -44,6 +49,9 @@ interface PromptComposerProps {
   setBatchCount: (c: number) => void;
   mode: ModelMode;
   setMode: (m: ModelMode) => void;
+  elements: ElementTag[];
+  pendingMention: string | null;
+  onMentionConsumed: () => void;
 }
 
 const ASPECT_RATIOS: { value: AspectRatio; label: string; ratioDisplay: string }[] = [
@@ -76,6 +84,9 @@ export function PromptComposer({
   setBatchCount,
   mode,
   setMode,
+  elements,
+  pendingMention,
+  onMentionConsumed,
 }: PromptComposerProps) {
   const [mounted, setMounted] = useState(false);
   const [prompt, setPrompt] = useState("");
@@ -93,10 +104,11 @@ export function PromptComposer({
     duration?: number;
     resolution?: string;
   } | null>(null);
-  const [referenceImage, setReferenceImage] = useState<string | null>(null);
+  const [caret, setCaret] = useState(0);
+  const [highlighted, setHighlighted] = useState(0);
+  const [mentionDismissed, setMentionDismissed] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -109,6 +121,66 @@ export function PromptComposer({
       textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 180)}px`;
     }
   }, [prompt]);
+
+  // A tag coming from an element card lands at the end of the prompt. The
+  // prompt is adjusted during render (the value that arrived is remembered so
+  // the same tag is not appended twice); the effect only moves the focus and
+  // tells the parent the tag was taken.
+  const [consumedMention, setConsumedMention] = useState<string | null>(null);
+  if (pendingMention === null && consumedMention !== null) {
+    // The parent cleared the tag: the next arrival of the same one is a new request.
+    setConsumedMention(null);
+  } else if (pendingMention !== null && pendingMention !== consumedMention) {
+    setConsumedMention(pendingMention);
+    const needsSpace = prompt.length > 0 && !/\s$/.test(prompt);
+    setPrompt(`${prompt}${needsSpace ? " " : ""}${pendingMention} `);
+    setCaret(prompt.length + (needsSpace ? 1 : 0) + pendingMention.length + 1);
+  }
+
+  useEffect(() => {
+    if (consumedMention === null) return;
+    if (textareaRef.current) {
+      textareaRef.current.focus();
+      const end = textareaRef.current.value.length;
+      textareaRef.current.setSelectionRange(end, end);
+    }
+  }, [consumedMention]);
+
+  const consumedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (consumedMention === null) {
+      // The parent cleared the tag: the next arrival of the same one is a new request.
+      consumedRef.current = null;
+      return;
+    }
+    if (consumedRef.current === consumedMention) return;
+    consumedRef.current = consumedMention;
+    onMentionConsumed();
+  }, [consumedMention, onMentionConsumed]);
+
+  const mentionQuery =
+    mode === "image" && !mentionDismissed ? findMentionQuery(prompt, caret) : null;
+  const mentionText = mentionQuery?.query;
+  const mentionCandidates = React.useMemo(
+    () =>
+      mentionText === undefined
+        ? []
+        : filterMentionCandidates(elements, mentionText, 6),
+    [elements, mentionText],
+  );
+  const showMentionMenu = mentionQuery !== null && mentionCandidates.length > 0;
+
+  const mentionedHandles = React.useMemo(
+    () => (mode === "image" ? extractHandles(prompt) : []),
+    [mode, prompt],
+  );
+  const elementsByHandle = React.useMemo(() => {
+    const map = new Map<string, ElementTag>();
+    for (const element of elements) {
+      if (element.handle) map.set(element.handle, element);
+    }
+    return map;
+  }, [elements]);
 
   // Real Runware catalog; the hook debounces the search term and filters by kind
   const { models: fetchedModels, loading, error } = useRunwareCatalog({
@@ -188,6 +260,7 @@ export function PromptComposer({
 
   const handleAddAtTag = () => {
     const textToInsert = "@";
+    setMentionDismissed(false);
     if (textareaRef.current) {
       const start = textareaRef.current.selectionStart || prompt.length;
       const end = textareaRef.current.selectionEnd || prompt.length;
@@ -204,17 +277,19 @@ export function PromptComposer({
     }
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        if (event.target?.result) {
-          setReferenceImage(event.target.result as string);
-        }
-      };
-      reader.readAsDataURL(file);
-    }
+  const selectMention = (handle: string) => {
+    if (!mentionQuery) return;
+    const result = applyMention(prompt, mentionQuery, caret, handle);
+    setPrompt(result.text);
+    setCaret(result.caret);
+    setHighlighted(0);
+    setMentionDismissed(true);
+    setTimeout(() => {
+      if (textareaRef.current) {
+        textareaRef.current.focus();
+        textareaRef.current.setSelectionRange(result.caret, result.caret);
+      }
+    }, 0);
   };
 
   const handleSubmit = (e?: React.FormEvent) => {
@@ -228,7 +303,7 @@ export function PromptComposer({
       aspectRatio,
       quality,
       mode === "video" ? 1 : batchCount,
-      referenceImage || undefined,
+      undefined,
       mode === "video"
         ? {
             ...(videoDuration !== undefined ? { duration: videoDuration } : {}),
@@ -240,6 +315,31 @@ export function PromptComposer({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (showMentionMenu) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setHighlighted((prev) => (prev + 1) % mentionCandidates.length);
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setHighlighted(
+          (prev) => (prev - 1 + mentionCandidates.length) % mentionCandidates.length,
+        );
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        const candidate = mentionCandidates[highlighted];
+        if (candidate?.handle) selectMention(candidate.handle);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setMentionDismissed(true);
+        return;
+      }
+    }
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
       e.preventDefault();
       handleSubmit();
@@ -301,26 +401,41 @@ export function PromptComposer({
           </div>
         </div>
 
-        {/* Reference Image Preview */}
-        {referenceImage && (
-          <div className="mb-2 flex items-center gap-2 rounded-lg bg-[#060A16] p-2 border border-[#1B2540]">
-            <img
-              src={referenceImage}
-              alt="Referência"
-              className="h-10 w-10 rounded-md object-cover border border-[#283456]"
-            />
-            <div className="flex flex-col">
-              <span className="text-xs text-[#EDF1FA] font-medium">Imagem de referência anexada</span>
-              <span className="text-[10px] text-[#97A1BC]">Será usada como base para esta geração</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setReferenceImage(null)}
-              className="ml-auto text-[#97A1BC] hover:text-white p-1 rounded-md hover:bg-[#1B2540]"
-              title="Remover referência"
-            >
-              <X size={14} />
-            </button>
+        {/* Cited elements */}
+        {mentionedHandles.length > 0 && (
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            {mentionedHandles.map((handle) => {
+              const element = elementsByHandle.get(handle);
+              const imageCount = element?.images?.length ?? 0;
+              const thumb = element?.avatarUrl ?? element?.images?.[0]?.thumb ?? element?.images?.[0]?.original;
+              return (
+                <span
+                  key={handle}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium",
+                    element
+                      ? "border-[#283456] bg-[#060A16] text-[#EDF1FA]"
+                      : "border-red-500/40 bg-red-500/10 text-red-300",
+                  )}
+                >
+                  {element && thumb ? (
+                    <img
+                      src={thumb}
+                      alt=""
+                      className="h-6 w-6 rounded object-contain"
+                    />
+                  ) : null}
+                  <span>@{handle}</span>
+                  {element ? (
+                    <span className="text-[#97A1BC]">
+                      · {imageCount} {imageCount === 1 ? "imagem" : "imagens"}
+                    </span>
+                  ) : (
+                    <span>· não encontrado</span>
+                  )}
+                </span>
+              );
+            })}
           </div>
         )}
 
@@ -330,8 +445,19 @@ export function PromptComposer({
             ref={textareaRef}
             rows={1}
             value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
+            onChange={(e) => {
+              setPrompt(e.target.value);
+              setCaret(e.target.selectionStart);
+              setHighlighted(0);
+              setMentionDismissed(false);
+            }}
             onKeyDown={handleKeyDown}
+            onKeyUp={(e) => setCaret(e.currentTarget.selectionStart)}
+            onClick={(e) => {
+              setCaret(e.currentTarget.selectionStart);
+              setMentionDismissed(false);
+            }}
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
             placeholder={
               mode === "image"
                 ? "Descreva a imagem que você quer criar… (use @ para citar elementos)"
@@ -345,6 +471,59 @@ export function PromptComposer({
             data-lpignore="true"
             className="w-full resize-none bg-transparent px-3 py-1.5 text-sm text-[#EDF1FA] placeholder-[#66708E] focus:outline-none min-h-[46px] max-h-[180px] leading-relaxed font-sans"
           />
+
+          {showMentionMenu && (
+            <div
+              role="listbox"
+              aria-label="Elementos para citar"
+              className="absolute bottom-full left-0 mb-2 w-72 max-h-64 overflow-y-auto rounded-xl border border-[#1B2540] bg-[#0A1022] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150"
+            >
+              {mentionCandidates.map((candidate, index) => {
+                const thumb =
+                  candidate.avatarUrl ??
+                  candidate.images?.[0]?.thumb ??
+                  candidate.images?.[0]?.original;
+                const imageCount = candidate.images?.length ?? 0;
+                return (
+                  <button
+                    key={candidate.handle ?? candidate.name}
+                    type="button"
+                    role="option"
+                    aria-selected={index === highlighted}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      if (candidate.handle) selectMention(candidate.handle);
+                    }}
+                    className={cn(
+                      "w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors cursor-pointer",
+                      index === highlighted
+                        ? "bg-[#FF5500]/15 text-white"
+                        : "hover:bg-[#16203A] text-[#EDF1FA]",
+                    )}
+                  >
+                    {thumb ? (
+                      <img
+                        src={thumb}
+                        alt=""
+                        className="h-7 w-7 rounded object-contain"
+                      />
+                    ) : (
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-[#16203A] text-[11px] font-bold text-[#97A1BC]">
+                        {candidate.name.charAt(0).toUpperCase()}
+                      </span>
+                    )}
+                    <span className="flex flex-col">
+                      <span className="text-xs font-semibold">{candidate.name}</span>
+                      <span className="text-[10px] text-[#97A1BC]">
+                        @{candidate.handle} · {imageCount}{" "}
+                        {imageCount === 1 ? "imagem" : "imagens"}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Advanced Negative Prompt */}
@@ -368,24 +547,6 @@ export function PromptComposer({
         {/* Action Controls Bar */}
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#1B2540]/80 pt-2.5 px-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            {/* Adicionar Referências (File Upload) */}
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={handleFileUpload}
-            />
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#283456] bg-[#16203A]/70 text-xs font-medium text-[#97A1BC] hover:text-white hover:bg-[#1E2A48] hover:border-[#FF5500]/40 transition-all cursor-pointer"
-              title="Adicionar referências visuais"
-            >
-              <Paperclip size={13} />
-              <span className="hidden sm:inline">Referências</span>
-            </button>
-
             {/* Elementos (@) */}
             <button
               type="button"

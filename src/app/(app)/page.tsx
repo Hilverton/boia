@@ -53,6 +53,7 @@ export default function Home() {
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [elements, setElements] = useState<ElementTag[]>([]);
+  const [pendingMention, setPendingMention] = useState<string | null>(null);
 
   // Runware state
   const account = useRunwareAccount();
@@ -265,6 +266,7 @@ export default function Home() {
 
   const handleUseElement = (triggerTag: string) => {
     setActiveTab("studio");
+    setPendingMention(triggerTag);
   };
 
   const currentProject = projects.find((p) => p.id === activeProjectId);
@@ -726,6 +728,9 @@ export default function Home() {
               setBatchCount={setBatchCount}
               mode={mode}
               setMode={setMode}
+              elements={elements}
+              pendingMention={pendingMention}
+              onMentionConsumed={() => setPendingMention(null)}
             />
           </div>
         )}
