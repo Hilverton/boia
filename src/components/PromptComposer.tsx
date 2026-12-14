@@ -172,7 +172,7 @@ export function PromptComposer({
   }, [consumedMention, onMentionConsumed]);
 
   const mentionQuery =
-    mode === "image" && !mentionDismissed ? findMentionQuery(prompt, caret) : null;
+    !mentionDismissed ? findMentionQuery(prompt, caret) : null;
   const mentionText = mentionQuery?.query;
   const mentionCandidates = React.useMemo(
     () =>
@@ -184,8 +184,8 @@ export function PromptComposer({
   const showMentionMenu = mentionQuery !== null && mentionCandidates.length > 0;
 
   const mentionedHandles = React.useMemo(
-    () => (mode === "image" ? extractHandles(prompt) : []),
-    [mode, prompt],
+    () => extractHandles(prompt),
+    [prompt],
   );
   const elementsByHandle = React.useMemo(() => {
     const map = new Map<string, ElementTag>();
@@ -214,8 +214,8 @@ export function PromptComposer({
   const { schema, loading: schemaLoading } = useRunwareSchema(effectiveModel?.id ?? null);
   const referenceInput = schema?.request?.inputs?.referenceImages;
   const attachmentLimit = Math.min(referenceInput?.maxItems ?? MAX_ATTACHMENTS, MAX_ATTACHMENTS);
-  // Only image models that declare a reference input take attachments (video is not wired yet).
-  const canAttach = mode === "image" && !!referenceInput;
+  // Only models that declare a reference image input take attachments (image and video).
+  const canAttach = !!referenceInput;
 
   const addFiles = async (files: File[]) => {
     const images = files.filter((file) => isImageType(file.type));
@@ -581,7 +581,7 @@ export function PromptComposer({
             placeholder={
               mode === "image"
                 ? "Descreva a imagem que você quer criar… (use @ para citar elementos)"
-                : "Descreva a cena e o movimento do vídeo que você quer gerar…"
+                : "Descreva a cena e o movimento do vídeo que você quer gerar… (use @ para citar elementos)"
             }
             autoComplete="off"
             spellCheck={false}
@@ -687,9 +687,7 @@ export function PromptComposer({
               title={
                 canAttach
                   ? "Anexar imagem de referência (ou cole com Ctrl+V)"
-                  : mode === "video"
-                    ? "Imagem de referência ainda não está disponível para vídeo"
-                    : "Este modelo não aceita imagens de referência"
+                  : "Este modelo não aceita imagens de referência"
               }
             >
               <Paperclip size={13} />

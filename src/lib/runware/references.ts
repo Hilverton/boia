@@ -40,6 +40,7 @@ export async function resolveElementReferences(input: {
   userId: string;
   prompt: string;
   maxItems: number | null;
+  ttlSeconds?: number;
 }): Promise<ReferencePlan> {
   const handles = extractHandles(input.prompt);
   if (handles.length === 0) return { ...EMPTY_PLAN };
@@ -69,7 +70,7 @@ export async function resolveElementReferences(input: {
   const signed = await signElementPaths(
     input.userId,
     imageRows.map((image) => image.storage_path),
-    REFERENCE_URL_TTL_S,
+    input.ttlSeconds ?? REFERENCE_URL_TTL_S,
   );
 
   const candidates: CandidateElement[] = rows.map((row) => ({

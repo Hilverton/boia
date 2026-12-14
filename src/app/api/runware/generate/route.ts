@@ -15,13 +15,8 @@ import { getCatalog, getModelSchema, MODEL_ID_PATTERN } from "@/lib/runware/cata
 import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
 import { pickDimensions } from "@/lib/runware/dimensions";
 import { buildImageTask } from "@/lib/runware/image-payload";
-import {
-  describeAttachments,
-  detectConvention,
-  extractHandles,
-  rewritePrompt,
-} from "@/lib/runware/prompt-refs";
-import { resolveElementReferences } from "@/lib/runware/references";
+import { extractHandles } from "@/lib/runware/prompt-refs";
+import { buildReferenceRequest, MAX_PROMPT_HANDLES } from "@/lib/runware/reference-request";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type {
   AspectRatio,
@@ -32,9 +27,6 @@ import type {
 } from "@/types";
 
 export const maxDuration = 120;
-
-// More distinct @handles than any model has reference slots for.
-const MAX_PROMPT_HANDLES = 10;
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 // One deadline for the whole request, safely below maxDuration.
@@ -375,74 +367,19 @@ export async function POST(request: Request) {
     }
   }
 
-  const modelReferenceInput = spec?.inputs.referenceImages;
-  const modelMaxItems = modelReferenceInput?.maxItems ?? null;
-  if (attachments.length > 0 && spec) {
-    if (!modelReferenceInput) {
-      return jsonError("Este modelo não aceita imagens de referência.", 422);
+  if (spec && (handles.length > 0 || attachments.length > 0)) {
+    const references = await buildReferenceRequest({
+      userId: user.userId,
+      prompt,
+      attachments,
+      spec,
+      ignoreMissing,
+    });
+    if (!references.ok) {
+      return jsonError(references.error, references.status, references.detail);
     }
-    if (modelMaxItems !== null && attachments.length > modelMaxItems) {
-      return jsonError("Muitas imagens anexadas para este modelo.", 422);
-    }
-  }
-
-  if (handles.length > 0 && spec) {
-    const referenceInput = modelReferenceInput;
-    // Attached images take their slots first; elements share what is left.
-    const maxItems = modelMaxItems === null ? null : modelMaxItems - attachments.length;
-    let plan;
-    try {
-      plan = await resolveElementReferences({
-        userId: user.userId,
-        prompt,
-        maxItems,
-      });
-    } catch (error) {
-      console.error(
-        "runware generate: element lookup failed",
-        error instanceof Error ? error.message : "unknown",
-      );
-      return jsonError("Falha na geração.", 500);
-    }
-
-    if (!referenceInput) {
-      // An `@word` that is not one of the user's elements is plain text for a text-only model.
-      if (plan.refs.length > 0 && !ignoreMissing) {
-        return jsonError("Este modelo não aceita imagens de referência.", 422);
-      }
-    } else {
-      if (!ignoreMissing) {
-        const detail = [
-          ...plan.missing.map((handle) => `@${handle} (não encontrado)`),
-          ...plan.noImages.map((handle) => `@${handle} (sem imagens)`),
-          ...plan.dropped.map(
-            (handle) =>
-              `@${handle} (acima do limite de ${maxItems ?? 0} imagens do modelo)`,
-          ),
-        ].join("; ");
-        if (detail) {
-          return jsonError("Não foi possível usar os elementos citados.", 422, detail);
-        }
-      }
-
-      if (plan.urls.length > 0) {
-        referenceUrls = plan.urls;
-        positivePrompt = rewritePrompt({
-          prompt,
-          convention: detectConvention(spec.promptDescription),
-          elements: plan.refs,
-        });
-      }
-    }
-  }
-
-  if (attachments.length > 0 && spec) {
-    positivePrompt += describeAttachments(
-      detectConvention(spec.promptDescription),
-      referenceUrls.length + 1,
-      attachments.length,
-    );
-    referenceUrls = [...referenceUrls, ...attachments];
+    positivePrompt = references.positivePrompt;
+    referenceUrls = references.referenceUrls;
   }
 
   try {

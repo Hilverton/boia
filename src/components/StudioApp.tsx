@@ -424,6 +424,7 @@ export function StudioApp() {
     aspect: AspectRatio,
     video: { duration?: number; resolution?: string },
     targetProjectId: string,
+    attachments?: string[],
   ) => {
     try {
       const response = await fetch("/api/runware/video", {
@@ -436,6 +437,7 @@ export function StudioApp() {
           aspectRatio: aspect,
           ...(video.duration !== undefined ? { duration: video.duration } : {}),
           ...(video.resolution ? { resolution: video.resolution } : {}),
+          ...(attachments && attachments.length > 0 ? { attachments } : {}),
         }),
       });
       const data = (await response.json().catch(() => null)) as {
@@ -589,6 +591,7 @@ export function StudioApp() {
         aspect,
         video ?? {},
         targetProject,
+        attachments,
       );
       return;
     }

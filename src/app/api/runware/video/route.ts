@@ -2,11 +2,15 @@ import { NextResponse } from "next/server";
 import * as z from "zod";
 
 import { STANDARD_SIZES } from "@/data/models";
+import { validAttachments } from "@/lib/attachments";
 import { getRunwareKey, requireUser } from "@/lib/dal";
 import { toGenerationItem, type GenerationSource } from "@/lib/generations";
 import { getCatalog, getModelSchema, MODEL_ID_PATTERN } from "@/lib/runware/catalog";
 import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
 import { pickDimensions } from "@/lib/runware/dimensions";
+import { pickVideoSize } from "@/lib/runware/video-size";
+import { extractHandles } from "@/lib/runware/prompt-refs";
+import { buildReferenceRequest, MAX_PROMPT_HANDLES } from "@/lib/runware/reference-request";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { AspectRatio, RunwareModel } from "@/types";
 
@@ -26,7 +30,12 @@ const videoSchema = z.object({
   aspectRatio: z.enum(aspectRatios),
   duration: z.number().int().min(1).max(600).optional(),
   resolution: z.string().optional(),
+  ignoreMissing: z.boolean().optional().default(false),
+  attachments: z.array(z.string()).max(8).optional().default([]),
 });
+
+// A video task can start well after the request, so element image URLs live longer than for images.
+const REFERENCE_URL_TTL_S = 3_600;
 
 function jsonError(error: string, status: number, detail?: string) {
   return NextResponse.json(detail ? { error, detail } : { error }, {
@@ -57,7 +66,11 @@ export async function POST(request: Request) {
   const parsed = videoSchema.safeParse(body);
   if (!parsed.success) return jsonError("Dados de geração inválidos.", 400);
 
-  const { projectId, modelId, prompt, aspectRatio } = parsed.data;
+  const { projectId, modelId, prompt, aspectRatio, ignoreMissing, attachments } = parsed.data;
+  if (!validAttachments(attachments)) return jsonError("Imagens anexadas inválidas.", 400);
+  if (extractHandles(prompt).length > MAX_PROMPT_HANDLES) {
+    return jsonError("Muitos elementos citados no prompt.", 422);
+  }
 
   const { data: project, error: projectError } = await createAdminClient()
     .from("projects")
@@ -110,10 +123,18 @@ export async function POST(request: Request) {
   let resolution: string | undefined;
   let width: number | undefined;
   let height: number | undefined;
+  let useSize = false;
   if (resolutions.length > 0) {
     resolution = parsed.data.resolution ?? resolutions[0];
     if (!resolutions.includes(resolution)) {
       return jsonError("Resolução inválida para este modelo.", 400);
+    }
+    // A bare `resolution` ignores the chosen aspect ratio (it follows the input media, else the
+    // model default). When the model also publishes sizes for that resolution, send those instead.
+    const sized = pickVideoSize(schema.sizes, resolution, aspectRatio);
+    if (sized) {
+      [width, height] = sized;
+      useSize = true;
     }
   } else {
     [width, height] = pickDimensions(schema.sizes, aspectRatio, "1K");
@@ -122,14 +143,42 @@ export async function POST(request: Request) {
   const credential = await getRunwareKey(user.userId);
   if (!credential) return jsonError("Nenhuma chave Runware configurada.", 404);
 
+  let positivePrompt = prompt;
+  let referenceUrls: string[] = [];
+  if (extractHandles(prompt).length > 0 || attachments.length > 0) {
+    const references = await buildReferenceRequest({
+      userId: user.userId,
+      prompt,
+      attachments,
+      spec: schema.request,
+      ignoreMissing,
+      urlTtlSeconds: REFERENCE_URL_TTL_S,
+    });
+    if (!references.ok) {
+      return jsonError(references.error, references.status, references.detail);
+    }
+    positivePrompt = references.positivePrompt;
+    referenceUrls = references.referenceUrls;
+    const limits = schema.request.inputs.referenceImages;
+    if (referenceUrls.length > 0 && limits) {
+      if (limits.minItems !== undefined && referenceUrls.length < limits.minItems) {
+        return jsonError(`Este modelo precisa de pelo menos ${limits.minItems} imagens de referência.`, 422);
+      }
+      if (limits.maxItems !== undefined && referenceUrls.length > limits.maxItems) {
+        return jsonError("Muitas imagens de referência para este modelo.", 422);
+      }
+    }
+  }
+
   const taskUUID = crypto.randomUUID();
   const task = {
     taskType: "videoInference",
     taskUUID,
     model: model.air,
-    positivePrompt: prompt,
+    positivePrompt,
+    ...(referenceUrls.length > 0 ? { inputs: { referenceImages: referenceUrls } } : {}),
     ...(duration !== undefined ? { duration } : {}),
-    ...(resolution ? { resolution } : { width, height }),
+    ...(resolution && !useSize ? { resolution } : { width, height }),
     numberResults: 1,
     outputType: "URL",
     includeCost: true,
