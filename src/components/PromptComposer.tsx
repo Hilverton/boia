@@ -18,12 +18,13 @@ import {
   Search,
   Paperclip,
 } from "lucide-react";
-import { AspectRatio, ElementTag, ModelMode, ModelQuality } from "@/types";
+import { AspectRatio, ElementTag, GenerationItem, ModelMode, ModelQuality } from "@/types";
 import { cn } from "@/lib/utils";
 import { useRunwareCatalog } from "@/hooks/useRunwareCatalog";
 import { useRunwareSchema } from "@/hooks/useRunwareSchema";
 import { type UiModel } from "@/lib/runware/model-adapter";
 import { estimatePrice, formatUsd } from "@/lib/runware/pricing";
+import { ReferencePicker, type PickerSelection, type PickerTab } from "@/components/ReferencePicker";
 import { shrinkImage } from "@/lib/image-shrink";
 import {
   MAX_ATTACHMENTS,
@@ -32,10 +33,19 @@ import {
 } from "@/lib/attachments";
 import { extractHandles } from "@/lib/runware/prompt-refs";
 import {
+  addHandles,
   applyMention,
+  removeHandle,
   filterMentionCandidates,
   findMentionQuery,
 } from "@/lib/mentions";
+
+interface PoolItem {
+  id: string;
+  dataUrl: string;
+  label: string;
+  genId?: string;
+}
 
 interface PromptComposerProps {
   onGenerate: (
@@ -57,6 +67,7 @@ interface PromptComposerProps {
   mode: ModelMode;
   setMode: (m: ModelMode) => void;
   elements: ElementTag[];
+  generations: GenerationItem[];
   pendingMention: string | null;
   onMentionConsumed: () => void;
 }
@@ -92,6 +103,7 @@ export function PromptComposer({
   mode,
   setMode,
   elements,
+  generations,
   pendingMention,
   onMentionConsumed,
 }: PromptComposerProps) {
@@ -116,9 +128,17 @@ export function PromptComposer({
   const [mentionDismissed, setMentionDismissed] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   // Images attached by upload or paste; sent as reference images with the prompt.
-  const [attachments, setAttachments] = useState<Array<{ id: string; dataUrl: string }>>([]);
+  // Every image loaded this session (uploads and generations); `attachedIds` are the ones sent.
+  const [pool, setPool] = useState<PoolItem[]>([]);
+  const poolRef = useRef<PoolItem[]>([]);
+  const [attachedIds, setAttachedIds] = useState<string[]>([]);
+  const attachedRef = useRef<string[]>([]);
+  const [picker, setPicker] = useState<PickerTab | null>(null);
+  const attachments = attachedIds.flatMap((id) => {
+    const item = pool.find((x) => x.id === id);
+    return item ? [item] : [];
+  });
   const [attaching, setAttaching] = useState(0);
   const [attachError, setAttachError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -174,13 +194,8 @@ export function PromptComposer({
   const mentionQuery =
     !mentionDismissed ? findMentionQuery(prompt, caret) : null;
   const mentionText = mentionQuery?.query;
-  const mentionCandidates = React.useMemo(
-    () =>
-      mentionText === undefined
-        ? []
-        : filterMentionCandidates(elements, mentionText, 6),
-    [elements, mentionText],
-  );
+  const mentionCandidates =
+    mentionText === undefined ? [] : filterMentionCandidates(elements, mentionText, 6);
   const showMentionMenu = mentionQuery !== null && mentionCandidates.length > 0;
 
   const mentionedHandles = React.useMemo(
@@ -217,36 +232,109 @@ export function PromptComposer({
   // Only models that declare a reference image input take attachments (image and video).
   const canAttach = !!referenceInput;
 
-  const addFiles = async (files: File[]) => {
+  const addToPool = (items: PoolItem[]) => {
+    poolRef.current = [...poolRef.current, ...items];
+    setPool(poolRef.current);
+  };
+  const setAttached = (ids: string[]) => {
+    attachedRef.current = ids;
+    setAttachedIds(ids);
+  };
+
+  /** Shrinks the files into the session pool without attaching them. */
+  const storeFiles = async (files: File[]): Promise<string[]> => {
     const images = files.filter((file) => isImageType(file.type));
-    if (images.length === 0) return;
+    const items: PoolItem[] = [];
+    setAttaching((n) => n + images.length);
+    for (const file of images) {
+      try {
+        const dataUrl = await shrinkImage(file);
+        items.push({ id: crypto.randomUUID(), dataUrl, label: file.name || "Imagem colada" });
+      } catch {
+        setAttachError("Não foi possível ler uma das imagens.");
+      } finally {
+        setAttaching((n) => n - 1);
+      }
+    }
+    addToPool(items);
+    return items.map((item) => item.id);
+  };
+
+  /** Attaches pool images after `base`, within the model count and the request size limits. */
+  const attachIds = (ids: string[], base: string[] = attachedRef.current) => {
+    const next = [...base];
+    let chars = next.reduce(
+      (sum, id) => sum + (poolRef.current.find((x) => x.id === id)?.dataUrl.length ?? 0),
+      0,
+    );
+    let error: string | null = null;
+    for (const id of ids) {
+      if (next.includes(id)) continue;
+      const item = poolRef.current.find((x) => x.id === id);
+      if (!item) continue;
+      if (next.length >= attachmentLimit) {
+        error = `Máximo de ${attachmentLimit} imagens para este modelo.`;
+        break;
+      }
+      if (chars + item.dataUrl.length > MAX_ATTACHMENT_CHARS) {
+        error = "As imagens anexadas passam do tamanho máximo.";
+        break;
+      }
+      next.push(id);
+      chars += item.dataUrl.length;
+    }
+    setAttached(next);
+    setAttachError(error);
+  };
+
+  // Paste, drop and the file picker attach straight away.
+  const addFiles = async (files: File[]) => {
+    if (!files.some((file) => isImageType(file.type))) return;
     if (!canAttach) {
       setAttachError("Este modelo não aceita imagens de referência.");
       return;
     }
-    const room = attachmentLimit - attachments.length - attaching;
-    if (room <= 0) {
-      setAttachError(`Máximo de ${attachmentLimit} imagens para este modelo.`);
-      return;
+    setAttachError(null);
+    attachIds(await storeFiles(files));
+  };
+
+  const handlePickerConfirm = async (selection: PickerSelection) => {
+    setPicker(null);
+    let next = prompt;
+    for (const handle of mentionedHandles) {
+      if (!selection.handles.includes(handle)) next = removeHandle(next, handle);
     }
-    const picked = images.slice(0, room);
-    setAttachError(
-      picked.length < images.length ? `Máximo de ${attachmentLimit} imagens para este modelo.` : null,
-    );
-    setAttaching((n) => n + picked.length);
-    for (const file of picked) {
+    next = addHandles(next, selection.handles);
+    if (next !== prompt) setPrompt(next);
+    if (!canAttach) return;
+
+    const ids = [...selection.uploadIds];
+    const missing: GenerationItem[] = [];
+    for (const genId of selection.generationIds) {
+      const known = poolRef.current.find((x) => x.genId === genId);
+      if (known) ids.push(known.id);
+      else {
+        const generation = generations.find((g) => g.id === genId);
+        if (generation) missing.push(generation);
+      }
+    }
+    attachIds(ids, []);
+
+    // Generated images are fetched and shrunk like an upload.
+    if (missing.length === 0) return;
+    setAttaching((n) => n + missing.length);
+    for (const generation of missing) {
       try {
-        const dataUrl = await shrinkImage(file);
-        setAttachments((prev) => {
-          const total = prev.reduce((sum, item) => sum + item.dataUrl.length, 0) + dataUrl.length;
-          if (total > MAX_ATTACHMENT_CHARS) {
-            setAttachError("As imagens anexadas passam do tamanho máximo.");
-            return prev;
-          }
-          return [...prev, { id: crypto.randomUUID(), dataUrl }];
-        });
+        const response = await fetch(generation.imageUrl, { credentials: "omit" });
+        if (!response.ok) throw new Error("fetch failed");
+        const blob = await response.blob();
+        const label = generation.prompt.slice(0, 40) || "Geração";
+        const dataUrl = await shrinkImage(new File([blob], label, { type: blob.type || "image/png" }));
+        const id = crypto.randomUUID();
+        addToPool([{ id, dataUrl, label, genId: generation.id }]);
+        attachIds([id]);
       } catch {
-        setAttachError("Não foi possível ler uma das imagens.");
+        setAttachError("Não foi possível carregar uma das imagens geradas.");
       } finally {
         setAttaching((n) => n - 1);
       }
@@ -328,25 +416,6 @@ export function PromptComposer({
     setPickedModel(null);
   };
 
-  const handleAddAtTag = () => {
-    const textToInsert = "@";
-    setMentionDismissed(false);
-    if (textareaRef.current) {
-      const start = textareaRef.current.selectionStart || prompt.length;
-      const end = textareaRef.current.selectionEnd || prompt.length;
-      const nextPrompt = prompt.substring(0, start) + textToInsert + prompt.substring(end);
-      setPrompt(nextPrompt);
-      setTimeout(() => {
-        if (textareaRef.current) {
-          textareaRef.current.focus();
-          textareaRef.current.setSelectionRange(start + 1, start + 1);
-        }
-      }, 0);
-    } else {
-      setPrompt((prev) => prev + textToInsert);
-    }
-  };
-
   const selectMention = (handle: string) => {
     if (!mentionQuery) return;
     const result = applyMention(prompt, mentionQuery, caret, handle);
@@ -384,7 +453,7 @@ export function PromptComposer({
         : undefined,
     );
     setPrompt("");
-    setAttachments([]);
+    setAttached([]);
     setAttachError(null);
   };
 
@@ -538,7 +607,7 @@ export function PromptComposer({
                 <img src={item.dataUrl} alt={`Imagem anexada ${index + 1}`} className="h-full w-full object-contain" />
                 <button
                   type="button"
-                  onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== item.id))}
+                  onClick={() => setAttached(attachedRef.current.filter((id) => id !== item.id))}
                   className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 cursor-pointer"
                   aria-label={`Remover imagem anexada ${index + 1}`}
                 >
@@ -667,28 +736,12 @@ export function PromptComposer({
         {/* Action Controls Bar */}
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#1B2540]/80 pt-2.5 px-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            {/* Imagens de referência (upload) */}
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              multiple
-              className="hidden"
-              onChange={(e) => {
-                void addFiles(Array.from(e.target.files ?? []));
-                e.target.value = "";
-              }}
-            />
+            {/* Imagens de referência: upload, geração, curtidos */}
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={!canAttach}
-              className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#283456] bg-[#16203A]/70 text-xs font-medium text-[#97A1BC] hover:text-white hover:bg-[#1E2A48] hover:border-[#FF5500]/40 transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-              title={
-                canAttach
-                  ? "Anexar imagem de referência (ou cole com Ctrl+V)"
-                  : "Este modelo não aceita imagens de referência"
-              }
+              onClick={() => setPicker(canAttach ? "uploads" : "elements")}
+              className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#283456] bg-[#16203A]/70 text-xs font-medium text-[#97A1BC] hover:text-white hover:bg-[#1E2A48] hover:border-[#FF5500]/40 transition-all cursor-pointer"
+              title="Escolher imagens de referência (ou cole com Ctrl+V)"
             >
               <Paperclip size={13} />
               <span className="hidden sm:inline">Imagem</span>
@@ -697,9 +750,9 @@ export function PromptComposer({
             {/* Elementos (@) */}
             <button
               type="button"
-              onClick={handleAddAtTag}
+              onClick={() => setPicker("elements")}
               className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#283456] bg-[#16203A]/70 text-xs font-medium text-[#97A1BC] hover:text-white hover:bg-[#1E2A48] hover:border-[#FF5500]/40 transition-all cursor-pointer"
-              title="Citar personagem ou cenário com @"
+              title="Citar personagem, local ou objeto"
             >
               <AtSign size={13} />
               <span className="hidden sm:inline">Elementos</span>
@@ -1079,6 +1132,23 @@ export function PromptComposer({
           </button>
         </div>
       </div>
+
+      {picker && (
+        <ReferencePicker
+          initialTab={picker}
+          onClose={() => setPicker(null)}
+          canAttach={canAttach}
+          limit={attachmentLimit}
+          uploads={pool.filter((item) => !item.genId)}
+          attachedUploadIds={attachedIds.filter((id) => !pool.find((x) => x.id === id)?.genId)}
+          elements={elements}
+          mentionedHandles={mentionedHandles}
+          generations={generations}
+          attachedGenerationIds={attachedIds.flatMap((id) => pool.find((x) => x.id === id)?.genId ?? [])}
+          onUploadFiles={storeFiles}
+          onConfirm={(selection) => void handlePickerConfirm(selection)}
+        />
+      )}
     </div>
   );
 }

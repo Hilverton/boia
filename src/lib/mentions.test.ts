@@ -240,3 +240,19 @@ test("applyMention: choosing a suggestion with the caret inside a handle replace
     caret: 7,
   });
 });
+
+import { addHandles, removeHandle } from "./mentions.ts";
+
+test("addHandles appends only handles the prompt lacks", () => {
+  assert.equal(addHandles("", ["A", "B"]), "@A @B ");
+  assert.equal(addHandles("hi", ["A"]), "hi @A ");
+  assert.equal(addHandles("hi @A there", ["A", "B"]), "hi @A there @B ");
+  assert.equal(addHandles("x @Ab", ["A"]), "x @Ab @A ");
+});
+
+test("removeHandle drops the handle and one trailing space", () => {
+  assert.equal(removeHandle("hi @A there", "A"), "hi there");
+  assert.equal(removeHandle("@A @B ", "A"), "@B ");
+  assert.equal(removeHandle("x @Ab y", "A"), "x @Ab y");
+  assert.equal(removeHandle("mail a@A.com", "A"), "mail a@A.com");
+});

@@ -734,6 +734,7 @@ export function StudioApp() {
               mode={mode}
               setMode={setMode}
               elements={elements}
+              generations={generations}
               pendingMention={pendingMention}
               onMentionConsumed={() => setPendingMention(null)}
             />

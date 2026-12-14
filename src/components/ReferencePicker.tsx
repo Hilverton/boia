@@ -1,0 +1,464 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Check, Search, Upload, X, Box, MapPin, Users, LayoutGrid } from "lucide-react";
+
+import { cn } from "@/lib/utils";
+import type { ElementTag, GenerationItem } from "@/types";
+
+export type PickerTab = "uploads" | "elements" | "generations" | "liked";
+
+export interface UploadEntry {
+  id: string;
+  dataUrl: string;
+  label: string;
+}
+
+export interface PickerSelection {
+  uploadIds: string[];
+  generationIds: string[];
+  handles: string[];
+}
+
+interface ReferencePickerProps {
+  initialTab: PickerTab;
+  onClose: () => void;
+  /** False when the model takes no reference images: only the @ elements tab is useful. */
+  canAttach: boolean;
+  /** Most images (uploads + generations) the model accepts. */
+  limit: number;
+  uploads: UploadEntry[];
+  attachedUploadIds: string[];
+  elements: ElementTag[];
+  mentionedHandles: string[];
+  generations: GenerationItem[];
+  attachedGenerationIds: string[];
+  /** Shrinks and stores the files; resolves with the ids of the stored uploads. */
+  onUploadFiles: (files: File[]) => Promise<string[]>;
+  onConfirm: (selection: PickerSelection) => void;
+}
+
+const TABS: Array<{ id: PickerTab; label: string }> = [
+  { id: "uploads", label: "Uploads" },
+  { id: "elements", label: "Elementos" },
+  { id: "generations", label: "Gerações" },
+  { id: "liked", label: "Curtidos" },
+];
+
+const KIND_FILTERS: Array<{
+  id: "all" | ElementTag["kind"];
+  label: string;
+  icon: React.ComponentType<{ size?: number }>;
+}> = [
+  { id: "all", label: "Todos", icon: LayoutGrid },
+  { id: "personagem", label: "Personagens", icon: Users },
+  { id: "local", label: "Locais", icon: MapPin },
+  { id: "adereco", label: "Adereços", icon: Box },
+];
+
+const KIND_LABEL: Record<ElementTag["kind"], string> = {
+  personagem: "Personagem",
+  local: "Local",
+  adereco: "Adereço",
+};
+
+function toggled<T>(set: Set<T>, value: T): Set<T> {
+  const next = new Set(set);
+  if (next.has(value)) next.delete(value);
+  else next.add(value);
+  return next;
+}
+
+function Tile({
+  selected,
+  disabled,
+  onClick,
+  children,
+  label,
+}: {
+  selected: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+  label: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={selected}
+      className={cn(
+        "group relative flex flex-col overflow-hidden rounded-xl border bg-[#0F172C] text-left transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-40",
+        selected ? "border-[#FF5500] ring-1 ring-[#FF5500]" : "border-[#1B2540] hover:border-[#283456]",
+      )}
+    >
+      <div className="relative aspect-square w-full bg-[#060A16]">
+        {children}
+        <span
+          className={cn(
+            "absolute left-2 top-2 flex h-5 w-5 items-center justify-center rounded-full border text-white",
+            selected
+              ? "border-[#FF5500] bg-[#FF5500]"
+              : "border-white/40 bg-black/40 opacity-0 group-hover:opacity-100",
+          )}
+        >
+          {selected && <Check size={12} />}
+        </span>
+      </div>
+      <div className="min-h-[38px] px-2 py-1.5 text-[11px] leading-tight text-[#97A1BC]">{label}</div>
+    </button>
+  );
+}
+
+export function ReferencePicker({
+  initialTab,
+  onClose,
+  canAttach,
+  limit,
+  uploads,
+  attachedUploadIds,
+  elements,
+  mentionedHandles,
+  generations,
+  attachedGenerationIds,
+  onUploadFiles,
+  onConfirm,
+}: ReferencePickerProps) {
+  const [tab, setTab] = useState<PickerTab>(initialTab);
+  const [selUploads, setSelUploads] = useState(() => new Set(attachedUploadIds));
+  const [selGens, setSelGens] = useState(() => new Set(attachedGenerationIds));
+  const [selHandles, setSelHandles] = useState(() => new Set(mentionedHandles));
+  const [kind, setKind] = useState<"all" | ElementTag["kind"]>("all");
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<"recent" | "name">("recent");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const imageCount = selUploads.size + selGens.size;
+  const total = imageCount + selHandles.size;
+
+  const tryAddImage = (): boolean => {
+    if (imageCount >= limit) {
+      setNotice(`Máximo de ${limit} imagens para este modelo.`);
+      return false;
+    }
+    setNotice(null);
+    return true;
+  };
+
+  const toggleUpload = (id: string) => {
+    if (!selUploads.has(id) && !tryAddImage()) return;
+    setSelUploads((prev) => toggled(prev, id));
+  };
+  const toggleGeneration = (id: string) => {
+    if (!selGens.has(id) && !tryAddImage()) return;
+    setSelGens((prev) => toggled(prev, id));
+  };
+
+  const handleFiles = async (files: File[]) => {
+    const images = files.filter((file) => file.type.startsWith("image/"));
+    if (images.length === 0) return;
+    setUploading(true);
+    try {
+      const ids = await onUploadFiles(images);
+      setSelUploads((prev) => {
+        const next = new Set(prev);
+        let count = next.size + selGens.size;
+        for (const id of ids) {
+          if (count >= limit) {
+            setNotice(`Máximo de ${limit} imagens para este modelo.`);
+            break;
+          }
+          next.add(id);
+          count += 1;
+        }
+        return next;
+      });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const needle = search.trim().toLowerCase();
+
+  const visibleElements = useMemo(() => {
+    const list = elements.filter(
+      (el) =>
+        el.handle &&
+        (kind === "all" || el.kind === kind) &&
+        (!needle || el.name.toLowerCase().includes(needle) || el.handle.toLowerCase().includes(needle)),
+    );
+    return sort === "name" ? [...list].sort((a, b) => a.name.localeCompare(b.name)) : list;
+  }, [elements, kind, needle, sort]);
+
+  const readyImages = useMemo(
+    () => generations.filter((g) => g.type === "image" && g.status === "ready" && g.imageUrl && !g.pending),
+    [generations],
+  );
+  const generationList = useMemo(() => {
+    const base = tab === "liked" ? readyImages.filter((g) => g.isFavorite) : readyImages;
+    const filtered = needle ? base.filter((g) => g.prompt.toLowerCase().includes(needle)) : base;
+    return sort === "name" ? [...filtered].sort((a, b) => a.prompt.localeCompare(b.prompt)) : filtered;
+  }, [readyImages, tab, needle, sort]);
+
+  const visibleUploads = useMemo(() => {
+    const filtered = needle ? uploads.filter((u) => u.label.toLowerCase().includes(needle)) : uploads;
+    return sort === "name" ? [...filtered].sort((a, b) => a.label.localeCompare(b.label)) : filtered;
+  }, [uploads, needle, sort]);
+
+  const imageTabsDisabled = !canAttach;
+
+  // Portal: the composer is positioned with a transform, which would otherwise make this
+  // "fixed" overlay relative to the composer instead of the viewport.
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Escolher referências"
+        className="flex h-[min(720px,88vh)] w-full max-w-[1040px] flex-col overflow-hidden rounded-2xl border border-[#283456] bg-[#0A1022] shadow-2xl"
+      >
+        {/* Tabs + search */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1B2540] px-4 py-3">
+          <div className="flex items-center gap-1" role="tablist">
+            {TABS.map((item) => {
+              const disabled = imageTabsDisabled && item.id !== "elements";
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === item.id}
+                  disabled={disabled}
+                  onClick={() => setTab(item.id)}
+                  className={cn(
+                    "rounded-full px-4 py-1.5 text-sm font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40",
+                    tab === item.id
+                      ? "bg-[#EDF1FA] text-[#060A16]"
+                      : "text-[#97A1BC] hover:text-white",
+                  )}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="relative">
+              <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#66708E]" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={tab === "elements" ? "Buscar elemento" : "Buscar"}
+                className="h-8 w-52 rounded-lg border border-[#283456] bg-[#060A16] pl-8 pr-2 text-xs text-white placeholder-[#66708E] focus:border-[#FF5500] focus:outline-none"
+              />
+            </label>
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as "recent" | "name")}
+              className="h-8 rounded-lg border border-[#283456] bg-[#060A16] px-2 text-xs text-white focus:outline-none"
+              aria-label="Ordenar"
+            >
+              <option value="recent">Mais recentes</option>
+              <option value="name">Por nome</option>
+            </select>
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-[#97A1BC] hover:bg-[#16203A] hover:text-white cursor-pointer"
+              aria-label="Fechar"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        </div>
+
+        {!canAttach && (
+          <p className="border-b border-[#1B2540] bg-[#FF5500]/10 px-4 py-2 text-xs text-[#FFB38A]">
+            Este modelo não aceita imagens de referência: só dá para citar elementos como texto.
+          </p>
+        )}
+
+        {/* Body */}
+        <div className="flex min-h-0 flex-1">
+          {tab === "elements" && (
+            <nav className="w-44 shrink-0 space-y-1 border-r border-[#1B2540] p-3">
+              {KIND_FILTERS.map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setKind(id)}
+                  className={cn(
+                    "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm cursor-pointer",
+                    kind === id ? "bg-[#16203A] text-white" : "text-[#97A1BC] hover:bg-[#101A33] hover:text-white",
+                  )}
+                >
+                  <Icon size={14} />
+                  {label}
+                </button>
+              ))}
+            </nav>
+          )}
+
+          <div
+            className={cn("min-w-0 flex-1 overflow-y-auto p-4", dragging && "bg-[#FF5500]/5")}
+            onDragOver={(e) => {
+              if (tab === "uploads" && canAttach && Array.from(e.dataTransfer.types).includes("Files")) {
+                e.preventDefault();
+                setDragging(true);
+              }
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              setDragging(false);
+              if (tab !== "uploads" || !canAttach) return;
+              e.preventDefault();
+              void handleFiles(Array.from(e.dataTransfer.files));
+            }}
+          >
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+              {tab === "uploads" && canAttach && (
+                <>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    multiple
+                    className="hidden"
+                    onChange={(e) => {
+                      void handleFiles(Array.from(e.target.files ?? []));
+                      e.target.value = "";
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileRef.current?.click()}
+                    className="flex aspect-square min-h-[150px] flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#283456] text-[#97A1BC] hover:border-[#FF5500]/60 hover:text-white cursor-pointer"
+                  >
+                    <Upload size={20} />
+                    <span className="text-sm font-medium">{uploading ? "Carregando…" : "Carregar mídia"}</span>
+                    <span className="text-[11px] text-[#66708E]">ou arraste aqui</span>
+                  </button>
+                  {visibleUploads.map((item) => (
+                    <Tile
+                      key={item.id}
+                      selected={selUploads.has(item.id)}
+                      onClick={() => toggleUpload(item.id)}
+                      label={<span className="line-clamp-2 break-all">{item.label}</span>}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={item.dataUrl} alt={item.label} className="h-full w-full object-contain" />
+                    </Tile>
+                  ))}
+                </>
+              )}
+
+              {tab === "elements" &&
+                visibleElements.map((el) => {
+                  const handle = el.handle as string;
+                  const thumb = el.avatarUrl ?? el.images?.[0]?.thumb ?? el.images?.[0]?.original;
+                  return (
+                    <Tile
+                      key={el.id}
+                      selected={selHandles.has(handle)}
+                      onClick={() => setSelHandles((prev) => toggled(prev, handle))}
+                      label={
+                        <>
+                          <span className="block truncate">
+                            {KIND_LABEL[el.kind]} · {el.name}
+                          </span>
+                          <span className="block truncate text-sm font-semibold text-[#EDF1FA]">@{handle}</span>
+                        </>
+                      }
+                    >
+                      {thumb ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={thumb} alt={el.name} className="h-full w-full object-contain" />
+                      ) : null}
+                    </Tile>
+                  );
+                })}
+
+              {(tab === "generations" || tab === "liked") &&
+                generationList.map((item) => (
+                  <Tile
+                    key={item.id}
+                    selected={selGens.has(item.id)}
+                    onClick={() => toggleGeneration(item.id)}
+                    label={<span className="line-clamp-2">{item.prompt}</span>}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={item.imageUrl} alt={item.prompt} className="h-full w-full object-contain" />
+                  </Tile>
+                ))}
+            </div>
+
+            {tab === "elements" && visibleElements.length === 0 && (
+              <p className="py-10 text-center text-sm text-[#66708E]">
+                {elements.length === 0 ? "Você ainda não criou elementos." : "Nenhum elemento encontrado."}
+              </p>
+            )}
+            {(tab === "generations" || tab === "liked") && generationList.length === 0 && (
+              <p className="py-10 text-center text-sm text-[#66708E]">Nada aqui ainda.</p>
+            )}
+            {tab === "uploads" && canAttach && visibleUploads.length === 0 && (
+              <p className="pt-4 text-center text-xs text-[#66708E]">
+                As imagens carregadas ficam disponíveis só nesta sessão.
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1B2540] px-4 py-3">
+          <p className="text-xs text-[#97A1BC]">
+            <strong className="text-white">{total} selecionados</strong>
+            <span className="ml-2">
+              {notice ?? "Selecione os recursos e confirme. Fechar mantém as referências atuais."}
+            </span>
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-9 rounded-lg border border-[#283456] px-4 text-sm font-medium text-[#EDF1FA] hover:bg-[#16203A] cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onConfirm({
+                  uploadIds: [...selUploads],
+                  generationIds: [...selGens],
+                  handles: [...selHandles],
+                })
+              }
+              className="h-9 rounded-lg bg-[#FF5500] px-4 text-sm font-semibold text-white hover:bg-[#FF6A1F] cursor-pointer"
+            >
+              Adicionar selecionados ({total})
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

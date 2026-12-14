@@ -72,3 +72,24 @@ export function filterMentionCandidates<T extends { handle?: string; name: strin
 
   return [...byHandle, ...byName].slice(0, limit);
 }
+
+function handlePattern(handle: string): RegExp {
+  const escaped = handle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<!\\w)@${escaped}(?![A-Za-z0-9_-])`, "g");
+}
+
+/** Appends `@handle ` for each handle the prompt does not cite yet, keeping the existing text. */
+export function addHandles(text: string, handles: readonly string[]): string {
+  let next = text;
+  for (const handle of handles) {
+    if (handlePattern(handle).test(next)) continue;
+    const needsSpace = next.length > 0 && !/\s$/.test(next);
+    next = `${next}${needsSpace ? " " : ""}@${handle} `;
+  }
+  return next;
+}
+
+/** Removes every `@handle` (and one space after it) from the prompt. */
+export function removeHandle(text: string, handle: string): string {
+  return text.replace(new RegExp(`${handlePattern(handle).source} ?`, "g"), "");
+}
