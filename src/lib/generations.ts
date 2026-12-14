@@ -171,6 +171,7 @@ export async function ensureDefaultProject(userId: string): Promise<void> {
     .from("projects")
     .select("id")
     .eq("owner_id", userId)
+    .eq("hidden", false)
     .limit(1);
 
   if (error) {
@@ -206,6 +207,7 @@ async function collapseDuplicateDefaults(userId: string, createdAt: string): Pro
     .from("projects")
     .select("id, created_at")
     .eq("owner_id", userId)
+    .eq("hidden", false)
     .eq("name", DEFAULT_PROJECT_NAME)
     .order("created_at", { ascending: true })
     .order("id", { ascending: true });

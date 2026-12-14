@@ -64,6 +64,7 @@ export async function POST(request: Request) {
     .select("id")
     .eq("id", projectId)
     .eq("owner_id", user.userId)
+    .eq("hidden", false)
     .maybeSingle();
   if (projectError) {
     log("runware video: project lookup failed", projectError);

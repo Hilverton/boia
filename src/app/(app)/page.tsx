@@ -10,8 +10,6 @@ import { HelpPricingView } from "@/components/HelpPricingView";
 import { NewProjectModal } from "@/components/NewProjectModal";
 import { DeniedModal } from "@/components/DeniedModal";
 import { ElementsView } from "@/components/ElementsView";
-import { VitrineView } from "@/components/VitrineView";
-import { INITIAL_ELEMENTS } from "@/data/models";
 import { useRunwareAccount } from "@/hooks/useRunwareAccount";
 import { type UiModel } from "@/lib/runware/model-adapter";
 import {
@@ -54,7 +52,7 @@ export default function Home() {
   // Projects & Elements state
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
-  const [elements, setElements] = useState<ElementTag[]>(INITIAL_ELEMENTS);
+  const [elements, setElements] = useState<ElementTag[]>([]);
 
   // Runware state
   const account = useRunwareAccount();
@@ -75,11 +73,16 @@ export default function Home() {
 
     async function loadData() {
       try {
-        const [projectsRes, generationsRes] = await Promise.all([
+        const [projectsRes, generationsRes, elementsRes] = await Promise.all([
           fetch("/api/projects", { cache: "no-store" }),
           fetch("/api/generations", { cache: "no-store" }),
+          fetch("/api/elements", { cache: "no-store" }),
         ]);
         if (cancelled) return;
+        if (elementsRes.ok) {
+          const data = (await elementsRes.json()) as { elements?: ElementTag[] };
+          if (!cancelled && Array.isArray(data.elements)) setElements(data.elements);
+        }
         if (projectsRes.ok) {
           const data = (await projectsRes.json()) as { projects?: ProjectItem[] };
           if (!cancelled && Array.isArray(data.projects)) setProjects(data.projects);
@@ -139,30 +142,124 @@ export default function Home() {
     }
   };
 
-  const handleRenameProject = (id: string, newName: string) => {
-    setProjects((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, name: newName } : p))
-    );
-  };
-
-  const handleDeleteProject = (id: string) => {
-    setProjects((prev) => prev.filter((p) => p.id !== id));
-    if (activeProjectId === id) {
-      setActiveProjectId(null);
+  const reloadProjects = async () => {
+    try {
+      const response = await fetch("/api/projects", { cache: "no-store" });
+      if (!response.ok) return;
+      const data = (await response.json()) as { projects?: ProjectItem[] };
+      if (Array.isArray(data.projects)) setProjects(data.projects);
+    } catch {
+      // Offline: the list stays as it is.
     }
   };
 
-  const handleCreateElement = (elemData: ElementTag) => {
-    setElements((prev) => [elemData, ...prev]);
+  const handleRenameProject = async (id: string, newName: string) => {
+    const previous = projects.find((p) => p.id === id)?.name;
+    setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, name: newName } : p)));
+    try {
+      const response = await fetch(`/api/projects/${id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: newName }),
+      });
+      if (response.ok) return;
+    } catch {
+      // Falls through to the rollback below.
+    }
+    if (previous !== undefined) {
+      setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, name: previous } : p)));
+    }
+    setGenerateError("Não foi possível renomear o projeto.");
   };
 
-  const handleUpdateElement = (updated: ElementTag) => {
-    setElements((prev) =>
-      prev.map((el) => (el.id === updated.id ? updated : el))
-    );
+  const handleDeleteProject = async (id: string) => {
+    try {
+      const response = await fetch(`/api/projects/${id}`, { method: "DELETE" });
+      if (!response.ok) {
+        setGenerateError("Não foi possível excluir o projeto.");
+        return;
+      }
+    } catch {
+      setGenerateError("Não foi possível excluir o projeto.");
+      return;
+    }
+    setProjects((prev) => prev.filter((p) => p.id !== id));
+    if (activeProjectId === id) setActiveProjectId(null);
+    // The server recreates a default project when none is left.
+    if (projects.every((p) => p.id === id)) void reloadProjects();
   };
 
-  const handleDeleteElement = (id: string) => {
+  // Elements are saved on the server. Images picked in the browser are data URLs ("new");
+  // images that already live in the Storage come back as signed URLs with a UUID id ("kept").
+  const splitElementImages = (elem: ElementTag) => {
+    const images = elem.images ?? [];
+    return {
+      newImages: images.filter((img) => img.original.startsWith("data:")).map((img) => img.original),
+      keepImageIds: images.filter((img) => UUID_PATTERN.test(img.id)).map((img) => img.id),
+    };
+  };
+
+  const saveElement = async (
+    elem: ElementTag,
+    method: "POST" | "PATCH",
+  ): Promise<{ element: ElementTag } | { error: string }> => {
+    const { newImages, keepImageIds } = splitElementImages(elem);
+    const body = {
+      name: elem.name,
+      version: elem.version,
+      handle: elem.handle,
+      kind: elem.kind,
+      status: elem.status || "Sem status",
+      description: method === "PATCH" ? (elem.description ?? null) : elem.description,
+      images: newImages,
+      ...(method === "PATCH" ? { keepImageIds } : {}),
+    };
+    try {
+      const response = await fetch(method === "POST" ? "/api/elements" : `/api/elements/${elem.id}`, {
+        method,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        element?: ElementTag;
+        error?: unknown;
+      } | null;
+      if (!response.ok || !data?.element) {
+        return {
+          error: typeof data?.error === "string" ? data.error : "Não foi possível salvar o elemento.",
+        };
+      }
+      return { element: data.element };
+    } catch {
+      return { error: "Não foi possível salvar o elemento." };
+    }
+  };
+
+  const handleCreateElement = async (elemData: ElementTag): Promise<string | null> => {
+    const result = await saveElement(elemData, "POST");
+    if ("error" in result) return result.error;
+    setElements((prev) => [result.element, ...prev]);
+    return null;
+  };
+
+  const handleUpdateElement = async (updated: ElementTag): Promise<string | null> => {
+    const result = await saveElement(updated, "PATCH");
+    if ("error" in result) return result.error;
+    setElements((prev) => prev.map((el) => (el.id === result.element.id ? result.element : el)));
+    return null;
+  };
+
+  const handleDeleteElement = async (id: string) => {
+    try {
+      const response = await fetch(`/api/elements/${id}`, { method: "DELETE" });
+      if (!response.ok) {
+        setGenerateError("Não foi possível excluir o elemento.");
+        return;
+      }
+    } catch {
+      setGenerateError("Não foi possível excluir o elemento.");
+      return;
+    }
     setElements((prev) => prev.filter((el) => el.id !== id));
   };
 
@@ -532,7 +629,6 @@ export default function Home() {
               {activeTab === "gallery" && <span>Minhas Gerações</span>}
               {activeTab === "elements" && <span>Meus Elementos</span>}
               {activeTab === "favorites" && <span>Meus Favoritos</span>}
-              {activeTab === "vitrine" && <span>Vitrine Pública</span>}
               {activeTab === "help" && <span>Como funciona & Preços Runware</span>}
             </h1>
             <p className="text-xs text-[#97A1BC] mt-0.5">
@@ -610,25 +706,6 @@ export default function Home() {
               onCancelGeneration={handleCancelGeneration}
             />
 
-            {generateError && (
-              <div
-                role="alert"
-                className="fixed bottom-32 left-1/2 -translate-x-1/2 z-30 w-full max-w-3xl px-4"
-              >
-                <div className="flex items-start gap-3 rounded-xl border border-red-500/30 bg-[#0F172C] px-4 py-3 text-xs text-red-300 shadow-2xl shadow-black/60">
-                  <span className="flex-1 break-words">{generateError}</span>
-                  <button
-                    type="button"
-                    onClick={() => setGenerateError(null)}
-                    className="rounded-md p-0.5 text-[#97A1BC] hover:text-white transition-colors cursor-pointer"
-                    aria-label="Fechar aviso"
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-              </div>
-            )}
-
             {/* Floating Composer */}
             <PromptComposer
               onGenerate={handleGenerate}
@@ -673,18 +750,27 @@ export default function Home() {
           />
         )}
 
-        {activeTab === "vitrine" && (
-          <VitrineView
-            projects={projects}
-            onOpenProject={(id) => {
-              setActiveProjectId(id);
-              setActiveTab("studio");
-            }}
-          />
-        )}
-
         {activeTab === "help" && (
           <HelpPricingView onOpenConfig={() => setIsConfigModalOpen(true)} />
+        )}
+
+        {generateError && (
+          <div
+            role="alert"
+            className="fixed bottom-32 left-1/2 -translate-x-1/2 z-30 w-full max-w-3xl px-4"
+          >
+            <div className="flex items-start gap-3 rounded-xl border border-red-500/30 bg-[#0F172C] px-4 py-3 text-xs text-red-300 shadow-2xl shadow-black/60">
+              <span className="flex-1 break-words">{generateError}</span>
+              <button
+                type="button"
+                onClick={() => setGenerateError(null)}
+                className="rounded-md p-0.5 text-[#97A1BC] hover:text-white transition-colors cursor-pointer"
+                aria-label="Fechar aviso"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
         )}
 
         {/* Lightbox Modal */}

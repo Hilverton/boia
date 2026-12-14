@@ -261,6 +261,7 @@ export async function POST(request: Request) {
     .select("id")
     .eq("id", projectId)
     .eq("owner_id", user.userId)
+    .eq("hidden", false)
     .maybeSingle();
   if (projectError) {
     console.error("runware generate: project lookup failed", projectError.message);

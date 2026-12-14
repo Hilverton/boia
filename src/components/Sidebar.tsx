@@ -11,7 +11,6 @@ import {
   Plus,
   Star,
   Shapes,
-  Globe,
   Lock,
   MoreVertical,
   Search,
@@ -31,7 +30,6 @@ export type NavTab =
   | "gallery"
   | "elements"
   | "favorites"
-  | "vitrine"
   | "denied"
   | "help";
 
@@ -284,27 +282,6 @@ export function Sidebar({
               }
             />
             {!collapsed && <span>Meus favoritos</span>}
-          </button>
-
-          {/* Vitrine */}
-          <button
-            onClick={() => {
-              onSelectProject(null);
-              setActiveTab("vitrine");
-            }}
-            title={collapsed ? "Vitrine" : undefined}
-            className={cn(
-              "w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs md:text-sm transition-all cursor-pointer",
-              activeTab === "vitrine"
-                ? "bg-[#FF5500]/15 text-white border border-[#FF5500]/40 shadow-sm"
-                : "text-[#97A1BC] hover:bg-[#16203A]/60 hover:text-[#EDF1FA]"
-            )}
-          >
-            <Globe
-              size={17}
-              className={activeTab === "vitrine" ? "text-[#FF5500]" : "text-[#97A1BC]"}
-            />
-            {!collapsed && <span>Vitrine</span>}
           </button>
         </nav>
 

@@ -1,13 +1,57 @@
 "use client";
 
-import React from "react";
-import { Check, X, Zap, DollarSign, ShieldCheck, ArrowRight, ExternalLink } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Zap, ArrowRight } from "lucide-react";
+
+import { formatUsd } from "@/lib/runware/pricing";
+
+interface PricingRow {
+  id: string;
+  name: string;
+  kind: "image" | "video";
+  usd: number;
+  unit: string;
+}
+
+const UNIT_LABELS: Record<string, string> = {
+  image: "imagem",
+  durationSecond: "segundo",
+  video: "vídeo",
+  megapixel: "megapixel",
+};
+
+function unitLabel(unit: string): string {
+  return UNIT_LABELS[unit] ?? unit;
+}
 
 interface HelpPricingViewProps {
   onOpenConfig: () => void;
 }
 
 export function HelpPricingView({ onOpenConfig }: HelpPricingViewProps) {
+  const [rows, setRows] = useState<PricingRow[]>([]);
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const response = await fetch("/api/runware/pricing");
+        if (!response.ok) throw new Error("pricing unavailable");
+        const data = (await response.json()) as { models?: PricingRow[] };
+        if (cancelled) return;
+        setRows(Array.isArray(data.models) ? data.models : []);
+        setState("ready");
+      } catch {
+        if (!cancelled) setState("error");
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
     <div className="max-w-4xl mx-auto space-y-10 pb-36">
       {/* Hero Header */}
@@ -20,54 +64,50 @@ export function HelpPricingView({ onOpenConfig }: HelpPricingViewProps) {
           Gere mais, gaste menos.
         </h1>
         <p className="text-sm md:text-base text-[#97A1BC] max-w-xl mx-auto leading-relaxed">
-          Estúdio de imagem e vídeo com IA onde você não compra pacotes de créditos inflacionados. Você conecta sua conta Runware e paga a fração de centavo que a máquina realmente gastou.
+          Estúdio de imagem e vídeo com IA sem pacotes de créditos. Você conecta sua conta Runware e paga o preço real de cada geração, direto a ela.
         </p>
       </div>
 
-      {/* Comparison Table */}
+      {/* Real price table (Runware schema, never hardcoded) */}
       <div className="rounded-2xl border border-[#1B2540] bg-[#0F172C] p-6 shadow-xl">
-        <h2 className="text-base font-bold text-white mb-4">
-          Comparação de Custos: Plataformas Tradicionais vs. Boia (Runware)
-        </h2>
+        <h2 className="text-base font-bold text-white mb-1">Preços reais dos modelos (Runware)</h2>
+        <p className="text-xs text-[#97A1BC] mb-4">
+          Valores em dólar lidos da Runware agora. O menor valor de cada modelo; o preço final
+          depende da resolução, duração e opções escolhidas.
+        </p>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs md:text-sm">
-            <thead>
-              <tr className="border-b border-[#1B2540] text-[#97A1BC]">
-                <th className="pb-3 font-semibold">Modelo de IA</th>
-                <th className="pb-3 font-semibold">Plataformas de Crédito (Midjourney/Krea/Leonardo)</th>
-                <th className="pb-3 font-semibold text-[#FF5500]">No Boia (Preço Real Runware)</th>
-                <th className="pb-3 font-semibold">Economia</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#1B2540]/60">
-              <tr>
-                <td className="py-3 font-medium text-white">FLUX.1 Schnell</td>
-                <td className="py-3 text-[#FF5C6C]">~$0.05 a $0.10 / imagem</td>
-                <td className="py-3 font-mono font-bold text-[#4FD49B]">$0.003 / imagem</td>
-                <td className="py-3 font-semibold text-white">~96% mais barato</td>
-              </tr>
-              <tr>
-                <td className="py-3 font-medium text-white">FLUX.1 Dev</td>
-                <td className="py-3 text-[#FF5C6C]">~$0.15 a $0.30 / imagem</td>
-                <td className="py-3 font-mono font-bold text-[#4FD49B]">$0.025 / imagem</td>
-                <td className="py-3 font-semibold text-white">~88% mais barato</td>
-              </tr>
-              <tr>
-                <td className="py-3 font-medium text-white">SDXL Lightning</td>
-                <td className="py-3 text-[#FF5C6C]">~$0.04 a $0.08 / imagem</td>
-                <td className="py-3 font-mono font-bold text-[#4FD49B]">$0.0018 / imagem</td>
-                <td className="py-3 font-semibold text-white">~97% mais barato</td>
-              </tr>
-              <tr>
-                <td className="py-3 font-medium text-white">1.000 imagens geradas</td>
-                <td className="py-3 text-[#FF5C6C]">R$ 250 a R$ 500 / mês</td>
-                <td className="py-3 font-mono font-bold text-[#4FD49B]">~ R$ 15 a R$ 25 / mês</td>
-                <td className="py-3 font-semibold text-white">Até 95% de economia</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        {state === "loading" && <p className="text-xs text-[#97A1BC]">Carregando preços…</p>}
+        {state === "error" && (
+          <p className="text-xs text-red-300">Não foi possível carregar os preços agora.</p>
+        )}
+        {state === "ready" && rows.length === 0 && (
+          <p className="text-xs text-[#97A1BC]">Nenhum preço disponível no momento.</p>
+        )}
+
+        {state === "ready" && rows.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs md:text-sm">
+              <thead>
+                <tr className="border-b border-[#1B2540] text-[#97A1BC]">
+                  <th className="pb-3 font-semibold">Modelo</th>
+                  <th className="pb-3 font-semibold">Tipo</th>
+                  <th className="pb-3 font-semibold text-[#FF5500]">A partir de</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#1B2540]/60">
+                {rows.map((row) => (
+                  <tr key={row.id}>
+                    <td className="py-3 font-medium text-white">{row.name}</td>
+                    <td className="py-3 text-[#97A1BC]">{row.kind === "video" ? "Vídeo" : "Imagem"}</td>
+                    <td className="py-3 font-mono font-bold text-[#4FD49B]">
+                      {formatUsd(row.usd)} / {unitLabel(row.unit)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* How to Connect Runware */}

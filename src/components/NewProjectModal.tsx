@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { X, Lock, Globe, Users } from "lucide-react";
+import { X } from "lucide-react";
 
 interface NewProjectModalProps {
   isOpen: boolean;
@@ -15,16 +15,14 @@ export function NewProjectModal({
   onCreate,
 }: NewProjectModalProps) {
   const [projectName, setProjectName] = useState("");
-  const [isPrivate, setIsPrivate] = useState(true);
-
+  
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const finalName = projectName.trim() || "Novo projeto";
-    onCreate(finalName, isPrivate);
+    onCreate(finalName, true);
     setProjectName("");
-    setIsPrivate(true);
     onClose();
   };
 
@@ -65,59 +63,6 @@ export function NewProjectModal({
               maxLength={80}
               className="w-full rounded-xl border border-[#283456] bg-[#060A16] px-4 py-2.5 text-sm text-[#EDF1FA] placeholder-[#66708E] outline-none focus:border-[#FF5500] focus:ring-1 focus:ring-[#FF5500] transition-colors"
             />
-          </div>
-
-          {/* Privacy Toggle */}
-          <div>
-            <label className="block text-xs font-semibold text-[#97A1BC] uppercase tracking-wider mb-1.5">
-              Visibilidade
-            </label>
-            <button
-              type="button"
-              onClick={() => setIsPrivate(!isPrivate)}
-              title="Público aparece na Vitrine com link aberto"
-              className="w-full flex items-center justify-between px-4 py-3 rounded-xl border border-[#283456] bg-[#0F172C] hover:border-[#3E4F7C] transition-colors cursor-pointer group text-left"
-            >
-              <div className="flex items-center gap-3">
-                <div
-                  className={`flex h-8 w-8 items-center justify-center rounded-lg border ${
-                    isPrivate
-                      ? "border-amber-500/40 bg-amber-500/10 text-amber-400"
-                      : "border-blue-500/40 bg-blue-500/10 text-blue-400"
-                  }`}
-                >
-                  {isPrivate ? <Lock size={16} /> : <Globe size={16} />}
-                </div>
-                <div>
-                  <div className="text-sm font-semibold text-[#EDF1FA]">
-                    {isPrivate ? "Projeto privado" : "Projeto público"}
-                  </div>
-                  <div className="text-[11px] text-[#97A1BC]">
-                    {isPrivate
-                      ? "Apenas você e quem você convidar podem ver"
-                      : "Aparece na Vitrine com link aberto"}
-                  </div>
-                </div>
-              </div>
-              <span className="text-xs font-medium text-[#FF5500] group-hover:underline">
-                Alternar
-              </span>
-            </button>
-          </div>
-
-          {/* Team Info Row */}
-          <div className="rounded-xl border border-[#1B2540] bg-[#060A16]/80 p-3.5 flex items-start gap-3">
-            <div className="p-1.5 rounded-lg bg-[#16203A] text-[#97A1BC] shrink-0 mt-0.5">
-              <Users size={16} />
-            </div>
-            <div className="space-y-0.5 text-xs">
-              <strong className="text-[#EDF1FA] block font-medium">
-                Deseja trabalhar com sua equipe?
-              </strong>
-              <span className="text-[#97A1BC] block leading-relaxed">
-                Convide pelo e-mail ou pelo ID. Cada um gera com os próprios créditos.
-              </span>
-            </div>
           </div>
 
           {/* Actions */}

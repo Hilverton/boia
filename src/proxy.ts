@@ -2,9 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { updateSession } from "@/lib/supabase/proxy";
 
-// Paths a signed-out visitor may open. `/v/` is the public showcase (Vitrine).
+// Paths a signed-out visitor may open.
 const PUBLIC_PATHS = ["/login", "/signup", "/auth"];
-const PUBLIC_PREFIXES = ["/v/"];
 // Signed-in users have no reason to see these.
 const GUEST_ONLY_PATHS = ["/login", "/signup"];
 
@@ -40,9 +39,7 @@ export async function proxy(request: NextRequest) {
   // public, logout only ends the caller's own session, others call verifySession).
   if (request.headers.has("next-action")) return response;
 
-  const isPublic =
-    PUBLIC_PATHS.some((path) => matches(pathname, path)) ||
-    PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+  const isPublic = PUBLIC_PATHS.some((path) => matches(pathname, path));
 
   if (!user && !isPublic) return redirectTo(request, "/login", response);
 

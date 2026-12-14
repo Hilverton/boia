@@ -19,8 +19,9 @@ import { CreateElementModal } from "@/components/CreateElementModal";
 interface ElementsViewProps {
   elements: ElementTag[];
   onUseElement: (triggerTag: string) => void;
-  onCreateElement: (elem: ElementTag) => void;
-  onUpdateElement?: (elem: ElementTag) => void;
+  /** Resolve with an error message, or null on success. */
+  onCreateElement: (elem: ElementTag) => Promise<string | null>;
+  onUpdateElement?: (elem: ElementTag) => Promise<string | null>;
   onDeleteElement?: (id: string) => void;
 }
 
@@ -64,15 +65,16 @@ export function ElementsView({
     setIsModalOpen(true);
   };
 
-  const handleSave = (saved: ElementTag) => {
-    if (editingElement) {
-      if (onUpdateElement) onUpdateElement(saved);
-      else onCreateElement(saved);
-    } else {
-      onCreateElement(saved);
-    }
+  // The modal stays open until the server answers; an error is shown inside it.
+  const handleSave = async (saved: ElementTag): Promise<string | null> => {
+    const error =
+      editingElement && onUpdateElement
+        ? await onUpdateElement(saved)
+        : await onCreateElement(saved);
+    if (error) return error;
     setIsModalOpen(false);
     setEditingElement(null);
+    return null;
   };
 
   const getKindLabel = (kind: string) => {

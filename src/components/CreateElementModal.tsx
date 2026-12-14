@@ -21,10 +21,35 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
+const ACCEPTED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
+const MAX_IMAGES = 8;
+const MAX_DIMENSION = 2048;
+// Base64 characters of images not yet saved; keeps the request under the 10 MB body limit.
+const MAX_NEW_IMAGES_CHARS = 9_000_000;
+
+/** Resizes to at most 2048 px on the long side and re-encodes (WebP when the browser can). */
+async function shrinkImage(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, MAX_DIMENSION / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("canvas unavailable");
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const webp = canvas.toDataURL("image/webp", 0.88);
+    return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.88);
+  } finally {
+    bitmap.close();
+  }
+}
+
 interface CreateElementModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (element: ElementTag) => void;
+  /** Resolves with an error message, or null when saved (the modal then closes). */
+  onSave: (element: ElementTag) => Promise<string | null>;
   editingElement?: ElementTag | null;
   onDelete?: (id: string) => void;
 }
@@ -36,6 +61,8 @@ export function CreateElementModal({
   editingElement,
   onDelete,
 }: CreateElementModalProps) {
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [category, setCategory] = useState<"personagem" | "local" | "adereco">(
     editingElement?.kind || "personagem"
   );
@@ -107,22 +134,24 @@ export function CreateElementModal({
   if (!isOpen) return null;
 
   const handleFileUpload = (files: FileList | File[]) => {
-    const newImgs: ElementImage[] = [];
     const fileArray = Array.from(files);
+    setFormError(null);
 
     fileArray.forEach((file, idx) => {
-      if (!file.type.startsWith("image/")) return;
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        if (e.target?.result) {
-          const url = e.target.result as string;
-          setImages((prev) => [
-            ...prev,
-            { id: `img-${Date.now()}-${idx}`, original: url, thumb: url },
-          ]);
-        }
-      };
-      reader.readAsDataURL(file);
+      if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
+        setFormError("Use imagens PNG, JPEG ou WebP.");
+        return;
+      }
+      // Shrunk in the browser: the JSON body to the server stays small (limit ~10 MB).
+      void shrinkImage(file)
+        .then((url) => {
+          setImages((prev) =>
+            prev.length >= MAX_IMAGES
+              ? prev
+              : [...prev, { id: `img-${Date.now()}-${idx}`, original: url, thumb: url }],
+          );
+        })
+        .catch(() => setFormError("Não foi possível ler essa imagem."));
     });
   };
 
@@ -151,8 +180,17 @@ export function CreateElementModal({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
+    const newBytes = images
+      .filter((img) => img.original.startsWith("data:"))
+      .reduce((sum, img) => sum + img.original.length, 0);
+    if (newBytes > MAX_NEW_IMAGES_CHARS) {
+      setFormError("As imagens novas somam mais de 9 MB. Remova algumas e tente de novo.");
+      return;
+    }
+    setFormError(null);
     const finalHandle = handle.trim() || name.replace(/\s+/g, "") || "elemento";
     const triggerTag = `@${finalHandle}`;
     const avatarUrl = images[0]?.thumb || images[0]?.original || undefined;
@@ -171,7 +209,13 @@ export function CreateElementModal({
       createdAt: editingElement?.createdAt || new Date().toISOString(),
     };
 
-    onSave(elementPayload);
+    setSaving(true);
+    const error = await onSave(elementPayload);
+    setSaving(false);
+    if (error) {
+      setFormError(error);
+      return;
+    }
     onClose();
   };
 
@@ -503,11 +547,17 @@ export function CreateElementModal({
               >
                 Cancelar
               </button>
+              {formError && (
+                <span role="alert" className="mr-2 max-w-xs text-xs text-red-300">
+                  {formError}
+                </span>
+              )}
               <button
                 type="submit"
-                className="px-6 py-2 rounded-xl text-xs font-bold bg-[#FF5500] hover:bg-[#FF6A1A] text-white shadow-lg shadow-[#FF5500]/25 transition-all cursor-pointer"
+                disabled={saving}
+                className="px-6 py-2 rounded-xl text-xs font-bold bg-[#FF5500] hover:bg-[#FF6A1A] text-white shadow-lg shadow-[#FF5500]/25 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
               >
-                Salvar
+                {saving ? "Salvando…" : "Salvar"}
               </button>
             </div>
           </form>
