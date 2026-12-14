@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { UserProvider } from "@/components/auth/UserProvider";
@@ -7,6 +8,10 @@ import { createClient } from "@/lib/supabase/server";
 // Second line of defense behind src/proxy.ts: verifies the session on the auth
 // server and loads the profile (RLS: a user reads only their own row).
 async function AuthGate({ children }: { children: React.ReactNode }) {
+  // The session check reads the clock (token expiry). Opting into request time first keeps
+  // that Date.now() out of the prerender, which Cache Components would otherwise reject.
+  await connection();
+
   const { userId, email } = await verifySession();
 
   const supabase = await createClient();
