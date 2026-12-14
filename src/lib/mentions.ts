@@ -38,7 +38,8 @@ export function applyMention(
   caret: number,
   handle: string,
 ): { text: string; caret: number } {
-  const end = Math.max(mention.start, Math.min(caret, text.length));
+  const tail = /^[A-Za-z0-9_-]*/.exec(text.slice(caret))?.[0] ?? "";
+  const end = Math.max(mention.start, Math.min(caret + tail.length, text.length));
   const next = `${text.slice(0, mention.start)}@${handle} ${text.slice(end)}`;
   return { text: next, caret: mention.start + handle.length + 2 };
 }

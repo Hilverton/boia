@@ -138,13 +138,13 @@ export function PromptComposer({
   }
 
   useEffect(() => {
-    if (consumedMention === null) return;
+    if (!mounted || consumedMention === null) return;
     if (textareaRef.current) {
       textareaRef.current.focus();
       const end = textareaRef.current.value.length;
       textareaRef.current.setSelectionRange(end, end);
     }
-  }, [consumedMention]);
+  }, [mounted, consumedMention]);
 
   const consumedRef = useRef<string | null>(null);
   useEffect(() => {

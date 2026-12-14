@@ -231,3 +231,12 @@ test("filterMentionCandidates does not repeat an element in both groups", () => 
 
   assert.equal(result.length, 1);
 });
+
+test("applyMention: choosing a suggestion with the caret inside a handle replaces the whole word", () => {
+  const mention = findMentionQuery("@Chris walks", 4);
+  assert.ok(mention);
+  assert.deepEqual(applyMention("@Chris walks", mention, 4, "Chris"), {
+    text: "@Chris  walks",
+    caret: 7,
+  });
+});
