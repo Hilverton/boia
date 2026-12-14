@@ -25,13 +25,7 @@ import {
 import {
   Sparkles,
   Key,
-  Folder,
-  Lock,
-  Globe,
   X,
-  Plus,
-  ArrowLeft,
-  ChevronRight,
 } from "lucide-react";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -49,7 +43,6 @@ export default function Home() {
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
   const [isDeniedModalOpen, setIsDeniedModalOpen] = useState(false);
-  const [savingsBannerVisible, setSavingsBannerVisible] = useState(true);
 
   // Projects & Elements state
   const [projects, setProjects] = useState<ProjectItem[]>([]);
@@ -615,28 +608,6 @@ export default function Home() {
           sidebarCollapsed ? "ml-18" : "ml-64"
         }`}
       >
-        {/* Savings banner (idêntico ao oficial da Boia) */}
-        {savingsBannerVisible && activeTab === "studio" && (
-          <div className="mb-6 flex items-center justify-between px-4 py-2.5 rounded-xl border border-[#4FD49B]/30 bg-[#4FD49B]/10 text-xs text-[#EDF1FA] animate-in fade-in">
-            <div className="flex items-center gap-2">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#4FD49B]/20 text-[#4FD49B] font-bold text-[10px]">
-                $
-              </span>
-              <span>
-                Nesses 5 vídeos você economizou <strong className="text-[#4FD49B]">R$ 55,59</strong> em comparação com o Higgsfield.
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSavingsBannerVisible(false)}
-              className="text-[#97A1BC] hover:text-white p-1 rounded hover:bg-[#4FD49B]/20 transition-colors cursor-pointer"
-              title="Fechar aviso"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        )}
-
         {/* Top bar with breadcrumbs & Runware status */}
         <header className="flex items-center justify-between pb-6 mb-6 border-b border-[#1B2540]/80">
           <div>
@@ -687,42 +658,6 @@ export default function Home() {
         {/* Tab Views */}
         {activeTab === "studio" && (
           <div className="space-y-6">
-            {/* Active Project Breadcrumb Header */}
-            {activeProjectId && currentProject && (
-              <div className="flex items-center justify-between rounded-2xl border border-[#283456] bg-[#0A1022] p-4 animate-in fade-in">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#16203A] text-[#FF5500] border border-[#283456]">
-                    <Folder size={20} />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-[#97A1BC]">Projetos /</span>
-                      <h2 className="text-base font-bold text-[#F2EDE4]">
-                        {currentProject.name}
-                      </h2>
-                      <span className="flex items-center gap-1 rounded bg-[#16203A] px-2 py-0.5 text-[10px] text-[#97A1BC] border border-[#283456]">
-                        {currentProject.isPrivate ? <Lock size={10} /> : <Globe size={10} />}
-                        <span>{currentProject.isPrivate ? "Privado" : "Público"}</span>
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#97A1BC] mt-0.5">
-                      {currentProjectGenerations.length}{" "}
-                      {currentProjectGenerations.length === 1 ? "geração salva" : "gerações salvas"}{" "}
-                      neste projeto
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => setActiveProjectId(null)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#283456] bg-[#0F172C] hover:bg-[#16203A] text-xs font-semibold text-[#BAC3DA] hover:text-white transition-colors cursor-pointer"
-                >
-                  <ArrowLeft size={13} />
-                  <span>Ver todas as gerações</span>
-                </button>
-              </div>
-            )}
-
             <MediaGallery
               items={currentProjectGenerations}
               onSelectItem={(item) => setSelectedItem(item)}
