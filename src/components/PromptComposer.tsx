@@ -105,7 +105,7 @@ export function PromptComposer({
   // Real Runware catalog; the hook debounces the search term and filters by kind
   const { models: fetchedModels, loading, error } = useRunwareCatalog({
     kind: mode,
-    q: modelSearch,
+    q: showModelMenu ? modelSearch : "",
   });
   // The hook keeps the previous list while a new request is in flight: never show the other kind
   const models = React.useMemo(
