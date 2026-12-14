@@ -426,7 +426,7 @@ export function PromptComposer({
 
   return (
     <div
-      className="fixed bottom-6 left-1/2 -translate-x-1/2 z-30 w-full max-w-3xl px-4"
+      className="fixed bottom-6 left-1/2 -translate-x-1/2 z-30 w-full max-w-[980px] px-4"
       suppressHydrationWarning
       data-dashlane-ignore="true"
       data-form-type="other"

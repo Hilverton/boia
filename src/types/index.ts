@@ -51,6 +51,8 @@ export interface GenerationItem {
   videoUrl?: string;
   status: "ready" | "generating" | "failed";
   progress?: number;
+  /** Client-only placeholder shown while an image request is still running (not saved yet). */
+  pending?: boolean;
   error?: string;
   cost: number;
   costBrl?: number;

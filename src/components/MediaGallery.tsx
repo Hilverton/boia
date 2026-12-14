@@ -105,23 +105,29 @@ export function MediaGallery({
         {filteredItems.map((item) => (
           <div
             key={item.id}
-            onClick={() => onSelectItem(item)}
+            onClick={() => {
+              if (!item.pending) onSelectItem(item);
+            }}
             className="group relative cursor-pointer overflow-hidden rounded-2xl border border-[#1B2540] bg-[#0F172C] shadow-lg transition-all duration-300 hover:-translate-y-1 hover:border-[#283456] hover:shadow-2xl hover:shadow-black/70"
           >
             {/* Image Container */}
             <div className="relative aspect-auto overflow-hidden bg-[#060A16]">
-              {item.type === "video" && item.status !== "ready" ? (
+              {(item.type === "video" || item.pending) && item.status !== "ready" ? (
                 <div
                   className="flex w-full flex-col items-center justify-center gap-2 bg-[#0A1022] px-4 text-center"
-                  style={{ aspectRatio: "16/9" }}
+                  style={{
+                    aspectRatio: item.pending
+                      ? { "16:9": "16/9", "9:16": "9/16", "4:5": "4/5" }[item.aspectRatio as string] ?? "1/1"
+                      : "16/9",
+                  }}
                 >
                   {item.status === "generating" ? (
                     <>
                       <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#283456] border-t-[#FF5500]" />
                       <span className="text-xs font-semibold text-white">
-                        Gerando vídeo…{typeof item.progress === "number" ? ` ${Math.round(item.progress)}%` : ""}
+                        Gerando {item.type === "video" ? "vídeo" : "imagem"}…{typeof item.progress === "number" ? ` ${Math.round(item.progress)}%` : ""}
                       </span>
-                      {onCancelGeneration && (
+                      {onCancelGeneration && !item.pending && (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -176,12 +182,15 @@ export function MediaGallery({
                   {item.model}
                 </span>
 
-                <span className="rounded-lg bg-[#060A16]/80 backdrop-blur-md px-2 py-0.5 text-[11px] font-mono font-bold text-[#4FD49B] border border-white/10">
-                  ${item.cost.toFixed(3)}
-                </span>
+                {!item.pending && (
+                  <span className="rounded-lg bg-[#060A16]/80 backdrop-blur-md px-2 py-0.5 text-[11px] font-mono font-bold text-[#4FD49B] border border-white/10">
+                    ${item.cost.toFixed(3)}
+                  </span>
+                )}
               </div>
 
               {/* Hover Overlay */}
+              {!item.pending && (
               <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex flex-col justify-end p-4">
                 <p className="text-xs text-[#EDF1FA] line-clamp-2 mb-3 leading-relaxed drop-shadow-md">
                   {item.prompt}
@@ -244,6 +253,7 @@ export function MediaGallery({
                   </span>
                 </div>
               </div>
+              )}
             </div>
           </div>
         ))}

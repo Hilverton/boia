@@ -315,6 +315,32 @@ export function StudioApp() {
     targetProjectId: string,
     attachments?: string[],
   ) => {
+    // Placeholders (one per requested image) show up at once, like a video that is generating.
+    const pendingIds = new Set<string>();
+    const placeholders: GenerationItem[] = Array.from({ length: count }, () => {
+      const id = `pending-${crypto.randomUUID()}`;
+      pendingIds.add(id);
+      return {
+        id,
+        prompt: promptText,
+        model: model.name,
+        modelKey: model.id,
+        air: model.air,
+        aspectRatio: aspect,
+        quality: selectedQuality,
+        imageUrl: "",
+        status: "generating",
+        pending: true,
+        cost: 0,
+        createdAt: "Agora mesmo",
+        dimensions: "",
+        seed: 0,
+        type: "image",
+        projectId: targetProjectId,
+      };
+    });
+    setGenerations((prev) => [...placeholders, ...prev]);
+
     try {
       const response = await fetch("/api/runware/generate", {
         method: "POST",
@@ -385,6 +411,7 @@ export function StudioApp() {
     } catch {
       setGenerateError("Não foi possível gerar a imagem.");
     } finally {
+      setGenerations((prev) => prev.filter((g) => !pendingIds.has(g.id)));
       setIsGenerating(false);
     }
   };
@@ -595,12 +622,13 @@ export function StudioApp() {
   };
 
   // The detail view navigates through the list the item was opened from.
-  const detailItems =
+  const detailItems = (
     activeTab === "favorites"
       ? generations.filter((g) => g.isFavorite)
       : activeTab === "gallery"
         ? generations
-        : currentProjectGenerations;
+        : currentProjectGenerations
+  ).filter((g) => !g.pending);
 
   const handleRemix = (promptText: string) => {
     setActiveTab("studio");
