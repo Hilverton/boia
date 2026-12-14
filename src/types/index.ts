@@ -169,6 +169,32 @@ export interface VideoSchema {
   resolutions: string[];
 }
 
+export interface ModelInputSpec {
+  type: "array" | "string";
+  minItems?: number;
+  maxItems?: number;
+}
+
+export interface ModelRequestSpec {
+  /** properties.inputs.properties: nome do input -> spec. {} se o modelo não declara inputs. */
+  inputs: Record<string, ModelInputSpec>;
+  /** nomes em properties.settings.properties ([] se ausente) */
+  settings: string[];
+  /** enum de properties.settings.properties.quality, ou null se não existe */
+  settingsQuality: string[] | null;
+  /** nomes em properties.providerSettings.properties ([] se ausente) */
+  providerSettings: string[];
+  /** properties.resolution.enum ([] se ausente) */
+  resolutions: string[];
+  /** properties.outputFormat.enum ([] se ausente) */
+  outputFormats: string[];
+  /** properties.deliveryMethod.enum ([] se ausente) e seu default (null se ausente) */
+  deliveryMethods: string[];
+  defaultDelivery: string | null;
+  /** properties.positivePrompt.description, ou null */
+  promptDescription: string | null;
+}
+
 export interface RunwareModelSchema {
   id: string;
   air: string;
@@ -182,6 +208,8 @@ export interface RunwareModelSchema {
   properties: string[];
   /** Duration/resolution constraints, or null when the model has no video schema. */
   video: VideoSchema | null;
+  /** Everything needed to build the model's request payload from its schema. */
+  request: ModelRequestSpec;
 }
 
 /** Real account balance returned by `GET /api/runware/account` (USD). */

@@ -285,3 +285,30 @@ A aplicação foi construída com o **GitHub Rea** (agente de IA do GitHub), que
 6. **Fase 3** — geração de vídeo real (async)
 7. **Fase 4** — polimento da UI (custos, saldo, erros, dimensões)
 8. **Fase 5** — upload / image-to-image / elementos
+
+---
+
+## 9. Decisões da Fase 5 (2026-12-14)
+
+Fonte: captura do fluxo do boia.space (corpo do POST `/api/generations` e payload recebido pela Runware) e pesquisa de 50 `schema.json` públicos.
+
+**Contrato observado no boia.space**
+- O browser manda `refs: []` e `ignoreMissing: false` e mantém `@handle` no prompt; o servidor resolve o handle para as imagens do elemento.
+- Imagens vão à Runware como URLs assinadas e com expiração (`inputs.referenceImages`), na ordem do elemento. Não usa `imageUpload`.
+- O servidor reescreve o prompt: prefixo `Reference images: image 1 and image 2 = <handle> (<kind>).` e o `@handle` vira `<handle> (reference image 1 and reference image 2)`.
+
+**Decisões**
+1. Envio da imagem: URL assinada do Supabase gerada no momento da geração (TTL curto). Sem `imageUpload`.
+2. Imagens do elemento: todas, em ordem, até `maxItems` de `inputs.referenceImages` do modelo.
+3. `@handle` resolvido no servidor. Body aceita `ignoreMissing: boolean` e `modelQuality` (opcional). O campo `refs` do boia.space (ids avulsos) fica para uma etapa futura. Handle inexistente, sem imagens ou acima do limite: erro 422 claro, salvo `ignoreMissing`.
+4. Escopo da primeira entrega: só modelos cujo `x-modes` tem um modo com `referenceImages`. Os demais (`seedImage`, `image`, `elements`, `frameImages`) respondem erro claro. Fica para depois.
+5. Modo escolhido automaticamente a partir dos assets disponíveis.
+6. `quality` do app (1K/2K/4K) continua sendo escala de tamanho. `settings.quality` do modelo é campo separado, opcional, e só é enviado se o schema o declarar.
+7. `deliveryMethod`: imagem continua `sync` com polling; vídeo continua `async`.
+8. `outputFormat`/`outputQuality`: não enviados; valem os defaults do schema (sem fixar PNG/99).
+9. Reescrita do prompt por convenção do modelo: `Image 1` / `@Image1` / `<<<image_1>>>` quando a `description` do `positivePrompt` declara; senão linguagem natural (`reference image N`). Rótulo do tipo: personagem=`character`, local=`location`, adereco=`object` (os dois últimos não observados no boia.space).
+10. Validação: `x-constraints` manual no servidor (fileSize, width, height, area, ratio). Ajv sobre o schema fica para uma etapa posterior.
+11. Correção no catálogo: `x-modes` pode vir como objeto único (modelos Qwen edit) e deve ser normalizado para array.
+12. O termo `mediaStorage` do §3 Fase 5 está errado: a task real é `imageUpload`, que esta fase não usa.
+
+**Fatias:** S1 schema do modelo (`catalog.ts`, tipos) · S5 reescrita de prompt (`prompt-refs.ts`) · S3 validador de constraints (`constraints.ts`) · S4 resolução de elementos (`references.ts`) · S2 montagem do payload e rotas · S6 UI.

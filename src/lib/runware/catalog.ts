@@ -10,6 +10,8 @@ import type {
   VideoSchema,
 } from "@/types";
 
+import { normalizeModes, parseRequestSpec } from "./request-spec";
+
 const CATALOG_URL = "https://runware.ai/docs/models/index.json";
 const SCHEMA_BASE = "https://runware.ai/docs/models/";
 const FETCH_TIMEOUT_MS = 15_000;
@@ -200,7 +202,7 @@ export async function getModelSchema(id: string): Promise<RunwareModelSchema> {
   const properties = (item.properties as Record<string, unknown> | undefined) ?? {};
 
   const pricing = pricingSchema.safeParse(info["x-pricing"]);
-  const modes = z.array(modeSchema).safeParse(info["x-modes"]);
+  const modes = z.array(modeSchema).safeParse(normalizeModes(info["x-modes"]));
   const constraints = z.array(constraintSchema).safeParse(item["x-constraints"]);
 
   return {
@@ -213,5 +215,6 @@ export async function getModelSchema(id: string): Promise<RunwareModelSchema> {
     sizes: parseSizes(item.allOf),
     properties: Object.keys(properties),
     video: parseVideoSchema(properties),
+    request: parseRequestSpec(item),
   };
 }

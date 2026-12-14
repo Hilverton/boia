@@ -13,8 +13,12 @@ import { readLimited } from "@/lib/media-storage";
 import { getCatalog, getModelSchema, MODEL_ID_PATTERN } from "@/lib/runware/catalog";
 import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
 import { pickDimensions } from "@/lib/runware/dimensions";
+import { buildImageTask } from "@/lib/runware/image-payload";
+import { detectConvention, extractHandles, rewritePrompt } from "@/lib/runware/prompt-refs";
+import { resolveElementReferences } from "@/lib/runware/references";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { AspectRatio, ModelQuality, ModelSizeOption, RunwareModel } from "@/types";
+import type { ModelRequestSpec } from "@/types";
 
 export const maxDuration = 120;
 
@@ -36,6 +40,8 @@ const generateSchema = z.object({
   aspectRatio: z.enum(aspectRatios),
   quality: z.enum(["1K", "2K", "4K"]),
   count: z.number().int().min(1).max(4),
+  ignoreMissing: z.boolean().optional().default(false),
+  modelQuality: z.string().trim().min(1).max(32).optional(),
 });
 
 interface GeneratedImage {
@@ -71,6 +77,31 @@ class GenerationTimeoutError extends Error {
     super("generation timed out");
     this.name = "GenerationTimeoutError";
   }
+}
+
+/** The payload builder refused the references or the quality the caller asked for. */
+class ImageTaskError extends Error {
+  constructor(
+    readonly reason: "no-reference-input" | "reference-count" | "invalid-quality",
+  ) {
+    super(reason);
+    this.name = "ImageTaskError";
+  }
+}
+
+/** Spec used when the model schema was not needed: no inputs and no quality accepted. */
+function emptySpec(): ModelRequestSpec {
+  return {
+    inputs: {},
+    settings: [],
+    settingsQuality: null,
+    providerSettings: [],
+    resolutions: [],
+    outputFormats: [],
+    deliveryMethods: [],
+    defaultDelivery: null,
+    promptDescription: null,
+  };
 }
 
 function jsonError(error: string, status: number, detail?: string) {
@@ -185,21 +216,26 @@ async function generate(
   aspectRatio: AspectRatio,
   quality: ModelQuality,
   count: number,
+  spec: ModelRequestSpec | null,
+  referenceUrls: string[],
+  modelQuality: string | undefined,
 ): Promise<GeneratedImage[]> {
   const deadline = Date.now() + DEADLINE_MS;
   const [width, height] = await resolveDimensions(model.id, aspectRatio, quality);
   const taskUUID = crypto.randomUUID();
-  const task = {
-    taskType: "imageInference",
+  const built = buildImageTask({
+    air: model.air,
     taskUUID,
-    model: model.air,
     positivePrompt: prompt,
     width,
     height,
-    numberResults: count,
-    outputType: "URL",
-    includeCost: true,
-  };
+    count,
+    spec: spec ?? emptySpec(),
+    referenceUrls,
+    ...(modelQuality === undefined ? {} : { modelQuality }),
+  });
+  if (!built.ok) throw new ImageTaskError(built.reason);
+  const task = built.task;
 
   const remaining = () => Math.max(1_000, deadline - Date.now());
   const failures: string[] = [];
@@ -254,7 +290,8 @@ export async function POST(request: Request) {
   const parsed = generateSchema.safeParse(body);
   if (!parsed.success) return jsonError("Dados de geração inválidos.", 400);
 
-  const { projectId, modelId, prompt, aspectRatio, quality, count } = parsed.data;
+  const { projectId, modelId, prompt, aspectRatio, quality, count, ignoreMissing, modelQuality } =
+    parsed.data;
 
   const { data: project, error: projectError } = await createAdminClient()
     .from("projects")
@@ -287,14 +324,80 @@ export async function POST(request: Request) {
   const credential = await getRunwareKey(user.userId);
   if (!credential) return jsonError("Nenhuma chave Runware configurada.", 404);
 
+  const handles = extractHandles(prompt);
+  let spec: ModelRequestSpec | null = null;
+  let positivePrompt = prompt;
+  let referenceUrls: string[] = [];
+
+  if (handles.length > 0 || modelQuality !== undefined) {
+    try {
+      spec = (await getModelSchema(modelId)).request;
+    } catch (error) {
+      console.error(
+        "runware generate: schema unavailable",
+        error instanceof Error ? error.message : "unknown",
+      );
+      if (handles.length > 0) return jsonError("Falha na geração.", 502);
+    }
+  }
+
+  if (handles.length > 0 && spec) {
+    const referenceInput = spec.inputs.referenceImages;
+    if (!referenceInput) {
+      return jsonError("Este modelo não aceita imagens de referência.", 422);
+    }
+
+    const maxItems = referenceInput.maxItems ?? null;
+    let plan;
+    try {
+      plan = await resolveElementReferences({
+        userId: user.userId,
+        prompt,
+        maxItems,
+      });
+    } catch (error) {
+      console.error(
+        "runware generate: element lookup failed",
+        error instanceof Error ? error.message : "unknown",
+      );
+      return jsonError("Falha na geração.", 500);
+    }
+
+    if (!ignoreMissing) {
+      const detail = [
+        ...plan.missing.map((handle) => `@${handle} (não encontrado)`),
+        ...plan.noImages.map((handle) => `@${handle} (sem imagens)`),
+        ...plan.dropped.map(
+          (handle) =>
+            `@${handle} (acima do limite de ${maxItems ?? 0} imagens do modelo)`,
+        ),
+      ].join("; ");
+      if (detail) {
+        return jsonError("Não foi possível usar os elementos citados.", 422, detail);
+      }
+    }
+
+    if (plan.urls.length > 0) {
+      referenceUrls = plan.urls;
+      positivePrompt = rewritePrompt({
+        prompt,
+        convention: detectConvention(spec.promptDescription),
+        elements: plan.refs,
+      });
+    }
+  }
+
   try {
     const items = await generate(
       credential.key,
       model,
-      prompt,
+      positivePrompt,
       aspectRatio,
       quality,
       count,
+      spec,
+      referenceUrls,
+      modelQuality,
     );
     if (items.length === 0) return jsonError("Falha na geração.", 502);
 
@@ -365,6 +468,15 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof GenerationTimeoutError) {
       return jsonError("A geração demorou demais.", 504);
+    }
+    if (error instanceof ImageTaskError) {
+      if (error.reason === "invalid-quality") {
+        return jsonError("Qualidade inválida para este modelo.", 400);
+      }
+      return jsonError(
+        "Este modelo não aceita essa quantidade de imagens de referência.",
+        422,
+      );
     }
     if (error instanceof RunwareApiError) {
       if (error.status === 504) return jsonError("A geração demorou demais.", 504);
