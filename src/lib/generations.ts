@@ -32,6 +32,7 @@ export type GenerationSource = Pick<
   | "project_id"
   | "status"
   | "created_at"
+  | "params"
 >;
 
 type ProjectSource = {
@@ -56,7 +57,7 @@ export function imageExtensionFromContentType(
 }
 
 /** Only https URLs whose host is runware.ai or one of its subdomains are accepted. */
-export function isAllowedRunwareImageUrl(raw: string): boolean {
+export function isAllowedRunwareMediaUrl(raw: string): boolean {
   let url: URL;
   try {
     url = new URL(raw);
@@ -69,6 +70,11 @@ export function isAllowedRunwareImageUrl(raw: string): boolean {
     hostname === RUNWARE_IMAGE_HOST_SUFFIX ||
     hostname.endsWith("." + RUNWARE_IMAGE_HOST_SUFFIX)
   );
+}
+
+/** Image URLs follow the same rule as any other Runware media URL. */
+export function isAllowedRunwareImageUrl(raw: string): boolean {
+  return isAllowedRunwareMediaUrl(raw);
 }
 
 /** Supabase returns ISO 8601 timestamps; keep them normalized. */
@@ -117,6 +123,14 @@ export function toProjectItem(row: ProjectSource, coverUrl?: string | null): Pro
   return item;
 }
 
+/** Narrows a jsonb `params` column to a plain object, ignoring arrays and scalars. */
+export function paramsObject(params: unknown): Record<string, unknown> | null {
+  if (params && typeof params === "object" && !Array.isArray(params)) {
+    return params as Record<string, unknown>;
+  }
+  return null;
+}
+
 export function toGenerationItem(row: GenerationSource, urls: ReadonlyMap<string, string>): GenerationItem {
   const signedImage = row.image_path ? urls.get(row.image_path) : undefined;
   const signedVideo = row.video_path ? urls.get(row.video_path) : undefined;
@@ -144,6 +158,10 @@ export function toGenerationItem(row: GenerationSource, urls: ReadonlyMap<string
   if (row.quality) item.quality = row.quality as ModelQuality;
   if (row.air) item.air = row.air;
   if (row.negative_prompt) item.negativePrompt = row.negative_prompt;
+  if (item.status === "failed") {
+    const error = paramsObject(row.params)?.error;
+    if (typeof error === "string") item.error = error;
+  }
   return item;
 }
 

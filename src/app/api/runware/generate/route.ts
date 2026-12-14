@@ -9,6 +9,7 @@ import {
   isAllowedRunwareImageUrl,
   signPaths,
 } from "@/lib/generations";
+import { readLimited } from "@/lib/media-storage";
 import { getCatalog, getModelSchema, MODEL_ID_PATTERN } from "@/lib/runware/catalog";
 import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
 import { pickDimensions } from "@/lib/runware/dimensions";
@@ -175,35 +176,6 @@ async function storeImage(
     return fallback;
   }
   return { imagePath, mediaSynced: true };
-}
-
-/** Reads a response body up to `limit` bytes; returns null when it is larger or unreadable. */
-async function readLimited(response: Response, limit: number): Promise<Uint8Array | null> {
-  const reader = response.body?.getReader();
-  if (!reader) return null;
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > limit) {
-        await reader.cancel();
-        return null;
-      }
-      chunks.push(value);
-    }
-  } catch {
-    return null;
-  }
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return out;
 }
 
 async function generate(

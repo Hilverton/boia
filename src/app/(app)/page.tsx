@@ -11,10 +11,7 @@ import { NewProjectModal } from "@/components/NewProjectModal";
 import { DeniedModal } from "@/components/DeniedModal";
 import { ElementsView } from "@/components/ElementsView";
 import { VitrineView } from "@/components/VitrineView";
-import {
-  INITIAL_ELEMENTS,
-  STANDARD_SIZES,
-} from "@/data/models";
+import { INITIAL_ELEMENTS } from "@/data/models";
 import { useRunwareAccount } from "@/hooks/useRunwareAccount";
 import { type UiModel } from "@/lib/runware/model-adapter";
 import {
@@ -262,13 +259,151 @@ export default function Home() {
     }
   };
 
+  // Real video generation: the server starts an async task and saves a "generating" row;
+  // the polling effect below follows it until it is ready, failed or cancelled.
+  const generateVideo = async (
+    promptText: string,
+    model: UiModel,
+    aspect: AspectRatio,
+    video: { duration?: number; resolution?: string },
+    targetProjectId: string,
+  ) => {
+    try {
+      const response = await fetch("/api/runware/video", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          modelId: model.id,
+          prompt: promptText,
+          projectId: targetProjectId,
+          aspectRatio: aspect,
+          ...(video.duration !== undefined ? { duration: video.duration } : {}),
+          ...(video.resolution ? { resolution: video.resolution } : {}),
+        }),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        error?: unknown;
+        detail?: unknown;
+        generation?: GenerationItem;
+      } | null;
+
+      if (!response.ok || !data?.generation) {
+        const base =
+          typeof data?.error === "string" ? data.error : "Não foi possível gerar o vídeo.";
+        const detail = typeof data?.detail === "string" && data.detail ? ` ${data.detail}` : "";
+        setGenerateError(`${base}${detail}`);
+        return;
+      }
+
+      const created = {
+        ...data.generation,
+        createdAt: formatCreatedAt(data.generation.createdAt),
+      };
+      setGenerations((prev) => [created, ...prev]);
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === targetProjectId
+            ? { ...p, itemsCount: p.itemsCount + 1, updatedAt: new Date().toISOString() }
+            : p,
+        ),
+      );
+    } catch {
+      setGenerateError("Não foi possível gerar o vídeo.");
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleCancelGeneration = async (id: string) => {
+    try {
+      const response = await fetch(`/api/generations/${id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cancel: true }),
+      });
+      if (!response.ok) {
+        setGenerateError("Não foi possível cancelar a geração.");
+        return;
+      }
+      setGenerations((prev) =>
+        prev.map((g) =>
+          g.id === id && g.status === "generating"
+            ? { ...g, status: "failed", error: "Geração cancelada." }
+            : g,
+        ),
+      );
+    } catch {
+      setGenerateError("Não foi possível cancelar a geração.");
+    }
+  };
+
+  // Follow pending videos. The effect depends on the pending ids only, so it restarts when the
+  // set changes; each tick asks the server (which asks Runware) about each pending video.
+  const pendingVideoKey = generations
+    .filter((g) => g.type === "video" && g.status === "generating" && UUID_PATTERN.test(g.id))
+    .map((g) => g.id)
+    .sort()
+    .join(",");
+
+  useEffect(() => {
+    if (!pendingVideoKey) return;
+    const ids = pendingVideoKey.split(",");
+    let stopped = false;
+
+    async function pollOnce() {
+      for (const id of ids) {
+        if (stopped) return;
+        try {
+          const response = await fetch(`/api/generations/${id}`, { cache: "no-store" });
+          if (!response.ok || stopped) continue;
+          const data = (await response.json()) as { generation?: GenerationItem };
+          const next = data.generation;
+          if (!next || stopped) continue;
+          setGenerations((prev) =>
+            prev.map((g) =>
+              g.id === id && g.status === "generating"
+                ? { ...next, createdAt: formatCreatedAt(next.createdAt) }
+                : g,
+            ),
+          );
+          if (next.status !== "generating") {
+            setSelectedItem((prev) =>
+              prev && prev.id === id ? { ...next, createdAt: formatCreatedAt(next.createdAt) } : prev,
+            );
+            if (next.status === "ready") account.refresh();
+          }
+        } catch {
+          // Transient failure: the next tick tries again.
+        }
+      }
+    }
+
+    // One tick at a time: the next one is scheduled only after the previous finished, so slow
+    // finalizations on the server never pile up.
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      timer = setTimeout(async () => {
+        await pollOnce();
+        if (!stopped) schedule();
+      }, 6000);
+    };
+    schedule();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+    // `account.refresh` is stable enough for a one-shot refresh; restarting on it would reset the timer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingVideoKey]);
+
   const handleGenerate = (
     promptText: string,
     model: UiModel,
     aspect: AspectRatio,
     selectedQuality: ModelQuality,
     count: number,
-    imageRef?: string
+    imageRef?: string,
+    video?: { duration?: number; resolution?: string },
   ) => {
     setIsGenerating(true);
     setGenerateError(null);
@@ -285,74 +420,22 @@ export default function Home() {
       return;
     }
 
-    // Video generation arrives in Fase 3; this item is still simulated
-    const unitCostUsd = 0;
-
-    // Get exact dimensions based on selected quality and aspect ratio
-    const dimensions =
-      STANDARD_SIZES[selectedQuality]?.[aspect]?.join("x") || "1024x1024";
-
-    const targetProjectId = targetProject ?? "local";
-
-    // Sample placeholder images and videos
-    const sampleImages = [
-      "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1200&q=80",
-      "https://images.unsplash.com/photo-1634017839464-5c339ebe3cb4?auto=format&fit=crop&w=1000&q=80",
-      "https://images.unsplash.com/photo-1633167606207-d840b5070fc2?auto=format&fit=crop&w=1000&q=80",
-      "https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?auto=format&fit=crop&w=1000&q=80",
-      "https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=1000&q=80",
-    ];
-
-    const sampleVideos = [
-      "https://assets.mixkit.co/videos/preview/mixkit-space-odyssey-animation-with-stars-and-planets-41551-large.mp4",
-      "https://assets.mixkit.co/videos/preview/mixkit-cyberpunk-character-with-glowing-neon-glasses-42354-large.mp4",
-    ];
-
-    // Simulate API delay
-    setTimeout(() => {
-      const newItems: GenerationItem[] = [];
-
-      for (let i = 0; i < count; i++) {
-        const pickedImage =
-          sampleImages[(Math.floor(Math.random() * sampleImages.length) + i) % sampleImages.length];
-        const pickedVideo =
-          model.type === "video" ? sampleVideos[i % sampleVideos.length] : undefined;
-
-        newItems.push({
-          id: `gen-${Date.now()}-${i}`,
-          prompt: promptText,
-          model: model.name,
-          modelKey: model.id,
-          air: model.air,
-          aspectRatio: aspect,
-          quality: selectedQuality,
-          imageUrl: pickedImage,
-          videoUrl: pickedVideo,
-          status: "ready",
-          cost: unitCostUsd,
-          costBrl: 0,
-          createdAt: "Agora mesmo",
-          dimensions: dimensions,
-          seed: Math.floor(Math.random() * 99999999),
-          isFavorite: false,
-          type: model.type,
-          projectId: targetProjectId,
-        });
+    if (model.type === "video") {
+      if (!targetProject) {
+        setGenerateError("Nenhum projeto disponível ainda. Aguarde o carregamento ou crie um projeto.");
+        setIsGenerating(false);
+        return;
       }
-
-      setGenerations((prev) => [...newItems, ...prev]);
-
-      // Update project count
-      setProjects((prev) =>
-        prev.map((p) =>
-          p.id === targetProjectId
-            ? { ...p, itemsCount: p.itemsCount + count, updatedAt: new Date().toISOString() }
-            : p
-        )
+      void generateVideo(
+        promptText,
+        model,
+        aspect,
+        video ?? {},
+        targetProject,
       );
+      return;
+    }
 
-      setIsGenerating(false);
-    }, 1800);
   };
 
   const applyFavorite = (id: string, value: boolean) => {
@@ -524,6 +607,7 @@ export default function Home() {
               onSelectItem={(item) => setSelectedItem(item)}
               onToggleFavorite={handleToggleFavorite}
               onRemix={handleRemix}
+              onCancelGeneration={handleCancelGeneration}
             />
 
             {generateError && (

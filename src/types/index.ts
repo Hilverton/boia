@@ -50,6 +50,8 @@ export interface GenerationItem {
   imageUrl: string;
   videoUrl?: string;
   status: "ready" | "generating" | "failed";
+  progress?: number;
+  error?: string;
   cost: number;
   costBrl?: number;
   createdAt: string;
@@ -161,6 +163,12 @@ export interface ModelSizeOption {
   height: number;
 }
 
+/** Video-specific request constraints declared by a model's public schema. */
+export interface VideoSchema {
+  duration: { min: number; max: number; default: number } | null;
+  resolutions: string[];
+}
+
 export interface RunwareModelSchema {
   id: string;
   air: string;
@@ -172,6 +180,8 @@ export interface RunwareModelSchema {
   sizes: ModelSizeOption[];
   /** Names of the request properties the model accepts. */
   properties: string[];
+  /** Duration/resolution constraints, or null when the model has no video schema. */
+  video: VideoSchema | null;
 }
 
 /** Real account balance returned by `GET /api/runware/account` (USD). */

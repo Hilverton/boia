@@ -10,6 +10,7 @@ interface MediaGalleryProps {
   onSelectItem: (item: GenerationItem) => void;
   onToggleFavorite: (id: string) => void;
   onRemix: (prompt: string) => void;
+  onCancelGeneration?: (id: string) => void;
 }
 
 export function MediaGallery({
@@ -17,6 +18,7 @@ export function MediaGallery({
   onSelectItem,
   onToggleFavorite,
   onRemix,
+  onCancelGeneration,
 }: MediaGalleryProps) {
   const [filter, setFilter] = useState<"all" | "favorites" | "flux">("all");
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -105,6 +107,48 @@ export function MediaGallery({
           >
             {/* Image Container */}
             <div className="relative aspect-auto overflow-hidden bg-[#060A16]">
+              {item.type === "video" && item.status !== "ready" ? (
+                <div
+                  className="flex w-full flex-col items-center justify-center gap-2 bg-[#0A1022] px-4 text-center"
+                  style={{ aspectRatio: "16/9" }}
+                >
+                  {item.status === "generating" ? (
+                    <>
+                      <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#283456] border-t-[#FF5500]" />
+                      <span className="text-xs font-semibold text-white">
+                        Gerando vídeo…{typeof item.progress === "number" ? ` ${Math.round(item.progress)}%` : ""}
+                      </span>
+                      {onCancelGeneration && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onCancelGeneration(item.id);
+                          }}
+                          title="A Runware pode cobrar mesmo assim pelo vídeo já iniciado."
+                          className="rounded-lg border border-[#283456] px-2.5 py-1 text-[11px] font-semibold text-[#97A1BC] hover:bg-[#16203A] hover:text-white transition-colors cursor-pointer"
+                        >
+                          Cancelar
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <span className="text-xs text-red-300">{item.error ?? "A geração falhou."}</span>
+                  )}
+                </div>
+              ) : item.type === "video" && item.videoUrl ? (
+                <video
+                  src={item.videoUrl}
+                  muted
+                  loop
+                  playsInline
+                  preload="metadata"
+                  onMouseEnter={(e) => void e.currentTarget.play().catch(() => {})}
+                  onMouseLeave={(e) => e.currentTarget.pause()}
+                  className="w-full object-cover"
+                  style={{ aspectRatio: "16/9" }}
+                />
+              ) : (
               <img
                 src={item.imageUrl}
                 alt={item.prompt}
@@ -120,6 +164,7 @@ export function MediaGallery({
                       : "1/1",
                 }}
               />
+              )}
 
               {/* Top badges */}
               <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between pointer-events-none">

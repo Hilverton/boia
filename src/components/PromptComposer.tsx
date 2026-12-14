@@ -32,7 +32,8 @@ interface PromptComposerProps {
     aspect: AspectRatio,
     quality: ModelQuality,
     count: number,
-    imageRef?: string
+    imageRef?: string,
+    video?: { duration?: number; resolution?: string },
   ) => void;
   isGenerating: boolean;
   aspectRatio: AspectRatio;
@@ -85,6 +86,13 @@ export function PromptComposer({
   const [showQualityMenu, setShowQualityMenu] = useState(false);
   const [modelSearch, setModelSearch] = useState("");
   const [pickedModel, setPickedModel] = useState<UiModel | null>(null);
+  const [showVideoMenu, setShowVideoMenu] = useState(false);
+  // Video options are kept per model: switching model drops them and the schema defaults apply.
+  const [videoPick, setVideoPick] = useState<{
+    modelId: string;
+    duration?: number;
+    resolution?: string;
+  } | null>(null);
   const [referenceImage, setReferenceImage] = useState<string | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -120,12 +128,42 @@ export function PromptComposer({
 
   const { schema, loading: schemaLoading } = useRunwareSchema(effectiveModel?.id ?? null);
   const price = estimatePrice(schema?.pricing ?? null);
-  const costLabel =
-    price.kind === "from"
-      ? `a partir de ${formatUsd(price.usd * batchCount)}`
-      : schemaLoading
-        ? "calculando…"
-        : "Preço sob consulta";
+
+  // Video options come from the model schema (never from constants).
+  const videoSpec = mode === "video" ? (schema?.video ?? null) : null;
+  const durationSpec = videoSpec?.duration ?? null;
+  const resolutions = videoSpec?.resolutions ?? [];
+  const activePick = videoPick && videoPick.modelId === effectiveModel?.id ? videoPick : null;
+  // Undefined when the model declares no duration: the model default then applies server-side.
+  const videoDuration = durationSpec
+    ? Math.min(
+        durationSpec.max,
+        Math.max(durationSpec.min, activePick?.duration ?? durationSpec.default),
+      )
+    : undefined;
+  const videoResolution =
+    resolutions.length > 0
+      ? activePick?.resolution && resolutions.includes(activePick.resolution)
+        ? activePick.resolution
+        : resolutions[0]
+      : undefined;
+
+  let costLabel: string;
+  if (mode === "video" && price.kind === "from" && price.unit === "durationSecond") {
+    // Per-second pricing: use the selected resolution's rate when the schema labels it.
+    const rates = (schema?.pricing?.rates ?? []).filter((r) => r.after === undefined);
+    const exact = videoResolution ? rates.find((r) => r.label === videoResolution) : undefined;
+    costLabel =
+      videoDuration === undefined
+        ? `a partir de ${formatUsd(price.usd)}/s`
+        : exact
+          ? `≈ ${formatUsd(exact.amount * videoDuration)}`
+          : `a partir de ${formatUsd(price.usd * videoDuration)}`;
+  } else if (price.kind === "from") {
+    costLabel = `a partir de ${formatUsd(price.usd * (mode === "video" ? 1 : batchCount))}`;
+  } else {
+    costLabel = schemaLoading ? "calculando…" : "Preço sob consulta";
+  }
 
   // Group models by company (creator)
   const modelsByCreator = React.useMemo(() => {
@@ -144,6 +182,7 @@ export function PromptComposer({
     if (newMode === mode) return;
     setMode(newMode);
     setShowModelMenu(false);
+    setShowVideoMenu(false);
     setPickedModel(null);
   };
 
@@ -181,13 +220,21 @@ export function PromptComposer({
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!prompt.trim() || isGenerating || !effectiveModel) return;
+    // Video needs the schema first: duration and resolution depend on the model.
+    if (mode === "video" && !videoSpec) return;
     onGenerate(
       prompt.trim(),
       effectiveModel,
       aspectRatio,
       quality,
-      batchCount,
-      referenceImage || undefined
+      mode === "video" ? 1 : batchCount,
+      referenceImage || undefined,
+      mode === "video"
+        ? {
+            ...(videoDuration !== undefined ? { duration: videoDuration } : {}),
+            ...(videoResolution ? { resolution: videoResolution } : {}),
+          }
+        : undefined,
     );
     setPrompt("");
   };
@@ -564,7 +611,95 @@ export function PromptComposer({
               </div>
             )}
 
+            {/* Video options (duration / resolution), from the model schema */}
+            {mode === "video" && videoSpec && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowVideoMenu(!showVideoMenu);
+                    setShowQualityMenu(false);
+                    setShowModelMenu(false);
+                    setShowAspectMenu(false);
+                  }}
+                  className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#283456] bg-[#16203A]/70 text-xs font-medium text-[#EDF1FA] hover:bg-[#1E2A48] hover:border-[#FF5500]/50 transition-all cursor-pointer"
+                  title="Duração e resolução"
+                >
+                  <span className="font-bold text-[#FF5500] font-mono">
+                    {[videoDuration !== undefined ? `${videoDuration}s` : null, videoResolution]
+                      .filter(Boolean)
+                      .join(" · ") || "Padrão"}
+                  </span>
+                  <ChevronDown size={11} className="text-[#97A1BC]" />
+                </button>
+
+                {showVideoMenu && effectiveModel && (
+                  <div className="absolute bottom-full left-0 mb-2 w-60 rounded-xl border border-[#283456] bg-[#0F172C] p-2.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
+                    {durationSpec && (
+                      <div className="mb-2">
+                        <div className="flex items-center justify-between px-0.5 pb-1 text-[11px] font-semibold text-[#66708E] uppercase tracking-wider">
+                          <span>Duração</span>
+                          <span className="font-mono text-[#FF5500]">{videoDuration}s</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={durationSpec.min}
+                          max={durationSpec.max}
+                          step={1}
+                          value={videoDuration}
+                          onChange={(e) =>
+                            setVideoPick({
+                              modelId: effectiveModel.id,
+                              resolution: activePick?.resolution,
+                              duration: Number(e.target.value),
+                            })
+                          }
+                          className="w-full accent-[#FF5500]"
+                          aria-label="Duração do vídeo em segundos"
+                        />
+                        <div className="flex justify-between text-[10px] text-[#97A1BC] font-mono">
+                          <span>{durationSpec.min}s</span>
+                          <span>{durationSpec.max}s</span>
+                        </div>
+                      </div>
+                    )}
+                    {resolutions.length > 0 && (
+                      <div>
+                        <div className="px-0.5 pb-1 text-[11px] font-semibold text-[#66708E] uppercase tracking-wider">
+                          Resolução
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {resolutions.map((r) => (
+                            <button
+                              key={r}
+                              type="button"
+                              onClick={() =>
+                                setVideoPick({
+                                  modelId: effectiveModel.id,
+                                  duration: activePick?.duration,
+                                  resolution: r,
+                                })
+                              }
+                              className={cn(
+                                "px-2 py-1 rounded-lg text-xs font-bold font-mono cursor-pointer transition-colors",
+                                videoResolution === r
+                                  ? "bg-[#FF5500]/15 text-white border border-[#FF5500]/50"
+                                  : "border border-[#283456] text-[#EDF1FA] hover:bg-[#16203A]",
+                              )}
+                            >
+                              {r}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Batch Count Stepper (Menos / Mais) */}
+            {mode === "image" && (
             <div
               className="flex items-center h-8 rounded-xl border border-[#283456] bg-[#16203A]/70 px-1 text-xs text-[#EDF1FA]"
               title="Quantas gerações de uma vez"
@@ -591,6 +726,7 @@ export function PromptComposer({
                 <Plus size={11} />
               </button>
             </div>
+            )}
 
             {/* Advanced Toggle */}
             <button

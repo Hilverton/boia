@@ -53,11 +53,26 @@ export function ImageDetailModal({
 
         {/* Media Preview Box */}
         <div className="relative flex-1 flex items-center justify-center bg-[#060A16] p-4 min-h-[300px] overflow-hidden">
-          <img
-            src={item.imageUrl}
-            alt={item.prompt}
-            className="max-h-[75vh] w-auto max-w-full rounded-xl object-contain shadow-2xl"
-          />
+          {item.type === "video" && item.videoUrl ? (
+            <video
+              src={item.videoUrl}
+              controls
+              playsInline
+              className="max-h-[75vh] w-auto max-w-full rounded-xl object-contain shadow-2xl"
+            />
+          ) : item.type === "video" ? (
+            <p className="text-sm text-[#97A1BC]">
+              {item.status === "failed"
+                ? (item.error ?? "A geração falhou.")
+                : "O vídeo ainda está sendo gerado."}
+            </p>
+          ) : (
+            <img
+              src={item.imageUrl}
+              alt={item.prompt}
+              className="max-h-[75vh] w-auto max-w-full rounded-xl object-contain shadow-2xl"
+            />
+          )}
         </div>
 
         {/* Sidebar Info & Metadata */}
@@ -83,16 +98,18 @@ export function ImageDetailModal({
                 <Star size={16} fill={item.isFavorite ? "currentColor" : "none"} />
               </button>
 
+              {(item.type === "video" ? item.videoUrl : item.imageUrl) && (
               <a
-                href={item.imageUrl}
-                download={`boia-${item.id}.jpg`}
+                href={item.type === "video" ? item.videoUrl : item.imageUrl}
+                download={`boia-${item.id}.${item.type === "video" ? "mp4" : "jpg"}`}
                 target="_blank"
                 rel="noreferrer"
                 className="p-2 rounded-xl border border-[#283456] text-[#97A1BC] hover:bg-[#16203A] hover:text-white transition-colors"
-                title="Baixar imagem"
+                title={item.type === "video" ? "Baixar vídeo" : "Baixar imagem"}
               >
                 <Download size={16} />
               </a>
+              )}
             </div>
           </div>
 

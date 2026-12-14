@@ -7,6 +7,7 @@ import type {
   ModelSizeOption,
   RunwareModel,
   RunwareModelSchema,
+  VideoSchema,
 } from "@/types";
 
 const CATALOG_URL = "https://runware.ai/docs/models/index.json";
@@ -143,6 +144,38 @@ function parseSizes(allOf: unknown): ModelSizeOption[] {
   return sizes;
 }
 
+/**
+ * Extracts the video-specific constraints from a model's request `properties`.
+ * Pure so it can be verified against the public schema without network or cache.
+ */
+export function parseVideoSchema(
+  properties: Record<string, unknown> | null | undefined,
+): VideoSchema | null {
+  if (!properties) return null;
+
+  const duration = properties.duration as
+    | { minimum?: unknown; maximum?: unknown; default?: unknown }
+    | undefined;
+  const parsedDuration =
+    duration &&
+    typeof duration.minimum === "number" &&
+    typeof duration.maximum === "number" &&
+    typeof duration.default === "number"
+      ? { min: duration.minimum, max: duration.maximum, default: duration.default }
+      : null;
+
+  const resolution = properties.resolution as { enum?: unknown } | undefined;
+  const resolutions = Array.isArray(resolution?.enum)
+    ? resolution.enum.filter((value): value is string => typeof value === "string")
+    : [];
+
+  // No video-related property at all: this is not a video schema.
+  if (!parsedDuration && resolutions.length === 0 && !("duration" in properties) && !("resolution" in properties)) {
+    return null;
+  }
+  return { duration: parsedDuration, resolutions };
+}
+
 export async function isKnownModel(id: string): Promise<boolean> {
   return MODEL_ID_PATTERN.test(id) && (await getCatalog()).some((m) => m.id === id);
 }
@@ -164,6 +197,7 @@ export async function getModelSchema(id: string): Promise<RunwareModelSchema> {
 
   const info = raw.info ?? {};
   const item = raw.components?.schemas?.RequestBody?.items ?? {};
+  const properties = (item.properties as Record<string, unknown> | undefined) ?? {};
 
   const pricing = pricingSchema.safeParse(info["x-pricing"]);
   const modes = z.array(modeSchema).safeParse(info["x-modes"]);
@@ -177,6 +211,7 @@ export async function getModelSchema(id: string): Promise<RunwareModelSchema> {
     modes: modes.success ? modes.data : [],
     constraints: constraints.success ? constraints.data : [],
     sizes: parseSizes(item.allOf),
-    properties: Object.keys((item.properties as object | undefined) ?? {}),
+    properties: Object.keys(properties),
+    video: parseVideoSchema(properties),
   };
 }
