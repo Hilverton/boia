@@ -47,10 +47,10 @@ test("extractHandles: e-mail addresses do not match", () => {
   assert.deepEqual(extractHandles("mande para a@b.com"), []);
 });
 
-test("extractHandles: trailing dot, hyphen and underscore are removed", () => {
+test("extractHandles: sentence punctuation is dropped, a trailing hyphen or underscore is part of the handle", () => {
   assert.deepEqual(extractHandles("@Chris-Kratt."), ["Chris-Kratt"]);
-  assert.deepEqual(extractHandles("@abc-"), ["abc"]);
-  assert.deepEqual(extractHandles("@abc_"), ["abc"]);
+  assert.deepEqual(extractHandles("@abc-"), ["abc-"]);
+  assert.deepEqual(extractHandles("@Bob_ walks"), ["Bob_"]);
 });
 
 test("extractHandles: a handle glued to a word does not match", () => {

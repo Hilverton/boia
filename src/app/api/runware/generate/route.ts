@@ -17,10 +17,18 @@ import { buildImageTask } from "@/lib/runware/image-payload";
 import { detectConvention, extractHandles, rewritePrompt } from "@/lib/runware/prompt-refs";
 import { resolveElementReferences } from "@/lib/runware/references";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { AspectRatio, ModelQuality, ModelSizeOption, RunwareModel } from "@/types";
-import type { ModelRequestSpec } from "@/types";
+import type {
+  AspectRatio,
+  ModelQuality,
+  ModelRequestSpec,
+  ModelSizeOption,
+  RunwareModel,
+} from "@/types";
 
 export const maxDuration = 120;
+
+// More distinct @handles than any model has reference slots for.
+const MAX_PROMPT_HANDLES = 10;
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 // One deadline for the whole request, safely below maxDuration.
@@ -325,6 +333,9 @@ export async function POST(request: Request) {
   if (!credential) return jsonError("Nenhuma chave Runware configurada.", 404);
 
   const handles = extractHandles(prompt);
+  if (handles.length > MAX_PROMPT_HANDLES) {
+    return jsonError("Muitos elementos citados no prompt.", 422);
+  }
   let spec: ModelRequestSpec | null = null;
   let positivePrompt = prompt;
   let referenceUrls: string[] = [];
@@ -337,17 +348,15 @@ export async function POST(request: Request) {
         "runware generate: schema unavailable",
         error instanceof Error ? error.message : "unknown",
       );
-      if (handles.length > 0) return jsonError("Falha na geração.", 502);
+      if (modelQuality !== undefined || (handles.length > 0 && !ignoreMissing)) {
+        return jsonError("Falha na geração.", 502);
+      }
     }
   }
 
   if (handles.length > 0 && spec) {
     const referenceInput = spec.inputs.referenceImages;
-    if (!referenceInput) {
-      return jsonError("Este modelo não aceita imagens de referência.", 422);
-    }
-
-    const maxItems = referenceInput.maxItems ?? null;
+    const maxItems = referenceInput?.maxItems ?? null;
     let plan;
     try {
       plan = await resolveElementReferences({
@@ -363,27 +372,34 @@ export async function POST(request: Request) {
       return jsonError("Falha na geração.", 500);
     }
 
-    if (!ignoreMissing) {
-      const detail = [
-        ...plan.missing.map((handle) => `@${handle} (não encontrado)`),
-        ...plan.noImages.map((handle) => `@${handle} (sem imagens)`),
-        ...plan.dropped.map(
-          (handle) =>
-            `@${handle} (acima do limite de ${maxItems ?? 0} imagens do modelo)`,
-        ),
-      ].join("; ");
-      if (detail) {
-        return jsonError("Não foi possível usar os elementos citados.", 422, detail);
+    if (!referenceInput) {
+      // An `@word` that is not one of the user's elements is plain text for a text-only model.
+      if (plan.refs.length > 0 && !ignoreMissing) {
+        return jsonError("Este modelo não aceita imagens de referência.", 422);
       }
-    }
+    } else {
+      if (!ignoreMissing) {
+        const detail = [
+          ...plan.missing.map((handle) => `@${handle} (não encontrado)`),
+          ...plan.noImages.map((handle) => `@${handle} (sem imagens)`),
+          ...plan.dropped.map(
+            (handle) =>
+              `@${handle} (acima do limite de ${maxItems ?? 0} imagens do modelo)`,
+          ),
+        ].join("; ");
+        if (detail) {
+          return jsonError("Não foi possível usar os elementos citados.", 422, detail);
+        }
+      }
 
-    if (plan.urls.length > 0) {
-      referenceUrls = plan.urls;
-      positivePrompt = rewritePrompt({
-        prompt,
-        convention: detectConvention(spec.promptDescription),
-        elements: plan.refs,
-      });
+      if (plan.urls.length > 0) {
+        referenceUrls = plan.urls;
+        positivePrompt = rewritePrompt({
+          prompt,
+          convention: detectConvention(spec.promptDescription),
+          elements: plan.refs,
+        });
+      }
     }
   }
 

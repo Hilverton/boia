@@ -44,8 +44,8 @@ export function extractHandles(prompt: string): string[] {
   const handles: string[] = [];
   const seen = new Set<string>();
   for (const match of prompt.matchAll(HANDLE_PATTERN)) {
-    const handle = match[1].replace(/[-_.]+$/, "");
-    if (!handle || seen.has(handle)) continue;
+    const handle = match[1];
+    if (seen.has(handle)) continue;
     seen.add(handle);
     handles.push(handle);
   }

@@ -19,6 +19,9 @@ import { extractHandles } from "./prompt-refs";
 
 type ElementKind = Database["public"]["Enums"]["element_kind"];
 
+// The URLs go to a third party and are used within one request: keep them short-lived.
+const REFERENCE_URL_TTL_S = 300;
+
 const EMPTY_PLAN: ReferencePlan = {
   urls: [],
   refs: [],
@@ -66,6 +69,7 @@ export async function resolveElementReferences(input: {
   const signed = await signElementPaths(
     input.userId,
     imageRows.map((image) => image.storage_path),
+    REFERENCE_URL_TTL_S,
   );
 
   const candidates: CandidateElement[] = rows.map((row) => ({

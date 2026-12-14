@@ -132,6 +132,7 @@ export function prepareImages(dataUrls: string[]): ParsedDataUrl[] | null {
 export async function signElementPaths(
   userId: string,
   paths: string[],
+  ttlSeconds: number = ELEMENTS_SIGNED_URL_TTL_S,
 ): Promise<Map<string, string>> {
   const signed = new Map<string, string>();
   const own = paths.filter((path) => path.startsWith(`${userId}/`));
@@ -139,7 +140,7 @@ export async function signElementPaths(
 
   const { data, error } = await (await admin())
     .storage.from(ELEMENTS_BUCKET)
-    .createSignedUrls(own, ELEMENTS_SIGNED_URL_TTL_S);
+    .createSignedUrls(own, ttlSeconds);
   if (error) {
     console.error("elements: sign failed", error.message);
     return signed;
