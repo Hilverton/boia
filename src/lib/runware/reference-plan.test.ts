@@ -8,7 +8,13 @@ import {
 } from "./reference-plan.ts";
 
 function image(id: string, sortOrder: number, isCover = false): CandidateImage {
-  return { id, url: `https://cdn.test/${id}.png`, sortOrder, isCover };
+  return {
+    id,
+    url: `https://cdn.test/${id}.png`,
+    path: `user-1/e1/${id}.png`,
+    sortOrder,
+    isCover,
+  };
 }
 
 function element(

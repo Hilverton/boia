@@ -38,6 +38,27 @@ export interface AIModel {
   sizes?: ModelSizeMap;
 }
 
+export type ReferenceMediaKind = "image" | "video" | "audio";
+
+export type ReferenceOrigin = "element" | "attachment";
+
+/** A media item the prompt was built from: an element image or an uploaded file. */
+export interface GenerationReference {
+  /** Element handle (`@name`) or the file name for an attachment. */
+  label: string;
+  kind: ReferenceMediaKind;
+  origin: ReferenceOrigin;
+  /**
+   * Storage path of the media, under the owner's `<userId>/` prefix. The panel
+   * signs it on read; the signed URL itself is never stored.
+   */
+  path?: string;
+  /** Signed URL, filled in when the generation is read. */
+  url?: string;
+  /** Widens the type so it satisfies a JSON column's index signature. */
+  [key: string]: string | undefined;
+}
+
 export interface GenerationItem {
   id: string;
   prompt: string;
@@ -49,6 +70,10 @@ export interface GenerationItem {
   quality?: ModelQuality;
   imageUrl: string;
   videoUrl?: string;
+  /** Storage path of the image, when the file was synced to the bucket. */
+  imagePath?: string;
+  /** Storage path of the video, when the file was synced to the bucket. */
+  videoPath?: string;
   status: "ready" | "generating" | "failed";
   progress?: number;
   /** Client-only placeholder shown while an image request is still running (not saved yet). */
@@ -63,6 +88,8 @@ export interface GenerationItem {
   type: ModelMode;
   projectId?: string;
   folderId?: string;
+  /** Media the prompt was built from, in the order the model received them. */
+  references?: GenerationReference[];
 }
 
 export interface ProjectItem {

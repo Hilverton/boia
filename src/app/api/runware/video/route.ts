@@ -11,8 +11,12 @@ import { pickDimensions } from "@/lib/runware/dimensions";
 import { pickVideoSize } from "@/lib/runware/video-size";
 import { extractHandles } from "@/lib/runware/prompt-refs";
 import { buildReferenceRequest, MAX_PROMPT_HANDLES } from "@/lib/runware/reference-request";
+import {
+  removeReferenceObjects,
+  uploadReferenceAttachments,
+} from "@/lib/runware/reference-storage";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { AspectRatio, RunwareModel } from "@/types";
+import type { AspectRatio, GenerationReference, RunwareModel } from "@/types";
 
 export const maxDuration = 120;
 
@@ -151,21 +155,41 @@ export async function POST(request: Request) {
 
   let positivePrompt = prompt;
   let referenceUrls: string[] = [];
+  let referenceList: GenerationReference[] = [];
+
+  // The attachments are uploaded before the reference plan is built: the
+  // generation row keeps the Storage paths so the panel can show the previews.
+  let attachmentPaths: string[] = [];
+  if (attachments.length > 0) {
+    try {
+      attachmentPaths = await uploadReferenceAttachments(user.userId, attachments);
+    } catch (error) {
+      console.error(
+        "runware video: reference upload failed",
+        error instanceof Error ? error.message : "unknown",
+      );
+      return jsonError("Não foi possível salvar as imagens anexadas.", 500);
+    }
+  }
+
   if (extractHandles(prompt).length > 0 || attachments.length > 0) {
     const references = await buildReferenceRequest({
       userId: user.userId,
       prompt,
       attachments,
+      attachmentPaths,
       spec: schema.request,
       constraints: schema.constraints,
       ignoreMissing,
       urlTtlSeconds: REFERENCE_URL_TTL_S,
     });
     if (!references.ok) {
+      await removeReferenceObjects(attachmentPaths);
       return jsonError(references.error, references.status, references.detail);
     }
     positivePrompt = references.positivePrompt;
     referenceUrls = references.referenceUrls;
+    referenceList = references.references;
     const limits = schema.request.inputs.referenceImages;
     if (referenceUrls.length > 0 && limits) {
       if (limits.minItems !== undefined && referenceUrls.length < limits.minItems) {
@@ -197,6 +221,7 @@ export async function POST(request: Request) {
     ...(duration !== undefined ? { duration } : {}),
     ...(resolution ? { resolution } : {}),
     ...(width !== undefined ? { width, height } : {}),
+    ...(referenceList.length > 0 ? { references: referenceList } : {}),
   };
 
   // The row exists before the task is dispatched: a task that Runware accepted (and bills) is
@@ -223,6 +248,7 @@ export async function POST(request: Request) {
 
   if (insertError || !inserted) {
     log("runware video: persist failed", insertError ?? new Error("no row returned"));
+    await removeReferenceObjects(attachmentPaths);
     return jsonError("Não foi possível registrar o vídeo.", 500);
   }
 

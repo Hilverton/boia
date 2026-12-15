@@ -1,7 +1,14 @@
 import "server-only";
 
+import { ELEMENTS_BUCKET } from "@/lib/elements";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { AspectRatio, GenerationItem, ModelQuality, ProjectItem } from "@/types";
+import type {
+  AspectRatio,
+  GenerationItem,
+  GenerationReference,
+  ModelQuality,
+  ProjectItem,
+} from "@/types";
 import type { Database } from "@/types/database.types";
 
 export const GENERATIONS_BUCKET = "generations";
@@ -131,7 +138,108 @@ export function paramsObject(params: unknown): Record<string, unknown> | null {
   return null;
 }
 
-export function toGenerationItem(row: GenerationSource, urls: ReadonlyMap<string, string>): GenerationItem {
+const REFERENCE_KINDS = ["image", "video", "audio"] as const;
+
+/**
+ * Reads the reference list the generation was built from. Anything malformed is
+ * dropped: the panel must not break on a row written by an older version.
+ */
+export function referencesFromParams(params: unknown): GenerationReference[] {
+  const parsed = paramsObject(params);
+  const list = parsed?.references;
+  if (!Array.isArray(list)) return [];
+
+  const references: GenerationReference[] = [];
+  for (const entry of list) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const item = entry as Record<string, unknown>;
+    const label = typeof item.label === "string" ? item.label : null;
+    const kind = REFERENCE_KINDS.includes(item.kind as never)
+      ? (item.kind as GenerationReference["kind"])
+      : null;
+    const origin =
+      item.origin === "element" || item.origin === "attachment" ? item.origin : null;
+    if (!label || !kind || !origin) continue;
+
+    const path =
+      typeof item.path === "string" && item.path.length > 0 ? item.path : undefined;
+    references.push({ label, kind, origin, ...(path ? { path } : {}) });
+  }
+  return references;
+}
+
+/** Storage paths of the references a generation was built from. */
+export function referencePathsFromParams(params: unknown): string[] {
+  const parsed = paramsObject(params);
+  const list = parsed?.references;
+  if (!Array.isArray(list)) return [];
+
+  const paths: string[] = [];
+  for (const entry of list) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const path = (entry as Record<string, unknown>).path;
+    if (typeof path === "string" && path.length > 0) paths.push(path);
+  }
+  return paths;
+}
+
+/**
+ * Signs reference paths in one batch. The references live in two buckets
+ * (`generations` for uploads, `elements` for cited elements), so the bucket is
+ * derived from the path. Only paths under the caller's own `<userId>/` folder
+ * are signed.
+ */
+export async function signReferencePaths(
+  userId: string,
+  paths: string[],
+): Promise<Map<string, string>> {
+  const signed = new Map<string, string>();
+  const own = paths.filter((path) => path.startsWith(`${userId}/`));
+  if (own.length === 0) return signed;
+
+  const byBucket = new Map<string, string[]>();
+  for (const path of own) {
+    // Element images live under `<userId>/<elementId>/...`; uploads under
+    // `<userId>/references/...`. Both start with the owner prefix, so the
+    // bucket is resolved by the second segment.
+    const segment = path.split("/")[1] ?? "";
+    const bucket = segment === "references" ? GENERATIONS_BUCKET : ELEMENTS_BUCKET;
+    const list = byBucket.get(bucket) ?? [];
+    list.push(path);
+    byBucket.set(bucket, list);
+  }
+
+  for (const [bucket, bucketPaths] of byBucket) {
+    const { data, error } = await createAdminClient()
+      .storage.from(bucket)
+      .createSignedUrls(bucketPaths, SIGNED_URL_TTL_S);
+    if (error) {
+      console.error("generations: reference sign failed", error.message);
+      continue;
+    }
+    for (const entry of data ?? []) {
+      if (!entry || entry.error || !entry.signedUrl || !entry.path) continue;
+      signed.set(entry.path, entry.signedUrl);
+    }
+  }
+  return signed;
+}
+
+/**
+ * Wraps the bytes in a Response body. `Uint8Array` is not a `BodyInit` on its
+ * own, so it is copied into a plain ArrayBuffer.
+ */
+export function bytesBody(bytes: Uint8Array): ArrayBuffer {
+  const copy = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(copy).set(bytes);
+  return copy;
+}
+
+export function toGenerationItem(
+  row: GenerationSource,
+  urls: ReadonlyMap<string, string>,
+  referenceUrls: ReadonlyMap<string, string> = new Map(),
+): GenerationItem {
   const signedImage = row.image_path ? urls.get(row.image_path) : undefined;
   const signedVideo = row.video_path ? urls.get(row.video_path) : undefined;
   const imageUrl = signedImage || row.image_url || "";
@@ -155,9 +263,19 @@ export function toGenerationItem(row: GenerationSource, urls: ReadonlyMap<string
   };
 
   if (videoUrl) item.videoUrl = videoUrl;
+  if (row.image_path) item.imagePath = row.image_path;
+  if (row.video_path) item.videoPath = row.video_path;
   if (row.quality) item.quality = row.quality as ModelQuality;
   if (row.air) item.air = row.air;
   if (row.negative_prompt) item.negativePrompt = row.negative_prompt;
+  const references = referencesFromParams(row.params);
+  if (references.length > 0) {
+    // The signed URL is what the panel renders; the path stays as the fallback.
+    item.references = references.map((reference) => {
+      const url = reference.path ? referenceUrls.get(reference.path) : undefined;
+      return url ? { ...reference, url } : reference;
+    });
+  }
   if (item.status === "failed") {
     const params = paramsObject(row.params);
     if (typeof params?.error === "string") item.error = params.error;

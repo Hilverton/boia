@@ -3,6 +3,8 @@ import type { ElementKind, ElementRef } from "./prompt-refs";
 export interface CandidateImage {
   id: string;
   url: string;
+  /** Storage path of the image, so the generation can keep a durable reference. */
+  path: string;
   sortOrder: number;
   isCover: boolean;
 }
@@ -16,6 +18,8 @@ export interface CandidateElement {
 
 export interface ReferencePlan {
   urls: string[];
+  /** Storage paths of the referenced images, in the same order as `urls`. */
+  paths: string[];
   refs: ElementRef[];
   missing: string[];
   noImages: string[];
@@ -47,6 +51,7 @@ export function planReferences(input: {
   const { handles, candidates, maxItems } = input;
 
   const urls: string[] = [];
+  const paths: string[] = [];
   const refs: ElementRef[] = [];
   const missing: string[] = [];
   const noImages: string[] = [];
@@ -84,8 +89,9 @@ export function planReferences(input: {
     });
     for (const image of images.slice(0, count)) {
       urls.push(image.url);
+      paths.push(image.path);
     }
   }
 
-  return { urls, refs, missing, noImages, dropped, truncated };
+  return { urls, paths, refs, missing, noImages, dropped, truncated };
 }

@@ -24,6 +24,7 @@ const REFERENCE_URL_TTL_S = 300;
 
 const EMPTY_PLAN: ReferencePlan = {
   urls: [],
+  paths: [],
   refs: [],
   missing: [],
   noImages: [],
@@ -86,6 +87,7 @@ export async function resolveElementReferences(input: {
               {
                 id: image.id,
                 url,
+                path: image.storage_path,
                 sortOrder: image.sort_order,
                 isCover: image.is_cover,
               },

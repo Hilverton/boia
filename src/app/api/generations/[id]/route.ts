@@ -7,7 +7,9 @@ import {
   imageExtensionFromContentType,
   isAllowedRunwareMediaUrl,
   paramsObject,
+  referencePathsFromParams,
   signPaths,
+  signReferencePaths,
   toGenerationItem,
   type GenerationRow,
   type GenerationSource,
@@ -117,7 +119,12 @@ async function fetchRow(id: string, userId: string): Promise<{ row: Row | null; 
 async function respond(row: Row, userId: string, progress?: number) {
   const paths = [row.image_path, row.video_path].filter((path): path is string => !!path);
   const urls = await signPaths(userId, paths);
-  const generation = toGenerationItem(row, urls);
+  // The references live in their own buckets and need their own signed URLs.
+  const referenceUrls = await signReferencePaths(
+    userId,
+    referencePathsFromParams(row.params),
+  );
+  const generation = toGenerationItem(row, urls, referenceUrls);
   if (progress !== undefined) generation.progress = progress;
   return NextResponse.json({ generation }, { headers: NO_STORE });
 }

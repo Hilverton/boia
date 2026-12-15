@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import * as z from "zod";
 
 import {
+  referencePathsFromParams,
   signPaths,
+  signReferencePaths,
   toGenerationItem,
   type GenerationSource,
 } from "@/lib/generations";
@@ -44,7 +46,12 @@ export async function GET(request: Request) {
   const rows = (data ?? []) as GenerationSource[];
   const paths = rows.flatMap((row) => [row.image_path, row.video_path]).filter((path): path is string => !!path);
   const urls = await signPaths(user.userId, paths);
-  const generations = rows.map((row) => toGenerationItem(row, urls));
+
+  // The references live in their own buckets and need their own signed URLs.
+  const referencePaths = rows.flatMap((row) => referencePathsFromParams(row.params));
+  const referenceUrls = await signReferencePaths(user.userId, referencePaths);
+
+  const generations = rows.map((row) => toGenerationItem(row, urls, referenceUrls));
 
   return NextResponse.json({ generations }, { headers: NO_STORE });
 }

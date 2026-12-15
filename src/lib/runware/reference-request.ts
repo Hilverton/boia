@@ -1,7 +1,7 @@
 import "server-only";
 
 import { imageFactsFromDataUrl } from "@/lib/image-facts";
-import type { Constraint, ModelRequestSpec } from "@/types";
+import type { Constraint, GenerationReference, ModelRequestSpec } from "@/types";
 
 import {
   attachmentImageFacts,
@@ -16,7 +16,13 @@ import {
 import { resolveElementReferences } from "./references";
 
 export type ReferenceOutcome =
-  | { ok: true; positivePrompt: string; referenceUrls: string[] }
+  | {
+      ok: true;
+      positivePrompt: string;
+      referenceUrls: string[];
+      /** The same references with their kind and origin, in the order they were sent. */
+      references: GenerationReference[];
+    }
   | { ok: false; status: number; error: string; detail?: string };
 
 /** Distinct @handles that no model has reference slots for. */
@@ -31,19 +37,30 @@ export async function buildReferenceRequest(input: {
   userId: string;
   prompt: string;
   attachments: readonly string[];
+  /** Storage paths of the uploaded attachments, in the same order. */
+  attachmentPaths?: readonly string[];
   spec: ModelRequestSpec;
   constraints: Constraint[];
   ignoreMissing: boolean;
   /** Lifetime of the signed URLs of element images (video tasks may start later). */
   urlTtlSeconds?: number;
 }): Promise<ReferenceOutcome> {
-  const { userId, prompt, attachments, spec, constraints, ignoreMissing } = input;
+  const {
+    userId,
+    prompt,
+    attachments,
+    attachmentPaths = [],
+    spec,
+    constraints,
+    ignoreMissing,
+  } = input;
   const referenceInput = spec.inputs.referenceImages;
   const modelMax = referenceInput?.maxItems ?? null;
   const convention = detectConvention(spec.promptDescription);
 
   let positivePrompt = prompt;
   let referenceUrls: string[] = [];
+  const references: GenerationReference[] = [];
 
   if (attachments.length > 0) {
     if (!referenceInput) {
@@ -118,6 +135,23 @@ export async function buildReferenceRequest(input: {
 
       if (plan.urls.length > 0) {
         referenceUrls = plan.urls;
+        // The plan lists the handles in prompt order and each ref knows how many
+        // images it contributed, so every URL maps back to its element.
+        let urlIndex = 0;
+        for (const ref of plan.refs) {
+          for (let i = 0; i < ref.imageCount; i += 1) {
+            const url = plan.urls[urlIndex];
+            const path = plan.paths[urlIndex];
+            urlIndex += 1;
+            if (!url) continue;
+            references.push({
+              path,
+              kind: "image",
+              origin: "element",
+              label: `@${ref.handle}`,
+            });
+          }
+        }
         positivePrompt = rewritePrompt({ prompt, convention, elements: plan.refs });
       }
     }
@@ -125,8 +159,18 @@ export async function buildReferenceRequest(input: {
 
   if (attachments.length > 0) {
     positivePrompt += describeAttachments(convention, referenceUrls.length + 1, attachments.length);
+    // The attachments were uploaded to Storage before the request: the row keeps
+    // the path, and the panel signs it on read.
+    attachmentPaths.forEach((path, index) => {
+      references.push({
+        path,
+        kind: "image",
+        origin: "attachment",
+        label: `Anexo ${index + 1}`,
+      });
+    });
     referenceUrls = [...referenceUrls, ...attachments];
   }
 
-  return { ok: true, positivePrompt, referenceUrls };
+  return { ok: true, positivePrompt, referenceUrls, references };
 }
