@@ -3,6 +3,7 @@ import * as z from "zod";
 
 import { requireUser } from "@/lib/dal";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { logError } from "@/lib/safe-log";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
@@ -52,7 +53,7 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/projects/[
     .select("id");
 
   if (error) {
-    console.error("projects: update failed", error.message);
+    logError("projects: update failed", error);
     return jsonError("Não foi possível atualizar o projeto.", 500);
   }
   if (!data || data.length === 0) return jsonError("Projeto não encontrado.", 404);
@@ -80,7 +81,7 @@ export async function DELETE(_request: Request, ctx: RouteContext<"/api/projects
     .select("id");
 
   if (error) {
-    console.error("projects: hide failed", error.message);
+    logError("projects: hide failed", error);
     return jsonError("Não foi possível excluir o projeto.", 500);
   }
   if (!data || data.length === 0) return jsonError("Projeto não encontrado.", 404);

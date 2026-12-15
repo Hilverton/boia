@@ -2,6 +2,7 @@ import "server-only";
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseDataUrl, type ParsedDataUrl } from "@/lib/elements";
+import { logError } from "@/lib/safe-log";
 
 export const REFERENCE_URL_TTL_S = 3600;
 
@@ -43,7 +44,7 @@ export async function uploadReferenceAttachments(
     if (uploaded.length > 0) {
       const { error: removeError } = await storage.remove(uploaded);
       if (removeError) {
-        console.error("references: upload rollback failed", removeError.message);
+        logError("references: upload rollback failed", removeError);
       }
     }
     throw error;
@@ -54,5 +55,5 @@ export async function uploadReferenceAttachments(
 export async function removeReferenceObjects(paths: string[]): Promise<void> {
   if (paths.length === 0) return;
   const { error } = await createAdminClient().storage.from("generations").remove(paths);
-  if (error) console.error("references: storage removal failed", error.message);
+  if (error) logError("references: storage removal failed", error);
 }

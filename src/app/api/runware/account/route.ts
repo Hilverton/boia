@@ -4,6 +4,7 @@ import { getRunwareKey, requireUser } from "@/lib/dal";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
 import type { RunwareAccount } from "@/types";
+import { logError } from "@/lib/safe-log";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
@@ -21,12 +22,12 @@ async function updateCredential(
       .update(update)
       .eq("user_id", userId);
     if (error) {
-      console.error("runware account: credential update failed", error.message);
+      logError("runware account: credential update failed", error);
     }
   } catch (error) {
-    console.error(
+    logError(
       "runware account: credential update failed",
-      error instanceof Error ? error.message : "unknown",
+      error,
     );
   }
 }
@@ -63,9 +64,9 @@ export async function GET() {
         { status: 422, headers: NO_STORE },
       );
     }
-    console.error(
+    logError(
       "runware account: unavailable",
-      error instanceof Error ? error.message : "unknown",
+      error,
     );
     return NextResponse.json(
       { error: "Runware indisponível no momento." },

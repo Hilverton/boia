@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { logError } from "@/lib/safe-log";
 
 /** Secret source is returned so callers can persist validation metadata only for BYOK keys. */
 export interface RunwareKey {
@@ -69,10 +70,7 @@ export async function getRunwareKey(userId: string): Promise<RunwareKey | null> 
       data = result.data;
     }
   } catch (error) {
-    console.error(
-      "runware key: unexpected error",
-      error instanceof Error ? error.message : "unknown",
-    );
+    logError("runware key: unexpected error", error);
     return null;
   }
 
@@ -80,7 +78,7 @@ export async function getRunwareKey(userId: string): Promise<RunwareKey | null> 
     if (/not found/i.test(rpcError)) {
       return devFallback();
     }
-    console.error("runware key: rpc failed", rpcError);
+    logError("runware key: rpc failed", rpcError);
     return null;
   }
 

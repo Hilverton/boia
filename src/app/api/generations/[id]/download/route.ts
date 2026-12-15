@@ -9,6 +9,7 @@ import {
 } from "@/lib/generations";
 import { readLimited } from "@/lib/media-storage";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { logError } from "@/lib/safe-log";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 // The media never changes once stored, so the bytes can be large.
@@ -57,7 +58,7 @@ export async function GET(
     .eq("user_id", user.userId)
     .maybeSingle();
   if (error) {
-    console.error("download: load failed", error.message);
+    logError("download: load failed", error);
     return NextResponse.json({ error: "Não foi possível carregar o arquivo." }, { status: 500, headers: NO_STORE });
   }
 

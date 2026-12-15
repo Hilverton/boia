@@ -18,6 +18,7 @@ import {
   type ElementRow,
 } from "@/lib/elements";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { logError } from "@/lib/safe-log";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
@@ -37,7 +38,7 @@ function jsonError(error: string, status: number) {
 }
 
 function log(message: string, error: unknown): void {
-  console.error(message, error instanceof Error ? error.message : "unknown");
+  logError(message, error);
 }
 
 function isUniqueViolation(error: unknown): boolean {

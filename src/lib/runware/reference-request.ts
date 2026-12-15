@@ -14,6 +14,7 @@ import {
   rewritePrompt,
 } from "./prompt-refs";
 import { resolveElementReferences } from "./references";
+import { logError } from "@/lib/safe-log";
 
 export type ReferenceOutcome =
   | {
@@ -98,9 +99,9 @@ export async function buildReferenceRequest(input: {
         ...(input.urlTtlSeconds === undefined ? {} : { ttlSeconds: input.urlTtlSeconds }),
       });
     } catch (error) {
-      console.error(
+      logError(
         "runware references: element lookup failed",
-        error instanceof Error ? error.message : "unknown",
+        error,
       );
       return { ok: false, status: 500, error: "Falha na geração." };
     }

@@ -2,6 +2,7 @@ import "server-only";
 
 import { signPaths } from "@/lib/generations";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { logError } from "@/lib/safe-log";
 
 export interface ResolvedVideoReference {
   id: string;
@@ -34,7 +35,7 @@ export async function resolveVideoReferences(
     .eq("user_id", userId)
     .eq("type", "video");
   if (error) {
-    console.error("runware references: video lookup failed", error.message);
+    logError("runware references: video lookup failed", error);
     return { ok: false, status: 500, error: "Falha na geração." };
   }
   if (!data || data.length !== unique.length) {

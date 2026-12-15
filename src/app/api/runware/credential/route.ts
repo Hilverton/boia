@@ -4,6 +4,7 @@ import * as z from "zod";
 import { requireUser } from "@/lib/dal";
 import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { logError } from "@/lib/safe-log";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
@@ -34,7 +35,7 @@ export async function GET() {
     .maybeSingle();
 
   if (error) {
-    console.error("runware credential: read failed", error.message);
+    logError("runware credential: read failed", error);
   }
 
   const status: CredentialStatus | null =
@@ -94,9 +95,9 @@ export async function POST(request: Request) {
         { status: 422, headers: NO_STORE },
       );
     }
-    console.error(
+    logError(
       "runware credential: validation unavailable",
-      error instanceof Error ? error.message : "unknown",
+      error,
     );
     return NextResponse.json(
       { error: "Runware indisponível no momento." },
@@ -123,7 +124,7 @@ export async function POST(request: Request) {
     },
   );
   if (rpcError) {
-    console.error("runware credential: save failed", rpcError.message);
+    logError("runware credential: save failed", rpcError);
     return NextResponse.json(
       { error: "Não foi possível salvar a chave." },
       { status: 500, headers: NO_STORE },
@@ -135,7 +136,7 @@ export async function POST(request: Request) {
     .update({ balance_usd: balance })
     .eq("user_id", user.userId);
   if (updateError) {
-    console.error("runware credential: balance update failed", updateError.message);
+    logError("runware credential: balance update failed", updateError);
   }
 
   return NextResponse.json(
@@ -159,7 +160,7 @@ export async function DELETE() {
     .eq("user_id", user.userId);
 
   if (error) {
-    console.error("runware credential: delete failed", error.message);
+    logError("runware credential: delete failed", error);
     return NextResponse.json(
       { error: "Não foi possível remover a chave." },
       { status: 500, headers: NO_STORE },

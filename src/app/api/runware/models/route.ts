@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { requireUser } from "@/lib/dal";
 import { getCatalog } from "@/lib/runware/catalog";
+import { logError } from "@/lib/safe-log";
 
 const STATUSES = ["live", "deprecated", "coming-soon", "all"] as const;
 const KINDS = ["image", "video", "other"] as const;
@@ -36,7 +37,7 @@ export async function GET(request: NextRequest) {
     );
     return NextResponse.json({ models, total: models.length });
   } catch (error) {
-    console.error("runware models: catalog unavailable", error instanceof Error ? error.message : "unknown");
+    logError("runware models: catalog unavailable", error);
     return NextResponse.json(
       { error: "Catálogo da Runware indisponível no momento." },
       { status: 502 },

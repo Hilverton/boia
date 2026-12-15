@@ -3,6 +3,7 @@ import * as z from "zod";
 
 import { requireUser } from "@/lib/dal";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { logError } from "@/lib/safe-log";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
@@ -41,7 +42,7 @@ export async function POST(
     .eq("hidden", false)
     .maybeSingle();
   if (sourceError) {
-    console.error("projects: duplicate source failed", sourceError.message);
+    logError("projects: duplicate source failed", sourceError);
     return jsonError("Não foi possível duplicar o projeto.", 500);
   }
   if (!source) return jsonError("Projeto não encontrado.", 404);
@@ -57,7 +58,7 @@ export async function POST(
     .select("id, name, is_private, pinned, archived, created_at, updated_at")
     .single();
   if (createError || !created) {
-    console.error("projects: duplicate insert failed", createError?.message ?? "unknown");
+    logError("projects: duplicate insert failed", createError);
     return jsonError("Não foi possível duplicar o projeto.", 500);
   }
 
@@ -69,7 +70,7 @@ export async function POST(
     .eq("user_id", user.userId)
     .eq("hidden", false);
   if (generationsError) {
-    console.error("projects: duplicate generations failed", generationsError.message);
+    logError("projects: duplicate generations failed", generationsError);
   } else if (generations && generations.length > 0) {
     const { error: insertError } = await admin.from("generations").insert(
       generations.map((row) => ({
@@ -97,7 +98,7 @@ export async function POST(
       })),
     );
     if (insertError) {
-      console.error("projects: duplicate generations insert failed", insertError.message);
+      logError("projects: duplicate generations insert failed", insertError);
     }
   }
 
@@ -108,7 +109,7 @@ export async function POST(
     .select("element_id, added_by")
     .eq("project_id", id);
   if (linksError) {
-    console.error("projects: duplicate elements failed", linksError.message);
+    logError("projects: duplicate elements failed", linksError);
   } else if (links && links.length > 0) {
     const { error: insertError } = await admin.from("project_elements").insert(
       links.map((row) => ({
@@ -118,7 +119,7 @@ export async function POST(
       })),
     );
     if (insertError) {
-      console.error("projects: duplicate elements insert failed", insertError.message);
+      logError("projects: duplicate elements insert failed", insertError);
     }
   }
 

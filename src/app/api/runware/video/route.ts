@@ -19,6 +19,7 @@ import {
 import { resolveVideoReferences, type ResolvedVideoReference } from "@/lib/runware/video-references";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { AspectRatio, GenerationReference, RunwareModel } from "@/types";
+import { logError } from "@/lib/safe-log";
 
 export const maxDuration = 120;
 
@@ -54,7 +55,7 @@ function jsonError(error: string, status: number, detail?: string) {
 }
 
 function log(message: string, error: unknown): void {
-  console.error(message, error instanceof Error ? error.message : "unknown");
+  logError(message, error);
 }
 
 export async function POST(request: Request) {
@@ -180,9 +181,9 @@ export async function POST(request: Request) {
     try {
       attachmentPaths = await uploadReferenceAttachments(user.userId, attachments);
     } catch (error) {
-      console.error(
+      logError(
         "runware video: reference upload failed",
-        error instanceof Error ? error.message : "unknown",
+        error,
       );
       return jsonError("Não foi possível salvar as imagens anexadas.", 500);
     }

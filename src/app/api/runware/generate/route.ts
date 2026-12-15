@@ -26,6 +26,7 @@ import type {
   ModelSizeOption,
   RunwareModel,
 } from "@/types";
+import { logError } from "@/lib/safe-log";
 
 export const maxDuration = 120;
 
@@ -87,10 +88,6 @@ async function resolveDimensions(
   }
 }
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "unknown";
-}
-
 async function discardRows(ids: string[], userId: string): Promise<void> {
   const { error } = await createAdminClient()
     .from("generations")
@@ -98,7 +95,7 @@ async function discardRows(ids: string[], userId: string): Promise<void> {
     .in("id", ids)
     .eq("user_id", userId)
     .eq("status", "generating");
-  if (error) console.error("runware generate: discard failed", error.message);
+  if (error) logError("runware generate: discard failed", error);
 }
 
 export async function POST(request: Request) {
@@ -152,7 +149,7 @@ export async function POST(request: Request) {
     .eq("hidden", false)
     .maybeSingle();
   if (projectError) {
-    console.error("runware generate: project lookup failed", projectError.message);
+    logError("runware generate: project lookup failed", projectError);
     return jsonError("Falha na geração.", 500);
   }
   if (!project) return jsonError("Projeto não encontrado.", 404);
@@ -162,9 +159,9 @@ export async function POST(request: Request) {
     const catalog = await getCatalog();
     model = catalog.find((m) => m.id === modelId);
   } catch (error) {
-    console.error(
+    logError(
       "runware generate: catalog unavailable",
-      error instanceof Error ? error.message : "unknown",
+      error,
     );
     return jsonError("Falha na geração.", 502);
   }
@@ -198,9 +195,9 @@ export async function POST(request: Request) {
       constraints = fullSchema.constraints;
       acceptsNegativePrompt = fullSchema.properties.includes("negativePrompt");
     } catch (error) {
-      console.error(
+      logError(
         "runware generate: schema unavailable",
-        error instanceof Error ? error.message : "unknown",
+        error,
       );
       if (
         modelQuality !== undefined ||
@@ -219,9 +216,9 @@ export async function POST(request: Request) {
     try {
       attachmentPaths = await uploadReferenceAttachments(user.userId, attachments);
     } catch (error) {
-      console.error(
+      logError(
         "runware generate: reference upload failed",
-        error instanceof Error ? error.message : "unknown",
+        error,
       );
       return jsonError("Não foi possível salvar as imagens anexadas.", 500);
     }
@@ -310,9 +307,9 @@ export async function POST(request: Request) {
     .select(COLUMNS);
 
   if (insertError || !inserted || inserted.length !== tasks.length) {
-    console.error(
+    logError(
       "runware generate: persist failed",
-      insertError?.message ?? "unexpected row count",
+      insertError ?? "unexpected row count",
     );
     if (inserted && inserted.length > 0) {
       await discardRows(inserted.map((row) => row.id as string), user.userId);
@@ -335,16 +332,16 @@ export async function POST(request: Request) {
     if (ambiguous) {
       // Timeout or a bare 5xx/network failure: the tasks may have been accepted and billed, so
       // the rows stay and the polling decides (they expire on their own if Runware never knew them).
-      console.error("runware generate: acknowledgement unresolved", errorMessage(error));
+      logError("runware generate: acknowledgement unresolved", error);
     } else {
       // Definitive refusal: nothing was dispatched, so the placeholder rows go away.
       await discardRows(inserted.map((row) => row.id as string), user.userId);
       if (error instanceof RunwareApiError) {
         if (error.status === 401) return jsonError("Chave Runware inválida.", 422);
-        console.error("runware generate: dispatch failed", error.message);
+        logError("runware generate: dispatch failed", error);
         return jsonError("Falha na geração.", 502, error.detail);
       }
-      console.error("runware generate: dispatch failed", errorMessage(error));
+      logError("runware generate: dispatch failed", error);
       return jsonError("Falha na geração.", 502);
     }
   }
@@ -354,7 +351,7 @@ export async function POST(request: Request) {
     .update({ updated_at: new Date().toISOString() })
     .eq("id", projectId)
     .eq("owner_id", user.userId);
-  if (touchError) console.error("runware generate: project touch failed", touchError.message);
+  if (touchError) logError("runware generate: project touch failed", touchError);
 
   const generations = inserted.map((row) =>
     toGenerationItem(row as GenerationSource, new Map<string, string>()),

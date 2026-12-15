@@ -1,5 +1,6 @@
 import type { ElementImage, ElementTag } from "@/types";
 import type { Database } from "@/types/database.types";
+import { logError } from "@/lib/safe-log";
 
 export const ELEMENTS_BUCKET = "elements";
 export const ELEMENTS_SIGNED_URL_TTL_S = 3600;
@@ -142,7 +143,7 @@ export async function signElementPaths(
     .storage.from(ELEMENTS_BUCKET)
     .createSignedUrls(own, ttlSeconds);
   if (error) {
-    console.error("elements: sign failed", error.message);
+    logError("elements: sign failed", error);
     return signed;
   }
   for (const entry of data ?? []) {
@@ -174,7 +175,7 @@ export async function uploadElementImages(
   } catch (error) {
     if (uploaded.length > 0) {
       const { error: removeError } = await storage.remove(uploaded);
-      if (removeError) console.error("elements: upload rollback failed", removeError.message);
+      if (removeError) logError("elements: upload rollback failed", removeError);
     }
     throw error;
   }
@@ -185,7 +186,7 @@ export async function removeElementObjects(paths: string[]): Promise<void> {
   const { error } = await (await admin())
     .storage.from(ELEMENTS_BUCKET)
     .remove(paths);
-  if (error) console.error("elements: storage removal failed", error.message);
+  if (error) logError("elements: storage removal failed", error);
 }
 
 export function groupImagesByElement(rows: ElementImageRow[]): Map<string, ElementImageRow[]> {

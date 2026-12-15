@@ -9,6 +9,7 @@ import {
 } from "@/lib/generations";
 import { requireUser } from "@/lib/dal";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { logError } from "@/lib/safe-log";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
@@ -28,7 +29,7 @@ async function sharedProjectIds(userId: string): Promise<string[]> {
     .select("project_id")
     .eq("user_id", userId);
   if (error) {
-    console.error("projects: shared lookup failed", error.message);
+    logError("projects: shared lookup failed", error);
     return [];
   }
   return (data ?? [])
@@ -83,7 +84,7 @@ export async function GET() {
 
     return NextResponse.json({ projects }, { headers: NO_STORE });
   } catch (error) {
-    console.error("projects: load failed", error instanceof Error ? error.message : "unknown");
+    logError("projects: load failed", error);
     return jsonError("Não foi possível carregar os projetos.", 500);
   }
 }
@@ -114,7 +115,7 @@ export async function POST(request: Request) {
     .single();
 
   if (error || !data) {
-    console.error("projects: create failed", error?.message ?? "unknown");
+    logError("projects: create failed", error);
     return jsonError("Não foi possível criar o projeto.", 500);
   }
 

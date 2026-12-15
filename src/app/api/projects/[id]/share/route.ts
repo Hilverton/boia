@@ -3,6 +3,7 @@ import * as z from "zod";
 
 import { requireUser } from "@/lib/dal";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { logError } from "@/lib/safe-log";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
@@ -40,7 +41,7 @@ export async function GET(
     .select("user_id, role, name, avatar_url")
     .eq("project_id", id);
   if (error) {
-    console.error("projects: share list failed", error.message);
+    logError("projects: share list failed", error);
     return jsonError("Não foi possível carregar os participantes.", 500);
   }
 
@@ -121,7 +122,7 @@ export async function POST(
     role: "member",
   });
   if (error) {
-    console.error("projects: share insert failed", error.message);
+    logError("projects: share insert failed", error);
     return jsonError("Não foi possível convidar a pessoa.", 500);
   }
 
@@ -169,7 +170,7 @@ export async function DELETE(
     .eq("project_id", id)
     .eq("user_id", parsed.data.userId);
   if (error) {
-    console.error("projects: share delete failed", error.message);
+    logError("projects: share delete failed", error);
     return jsonError("Não foi possível remover a pessoa.", 500);
   }
 

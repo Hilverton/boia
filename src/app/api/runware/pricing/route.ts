@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/dal";
 import { getCatalog, getModelSchema } from "@/lib/runware/catalog";
 import { estimatePrice } from "@/lib/runware/pricing";
+import { logError } from "@/lib/safe-log";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
@@ -64,7 +65,7 @@ export async function GET() {
       { headers: NO_STORE },
     );
   } catch (error) {
-    console.error("runware pricing: unavailable", error instanceof Error ? error.message : "unknown");
+    logError("runware pricing: unavailable", error);
     return NextResponse.json(
       { error: "Preços da Runware indisponíveis no momento." },
       { status: 502, headers: NO_STORE },

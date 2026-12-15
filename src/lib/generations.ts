@@ -10,6 +10,7 @@ import type {
   ProjectItem,
 } from "@/types";
 import type { Database } from "@/types/database.types";
+import { logError } from "@/lib/safe-log";
 
 export const GENERATIONS_BUCKET = "generations";
 export const SIGNED_URL_TTL_S = 3600;
@@ -108,7 +109,7 @@ export async function signPaths(userId: string, paths: string[]): Promise<Map<st
     .createSignedUrls(own, SIGNED_URL_TTL_S);
 
   if (error) {
-    console.error("generations: sign failed", error.message);
+    logError("generations: sign failed", error);
     return signed;
   }
 
@@ -218,7 +219,7 @@ export async function signReferencePaths(
       .storage.from(bucket)
       .createSignedUrls(bucketPaths, SIGNED_URL_TTL_S);
     if (error) {
-      console.error("generations: reference sign failed", error.message);
+      logError("generations: reference sign failed", error);
       continue;
     }
     for (const entry of data ?? []) {
@@ -299,7 +300,7 @@ export async function ensureDefaultProject(userId: string): Promise<void> {
     .limit(1);
 
   if (error) {
-    console.error("generations: default project lookup failed", error.message);
+    logError("generations: default project lookup failed", error);
     throw error;
   }
   if (data && data.length > 0) return;
@@ -311,7 +312,7 @@ export async function ensureDefaultProject(userId: string): Promise<void> {
     .single();
 
   if (insertError || !created) {
-    console.error("generations: default project insert failed", insertError?.message ?? "unknown");
+    logError("generations: default project insert failed", insertError);
     throw insertError ?? new Error("default project insert failed");
   }
 
@@ -350,6 +351,6 @@ async function collapseDuplicateDefaults(userId: string, createdAt: string): Pro
     .eq("owner_id", userId)
     .in("id", extras);
   if (deleteError) {
-    console.error("generations: duplicate default cleanup failed", deleteError.message);
+    logError("generations: duplicate default cleanup failed", deleteError);
   }
 }

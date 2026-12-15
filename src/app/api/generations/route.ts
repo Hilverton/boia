@@ -10,6 +10,7 @@ import {
 } from "@/lib/generations";
 import { requireUser } from "@/lib/dal";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { logError } from "@/lib/safe-log";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 const COLUMNS =
@@ -39,7 +40,7 @@ export async function GET(request: Request) {
   const { data, error } = await query.order("created_at", { ascending: false }).limit(100);
 
   if (error) {
-    console.error("generations: load failed", error.message);
+    logError("generations: load failed", error);
     return jsonError("Não foi possível carregar as gerações.", 500);
   }
 

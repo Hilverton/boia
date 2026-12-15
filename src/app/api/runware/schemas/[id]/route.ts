@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { requireUser } from "@/lib/dal";
 import { getModelSchema, isKnownModel, MODEL_ID_PATTERN } from "@/lib/runware/catalog";
+import { logError } from "@/lib/safe-log";
 
 export async function GET(
   _request: NextRequest,
@@ -23,7 +24,7 @@ export async function GET(
     }
     return NextResponse.json(await getModelSchema(id));
   } catch (error) {
-    console.error("runware schema: unavailable", error instanceof Error ? error.message : "unknown");
+    logError("runware schema: unavailable", error);
     return NextResponse.json(
       { error: "Schema da Runware indisponível no momento." },
       { status: 502 },
