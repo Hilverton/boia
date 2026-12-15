@@ -12,8 +12,14 @@ import {
   ChevronRight,
   ChevronDown,
   Maximize2,
+  Image as ImageIcon,
+  Film,
+  Volume2,
+  Paperclip,
+  User,
 } from "lucide-react";
-import { GenerationItem } from "@/types";
+import { GenerationItem, GenerationReference } from "@/types";
+import { downloadName } from "@/lib/download";
 import { cn } from "@/lib/utils";
 
 interface ImageDetailModalProps {
@@ -24,6 +30,58 @@ interface ImageDetailModalProps {
   onClose: () => void;
   onRemix: (prompt: string) => void;
   onToggleFavorite: (id: string) => void;
+}
+
+const REFERENCE_ICONS = {
+  image: ImageIcon,
+  video: Film,
+  audio: Volume2,
+} as const;
+
+const REFERENCE_KIND_LABELS = {
+  image: "Imagem",
+  video: "Vídeo",
+  audio: "Áudio",
+} as const;
+
+function ReferenceRow({ reference }: { reference: GenerationReference }) {
+  const Icon = REFERENCE_ICONS[reference.kind];
+  const isElement = reference.origin === "element";
+
+  return (
+    <li className="flex items-center gap-2.5">
+      {reference.url ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={reference.url}
+          alt=""
+          aria-hidden
+          className="h-9 w-9 shrink-0 rounded-lg border border-[#283456] bg-[#060A16] object-cover"
+        />
+      ) : (
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#283456] bg-[#060A16] text-[#66708E]">
+          <Icon size={14} />
+        </span>
+      )}
+
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-xs font-medium text-white">
+          {reference.label}
+        </span>
+        <span className="flex items-center gap-1.5 text-[10px] text-[#97A1BC]">
+          <Icon size={10} />
+          {REFERENCE_KIND_LABELS[reference.kind]}
+          <span className="text-[#66708E]">·</span>
+          {isElement ? (
+            <User size={10} />
+          ) : (
+            <Paperclip size={10} />
+          )}
+          {isElement ? "Elemento" : "Anexo"}
+        </span>
+      </span>
+    </li>
+  );
 }
 
 export function ImageDetailModal({ item, ...rest }: ImageDetailModalProps) {
@@ -42,6 +100,8 @@ function DetailView({
 }: Omit<ImageDetailModalProps, "item"> & { item: GenerationItem }) {
   const [copied, setCopied] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const mediaRef = useRef<HTMLDivElement>(null);
 
   const index = items.findIndex((g) => g.id === item.id);
@@ -72,6 +132,34 @@ function DetailView({
     if (!element) return;
     if (document.fullscreenElement) void document.exitFullscreen();
     else void element.requestFullscreen?.();
+  };
+
+  const handleDownload = async () => {
+    if (!mediaUrl || downloading) return;
+    setDownloading(true);
+    setDownloadError(null);
+    try {
+      // The server answers with Content-Disposition: attachment, so the browser
+      // downloads the file instead of opening it in a new tab.
+      const response = await fetch(`/api/generations/${item.id}/download`);
+      if (!response.ok) {
+        throw new Error("download failed");
+      }
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = downloadName(item.id, item.type);
+      anchor.rel = "noopener";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+    } catch {
+      setDownloadError("Não foi possível baixar o arquivo.");
+    } finally {
+      setDownloading(false);
+    }
   };
 
   const details: Array<[string, string]> = [
@@ -216,6 +304,23 @@ function DetailView({
           )}
         </section>
 
+        {/* References: the media the prompt was built from */}
+        {item.references && item.references.length > 0 && (
+          <section className="rounded-xl border border-[#1B2540] bg-[#0F172C] p-3.5">
+            <span className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-[#97A1BC]">
+              Referências ({item.references.length})
+            </span>
+            <ul className="space-y-2">
+              {item.references.map((reference, index) => (
+                <ReferenceRow
+                  key={`${reference.label}-${index}`}
+                  reference={reference}
+                />
+              ))}
+            </ul>
+          </section>
+        )}
+
         {/* Details */}
         <section className="rounded-xl border border-[#1B2540] bg-[#0F172C] p-3.5">
           <span className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-[#97A1BC]">
@@ -245,17 +350,22 @@ function DetailView({
             Recriar
           </button>
 
+          {downloadError && (
+            <span role="alert" className="col-span-3 text-right text-[10px] text-red-300">
+              {downloadError}
+            </span>
+          )}
+
           {mediaUrl ? (
-            <a
-              href={mediaUrl}
-              download={`boia-${item.id}.${item.type === "video" ? "mp4" : "jpg"}`}
-              target="_blank"
-              rel="noreferrer"
-              className="flex h-10 items-center justify-center gap-2 rounded-xl border border-[#283456] bg-[#16203A] text-xs font-bold text-white hover:bg-[#1E2A48] transition-colors"
+            <button
+              type="button"
+              onClick={() => void handleDownload()}
+              disabled={downloading}
+              className="flex h-10 items-center justify-center gap-2 rounded-xl border border-[#283456] bg-[#16203A] text-xs font-bold text-white hover:bg-[#1E2A48] transition-colors disabled:opacity-60 disabled:cursor-wait"
             >
               <Download size={14} />
-              Baixar
-            </a>
+              {downloading ? "Baixando…" : "Baixar"}
+            </button>
           ) : (
             <span className="flex h-10 items-center justify-center gap-2 rounded-xl border border-[#1B2540] text-xs font-bold text-[#66708E]">
               <Download size={14} />
