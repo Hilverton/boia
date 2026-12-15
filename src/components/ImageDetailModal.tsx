@@ -117,11 +117,13 @@ function DetailView({
               playsInline
               className="max-h-full max-w-full rounded-lg object-contain shadow-2xl shadow-black/60"
             />
-          ) : item.type === "video" ? (
+          ) : item.type === "video" || !item.imageUrl ? (
             <p className="text-sm text-[#97A1BC]">
               {item.status === "failed"
                 ? (item.error ?? "A geração falhou.")
-                : "O vídeo ainda está sendo gerado."}
+                : item.type === "video"
+                  ? "O vídeo ainda está sendo gerado."
+                  : "A imagem ainda está sendo gerada."}
             </p>
           ) : (
             // eslint-disable-next-line @next/next/no-img-element

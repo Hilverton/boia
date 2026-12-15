@@ -633,7 +633,7 @@ export function StudioApp() {
       : activeTab === "gallery"
         ? generations
         : currentProjectGenerations
-  ).filter((g) => !g.pending);
+  ).filter((g) => !g.pending && g.status === "ready");
 
   const handleRemix = (promptText: string) => {
     setActiveTab("studio");

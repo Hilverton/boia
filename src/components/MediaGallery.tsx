@@ -136,13 +136,13 @@ export function MediaGallery({
               }
             }}
             onClick={() => {
-              if (!item.pending) onSelectItem(item);
+              if (!item.pending && item.status === "ready") onSelectItem(item);
             }}
             className="group relative min-w-0 cursor-pointer overflow-hidden rounded-2xl border border-[#1B2540] bg-[#0F172C] shadow-lg transition-all duration-300 hover:-translate-y-1 hover:border-[#283456] hover:shadow-2xl hover:shadow-black/70"
           >
             {/* Image Container */}
             <div className="relative h-full w-full overflow-hidden bg-[#060A16]">
-              {(item.type === "video" || item.pending) && item.status !== "ready" ? (
+              {item.status !== "ready" || (item.type === "image" && !item.imageUrl) ? (
                 <div
                   className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#0A1022] px-4 text-center"
                 >
