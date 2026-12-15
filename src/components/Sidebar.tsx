@@ -32,6 +32,7 @@ import { ProjectItem } from "@/types";
 import { projectPath } from "@/lib/project-routes";
 
 export type NavTab =
+  | "home"
   | "studio"
   | "gallery"
   | "elements"
@@ -194,7 +195,7 @@ export function Sidebar({
           className="flex items-center gap-3 cursor-pointer select-none"
           onClick={() => {
             onSelectProject(null);
-            setActiveTab("studio");
+            setActiveTab("home");
           }}
         >
           {/* Official Boia Lifebuoy Icon */}
@@ -240,16 +241,16 @@ export function Sidebar({
       <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-4 custom-scrollbar">
         {/* Core Links */}
         <nav className="space-y-1">
-          {/* Início (Estúdio) */}
+          {/* Início (Home) */}
           <button
             onClick={() => {
               onSelectProject(null);
-              setActiveTab("studio");
+              setActiveTab("home");
             }}
             title={collapsed ? "Início" : undefined}
             className={cn(
               "w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs md:text-sm transition-all cursor-pointer",
-              activeTab === "studio" && activeProjectId === null
+              activeTab === "home"
                 ? "bg-[#FF5500]/15 text-white border border-[#FF5500]/40 shadow-sm"
                 : "text-[#97A1BC] hover:bg-[#16203A]/60 hover:text-[#EDF1FA]"
             )}
@@ -257,9 +258,7 @@ export function Sidebar({
             <Sparkles
               size={17}
               className={
-                activeTab === "studio" && activeProjectId === null
-                  ? "text-[#FF5500]"
-                  : "text-[#97A1BC]"
+                activeTab === "home" ? "text-[#FF5500]" : "text-[#97A1BC]"
               }
             />
             {!collapsed && <span>Início</span>}

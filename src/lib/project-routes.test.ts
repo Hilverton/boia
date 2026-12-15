@@ -25,17 +25,27 @@ test("isProjectId rejects non-uuid", () => {
 
 import { tabFromPath, tabPath } from "./project-routes.ts";
 
-test("tabFromPath maps section URLs and defaults to the studio", () => {
+test("tabFromPath maps section URLs, the root is home and a project is the studio", () => {
   assert.equal(tabFromPath("/galeria"), "gallery");
   assert.equal(tabFromPath("/elementos/"), "elements");
   assert.equal(tabFromPath("/favoritos"), "favorites");
   assert.equal(tabFromPath("/ajuda"), "help");
-  assert.equal(tabFromPath("/"), "studio");
+  assert.equal(tabFromPath("/"), "home");
   assert.equal(tabFromPath(`/projetos/${ID}`), "studio");
+  // A path that is neither a section nor a project falls back to the home page.
+  assert.equal(tabFromPath("/qualquer-outra-coisa"), "home");
 });
 
-test("tabPath is the inverse of tabFromPath", () => {
-  for (const tab of ["studio", "gallery", "elements", "favorites", "help"] as const) {
+test("tabPath is the inverse of tabFromPath for the tabs that own a URL", () => {
+  for (const tab of [
+    "home",
+    "gallery",
+    "elements",
+    "favorites",
+    "help",
+  ] as const) {
     assert.equal(tabFromPath(tabPath(tab)), tab);
   }
+  // The studio is a project page: it has no URL of its own, so it goes to the root.
+  assert.equal(tabPath("studio"), "/");
 });

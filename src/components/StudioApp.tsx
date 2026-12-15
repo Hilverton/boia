@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Sidebar, NavTab } from "@/components/Sidebar";
+import { HomeView } from "@/components/HomeView";
 import { PromptComposer } from "@/components/PromptComposer";
 import { MediaGallery } from "@/components/MediaGallery";
 import { ImageDetailModal } from "@/components/ImageDetailModal";
@@ -43,7 +44,7 @@ function formatCreatedAt(iso: string): string {
 export function StudioApp() {
   // The section lives in the URL too (/galeria, /elementos, /favoritos, /ajuda).
   const activeTab: NavTab = tabFromPath(usePathname());
-  const setActiveTab = (tab: "studio" | "gallery" | "elements" | "favorites" | "help") => {
+  const setActiveTab = (tab: "home" | "studio" | "gallery" | "elements" | "favorites" | "help") => {
     // Read the live location: an earlier pushState in the same handler is not in this render yet.
     if (tabFromPath(window.location.pathname) === tab) return;
     window.history.pushState(null, "", tabPath(tab));
@@ -143,7 +144,8 @@ export function StudioApp() {
 
   const handleSelectProject = (id: string | null) => {
     setActiveProjectId(id);
-    setActiveTab("studio");
+    // Without a project there is no studio page: the root is the home page.
+    setActiveTab(id ? "studio" : "home");
   };
 
   const handleCreateProject = async (name: string, isPrivate: boolean) => {
@@ -760,11 +762,12 @@ export function StudioApp() {
 
       {/* Main Content Area */}
       <main
-        className={`flex-1 min-h-screen transition-all duration-300 p-6 md:p-8 ${
+        className={`flex-1 min-w-0 min-h-screen transition-all duration-300 p-6 md:p-8 ${
           sidebarCollapsed ? "ml-18" : "ml-64"
         }`}
       >
         {/* Top bar with breadcrumbs & Runware status */}
+        {activeTab !== "home" && (
         <header className="flex items-center justify-between pb-6 mb-6 border-b border-[#1B2540]/80">
           <div>
             <h1 className="text-xl md:text-2xl font-bold tracking-tight text-[#F2EDE4] flex items-center gap-2">
@@ -774,7 +777,7 @@ export function StudioApp() {
                   <span>
                     {activeProjectId && currentProject
                       ? `Projeto: ${currentProject.name}`
-                      : "Dê vida às suas histórias"}
+                      : "Estúdio"}
                   </span>
                 </>
               )}
@@ -810,8 +813,40 @@ export function StudioApp() {
             </button>
           </div>
         </header>
+        )}
 
         {/* Tab Views */}
+        {activeTab === "home" && (
+          <HomeView
+            projects={projects}
+            generations={generations}
+            onSelectProject={handleSelectProject}
+            onCreateProject={() => setIsNewProjectModalOpen(true)}
+            onSelectGeneration={(item) => setSelectedItem(item)}
+          >
+            <PromptComposer
+              inline
+              compact
+              onGenerate={handleGenerate}
+              isGenerating={isGenerating}
+              aspectRatio={aspectRatio}
+              setAspectRatio={setAspectRatio}
+              quality={quality}
+              setQuality={setQuality}
+              batchCount={batchCount}
+              setBatchCount={setBatchCount}
+              mode={mode}
+              setMode={setMode}
+              elements={elements}
+              generations={generations}
+              pendingMention={pendingMention}
+              onMentionConsumed={() => setPendingMention(null)}
+              pendingReference={pendingReference}
+              onReferenceConsumed={() => setPendingReference(null)}
+            />
+          </HomeView>
+        )}
+
         {activeTab === "studio" && (
           <div className="space-y-6">
             <MediaGallery

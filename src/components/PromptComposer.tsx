@@ -89,6 +89,10 @@ interface PromptComposerProps {
   /** A finished generation the user picked in the gallery to attach as a reference. */
   pendingReference: GenerationItem | null;
   onReferenceConsumed: () => void;
+  /** The home page embeds the composer in the flow instead of floating it. */
+  inline?: boolean;
+  /** One-row layout with the mode rail on the left, as on the home page. */
+  compact?: boolean;
 }
 
 /** First frame of the video as a PNG file: the models take images as references. */
@@ -224,6 +228,8 @@ export function PromptComposer({
   onMentionConsumed,
   pendingReference,
   onReferenceConsumed,
+  inline = false,
+  compact = false,
 }: PromptComposerProps) {
   const [mounted, setMounted] = useState(false);
   const [prompt, setPrompt] = useState("");
@@ -784,7 +790,11 @@ export function PromptComposer({
 
   return (
     <div
-      className="fixed bottom-6 left-1/2 -translate-x-1/2 z-30 w-full max-w-[980px] px-4"
+      className={
+        inline
+          ? "w-full max-w-[980px]"
+          : "fixed bottom-6 left-1/2 -translate-x-1/2 z-30 w-full max-w-[980px] px-4"
+      }
       suppressHydrationWarning
       data-dashlane-ignore="true"
       data-form-type="other"
@@ -804,12 +814,15 @@ export function PromptComposer({
         onDrop={handleDrop}
         className={cn(
           "relative rounded-2xl composer-glass p-3 shadow-2xl transition-all border backdrop-blur-xl bg-[#090E1F]/90",
+          // The compact layout puts the mode rail in a column beside the prompt.
+          compact && "flex gap-2",
           dragging ? "border-[#FF5500]" : "border-[#283456]/60",
         )}
         suppressHydrationWarning
         data-dashlane-ignore="true"
       >
         {/* Top bar: Mode Switcher (Imagem vs Vídeo) */}
+        {compact ? null : (
         <div className="flex items-center justify-between mb-2 pb-2 border-b border-[#1B2540]/60">
           <div className="flex items-center gap-1">
             <button
@@ -845,6 +858,44 @@ export function PromptComposer({
             <span className="text-[#FF5500]">sem margem</span>
           </div>
         </div>
+        )}
+
+        {/* Compact mode rail: image/video side by side, as on the home page */}
+        {compact && (
+          <div className="flex shrink-0 flex-col gap-1 self-start rounded-xl border border-[#283456] bg-[#0A1022]/80 p-1">
+            <button
+              type="button"
+              onClick={() => handleModeChange("image")}
+              title="Gerar imagem"
+              aria-label="Gerar imagem"
+              className={cn(
+                "flex h-8 w-8 items-center justify-center rounded-lg transition-all cursor-pointer",
+                mode === "image"
+                  ? "bg-[#FF5500]/15 text-[#FF5500] border border-[#FF5500]/30"
+                  : "text-[#97A1BC] hover:text-white hover:bg-[#16203A]"
+              )}
+            >
+              <ImageIcon size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleModeChange("video")}
+              title="Gerar vídeo"
+              aria-label="Gerar vídeo"
+              className={cn(
+                "flex h-8 w-8 items-center justify-center rounded-lg transition-all cursor-pointer",
+                mode === "video"
+                  ? "bg-[#FF5500]/15 text-[#FF5500] border border-[#FF5500]/30"
+                  : "text-[#97A1BC] hover:text-white hover:bg-[#16203A]"
+              )}
+            >
+              <Film size={14} />
+            </button>
+          </div>
+        )}
+
+        {/* The rest of the composer: prompt, attachments and controls */}
+        <div className={cn("min-w-0", compact && "flex-1")}>
 
         {/* Cited elements */}
         {mentionedHandles.length > 0 && (
@@ -962,7 +1013,9 @@ export function PromptComposer({
             data-dashlane-ignore="true"
             data-form-type="other"
             data-lpignore="true"
-            className="w-full resize-none bg-transparent px-3 py-1.5 text-sm text-[#EDF1FA] placeholder-[#66708E] focus:outline-none min-h-[46px] max-h-[180px] leading-relaxed font-sans"
+            className={cn(
+              "w-full resize-none bg-transparent px-3 py-1.5 text-sm text-[#EDF1FA] placeholder-[#66708E] focus:outline-none min-h-[46px] max-h-[180px] leading-relaxed font-sans",
+            )}
           />
 
           {showMentionMenu && (
@@ -1038,7 +1091,13 @@ export function PromptComposer({
         )}
 
         {/* Action Controls Bar */}
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#1B2540]/80 pt-2.5 px-1">
+        <div
+          className={cn(
+            "mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#1B2540]/80 pt-2.5 px-1",
+            // The compact layout keeps everything on one line under the prompt.
+            compact && "mt-1.5 pt-1.5",
+          )}
+        >
           <div className="flex flex-wrap items-center gap-1.5">
             {/* Imagens de referência: upload, geração, curtidos */}
             <button
@@ -1452,6 +1511,7 @@ export function PromptComposer({
               </>
             )}
           </button>
+        </div>
         </div>
       </div>
 
