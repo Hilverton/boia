@@ -2,13 +2,16 @@
 
 import React, { useState } from "react";
 import { ShieldAlert, Lock, X, Eye, AlertCircle } from "lucide-react";
+import type { GenerationItem } from "@/types";
 
 interface DeniedModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Generations that failed or were cancelled, newest first. */
+  failedItems?: GenerationItem[];
 }
 
-export function DeniedModal({ isOpen, onClose }: DeniedModalProps) {
+export function DeniedModal({ isOpen, onClose, failedItems = [] }: DeniedModalProps) {
   const [password, setPassword] = useState("");
   const [unlocked, setUnlocked] = useState(false);
   const [error, setError] = useState(false);
@@ -34,7 +37,7 @@ export function DeniedModal({ isOpen, onClose }: DeniedModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-      <div className="w-full max-w-[420px] rounded-2xl border border-[#283456] bg-[#0A1022] p-6 shadow-2xl relative">
+      <div className={`w-full rounded-2xl border border-[#283456] bg-[#0A1022] p-6 shadow-2xl relative ${unlocked && failedItems.length > 0 ? "max-w-xl" : "max-w-[420px]"}`}>
         <button
           onClick={handleClose}
           className="absolute right-4 top-4 text-[#97A1BC] hover:text-white p-1 rounded-lg hover:bg-[#16203A] transition-colors"
@@ -95,6 +98,46 @@ export function DeniedModal({ isOpen, onClose }: DeniedModalProps) {
               </button>
             </div>
           </form>
+        ) : failedItems.length > 0 ? (
+          <div className="space-y-4">
+            <p className="text-xs text-[#BAC3DA] leading-relaxed">
+              {failedItems.length === 1
+                ? "1 geração falhou ou foi cancelada."
+                : `${failedItems.length} gerações falharam ou foram canceladas.`}
+            </p>
+            <ul className="max-h-[55vh] space-y-2 overflow-y-auto pr-1 custom-scrollbar">
+              {failedItems.map((item) => (
+                <li
+                  key={item.id}
+                  className="rounded-xl border border-[#1B2540] bg-[#060A16] p-3"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle size={15} className="mt-0.5 shrink-0 text-rose-400" />
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-2 text-xs text-[#EDF1FA] leading-relaxed">
+                        {item.prompt}
+                      </p>
+                      <p className="mt-1.5 text-[11px] text-rose-300 break-words">
+                        {item.error ?? "A geração falhou."}
+                      </p>
+                      <p className="mt-1 text-[10px] text-[#66708E]">
+                        {item.type === "video" ? "Vídeo" : "Imagem"} · {item.model} ·{" "}
+                        {item.aspectRatio} · {item.createdAt}
+                      </p>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="flex justify-end">
+              <button
+                onClick={handleClose}
+                className="px-5 py-2 rounded-xl text-xs font-bold bg-[#16203A] hover:bg-[#1F2C50] text-white"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
         ) : (
           <div className="space-y-4 text-center py-4">
             <div className="w-12 h-12 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 mx-auto flex items-center justify-center">

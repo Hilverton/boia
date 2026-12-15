@@ -4,6 +4,7 @@ import * as z from "zod";
 import { getRunwareKey, requireUser } from "@/lib/dal";
 import {
   GENERATIONS_BUCKET,
+  imageExtensionFromContentType,
   isAllowedRunwareMediaUrl,
   paramsObject,
   signPaths,
@@ -23,6 +24,7 @@ const COLUMNS =
 const EXPIRY_MS = 30 * 60 * 1000;
 // Same ceiling as the bucket's file_size_limit (50 MB): a bigger file could not be stored anyway.
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 // poll + download + upload stay below maxDuration (120 s).
 const POLL_TIMEOUT_MS = 10_000;
 const DOWNLOAD_TIMEOUT_MS = 40_000;
@@ -40,6 +42,7 @@ type Row = GenerationSource & {
 interface RawResult {
   taskUUID?: unknown;
   videoURL?: unknown;
+  imageURL?: unknown;
   status?: unknown;
   progress?: unknown;
   seed?: unknown;
@@ -164,6 +167,52 @@ async function downloadVideo(
   return { videoPath, mediaSynced: true };
 }
 
+/** Downloads a paid Runware image into the private bucket; null means keep the source URL. */
+async function downloadImage(
+  imageUrl: string,
+  userId: string,
+  projectId: string,
+): Promise<{ path: string; mediaSynced: boolean } | null> {
+  if (!isAllowedRunwareMediaUrl(imageUrl)) return null;
+
+  let response: Response;
+  try {
+    response = await fetch(imageUrl, {
+      redirect: "error",
+      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+    });
+  } catch {
+    return null;
+  }
+  if (!response.ok) return null;
+
+  const extension = imageExtensionFromContentType(response.headers.get("content-type"));
+  if (!extension) return null;
+
+  const declaredSize = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declaredSize) && declaredSize > MAX_IMAGE_BYTES) return null;
+
+  const bytes = await readLimited(response, MAX_IMAGE_BYTES);
+  if (!bytes || bytes.byteLength === 0) return null;
+
+  const path = `${userId}/${projectId}/${crypto.randomUUID()}.${extension}`;
+  const uploaded = await Promise.race([
+    createAdminClient()
+      .storage.from(GENERATIONS_BUCKET)
+      .upload(path, bytes, {
+        contentType:
+          extension === "png" ? "image/png" : extension === "jpg" ? "image/jpeg" : "image/webp",
+        upsert: false,
+      }),
+    sleep(UPLOAD_TIMEOUT_MS).then(() => ({ error: { message: "upload timed out" } })),
+  ]);
+  if (uploaded.error) {
+    log("generations: image upload failed", uploaded.error);
+    return null;
+  }
+  return { path, mediaSynced: true };
+}
+
 function isDefinitiveRunwareError(error: unknown): error is RunwareApiError {
   if (!(error instanceof RunwareApiError)) return false;
   if (error.status >= 400 && error.status < 500) {
@@ -239,22 +288,25 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/generations
         return failRow(row, user.userId, errorText(item) ?? "Falha na geração.");
       }
 
-      const videoUrl =
-        typeof item?.videoURL === "string" && isAllowedRunwareMediaUrl(item.videoURL)
-          ? item.videoURL
-          : null;
-      if (item && typeof item.videoURL === "string" && !videoUrl) {
-        return failRow(row, user.userId, "URL de vídeo inválida.");
+      const isImage = row.type === "image";
+      const rawUrl = isImage ? item?.imageURL : item?.videoURL;
+      const mediaUrl =
+        typeof rawUrl === "string" && isAllowedRunwareMediaUrl(rawUrl) ? rawUrl : null;
+      if (item && typeof rawUrl === "string" && !mediaUrl) {
+        return failRow(row, user.userId, isImage ? "URL de imagem inválida." : "URL de vídeo inválida.");
       }
-      if (videoUrl && item) {
-        const stored = await downloadVideo(videoUrl, user.userId, row.project_id);
+      if (mediaUrl && item) {
+        const storedVideo = isImage ? null : await downloadVideo(mediaUrl, user.userId, row.project_id);
+        const storedImage = isImage ? await downloadImage(mediaUrl, user.userId, row.project_id) : null;
+        const storedPath = storedVideo?.videoPath ?? storedImage?.path;
         const { data: updated, error: updateError } = await createAdminClient()
           .from("generations")
           .update({
             status: "ready",
-            video_path: stored?.videoPath ?? null,
-            video_url: videoUrl,
-            media_synced: stored?.mediaSynced ?? false,
+            ...(isImage
+              ? { image_path: storedImage?.path ?? null, image_url: mediaUrl }
+              : { video_path: storedVideo?.videoPath ?? null, video_url: mediaUrl }),
+            media_synced: (storedVideo?.mediaSynced ?? storedImage?.mediaSynced) ?? false,
             seed: finiteNumber(item.seed),
             cost_usd: finiteNumber(item.cost),
           })
@@ -266,12 +318,12 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/generations
 
         if (updateError) {
           log("generations: finalize failed", updateError);
-          await removeObject(stored?.videoPath);
+          await removeObject(storedPath);
           return respond(row, user.userId);
         }
         if (!updated) {
           // Another poller finalized first: discard our object, return the winner's row.
-          await removeObject(stored?.videoPath);
+          await removeObject(storedPath);
           const refreshed = await fetchRow(id, user.userId);
           if (!refreshed.error && refreshed.row) row = refreshed.row;
           return respond(row, user.userId);

@@ -4,13 +4,7 @@ import * as z from "zod";
 import { STANDARD_SIZES } from "@/data/models";
 import { validAttachments } from "@/lib/attachments";
 import { getRunwareKey, requireUser } from "@/lib/dal";
-import {
-  GENERATIONS_BUCKET,
-  imageExtensionFromContentType,
-  isAllowedRunwareImageUrl,
-  signPaths,
-} from "@/lib/generations";
-import { readLimited } from "@/lib/media-storage";
+import { toGenerationItem, type GenerationSource } from "@/lib/generations";
 import { getCatalog, getModelSchema, MODEL_ID_PATTERN } from "@/lib/runware/catalog";
 import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
 import { pickDimensions } from "@/lib/runware/dimensions";
@@ -30,13 +24,11 @@ import type {
 export const maxDuration = 120;
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
-// One deadline for the whole request, safely below maxDuration.
-// Leaves ~35 s of the 120 s maxDuration for downloading, uploading and inserting.
-const DEADLINE_MS = 85_000;
-const BACKOFF_MS = [1_000, 2_000, 3_000, 5_000, 5_000];
-const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
-const DOWNLOAD_TIMEOUT_MS = 15_000;
-const UPLOAD_TIMEOUT_MS = 15_000;
+const ACK_TIMEOUT_MS = 15_000;
+const COLUMNS =
+  "id, prompt, model_key, air, aspect_ratio, quality, image_path, image_url, video_path, video_url, cost_usd, seed, dimensions, negative_prompt, is_favorite, type, project_id, status, created_at, params";
+// A task can start well after the request, so element image URLs live longer than for a sync call.
+const REFERENCE_URL_TTL_S = 3_600;
 
 const aspectRatios = Object.keys(STANDARD_SIZES["1K"]) as [AspectRatio, ...AspectRatio[]];
 
@@ -52,51 +44,6 @@ const generateSchema = z.object({
   modelQuality: z.string().trim().min(1).max(32).optional(),
   attachments: z.array(z.string()).max(8).optional().default([]),
 });
-
-interface GeneratedImage {
-  imageUrl: string;
-  seed: number | null;
-  cost: number | null;
-  width: number;
-  height: number;
-}
-
-interface PersistedItem extends GeneratedImage {
-  id: string;
-  persisted: boolean;
-}
-
-interface StoredImage {
-  imagePath: string | null;
-  mediaSynced: boolean;
-}
-
-type Outcome = Omit<GeneratedImage, "width" | "height">;
-
-interface RawResult {
-  imageURL?: unknown;
-  seed?: unknown;
-  cost?: unknown;
-  status?: unknown;
-  message?: unknown;
-}
-
-class GenerationTimeoutError extends Error {
-  constructor() {
-    super("generation timed out");
-    this.name = "GenerationTimeoutError";
-  }
-}
-
-/** The payload builder refused the references or the quality the caller asked for. */
-class ImageTaskError extends Error {
-  constructor(
-    readonly reason: "no-reference-input" | "reference-count" | "invalid-quality",
-  ) {
-    super(reason);
-    this.name = "ImageTaskError";
-  }
-}
 
 /** Spec used when the model schema was not needed: no inputs and no quality accepted. */
 function emptySpec(): ModelRequestSpec {
@@ -120,43 +67,6 @@ function jsonError(error: string, status: number, detail?: string) {
   });
 }
 
-function finiteNumber(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-/** Keeps successful image URLs and records the first `error` item, so paid results are not lost. */
-function readOutcomes(data: unknown[], failures: string[]): Outcome[] {
-  const outcomes: Outcome[] = [];
-  for (const raw of data) {
-    const item = (raw ?? {}) as RawResult;
-    if (item.status === "error") {
-      failures.push(typeof item.message === "string" ? item.message.slice(0, 300) : "");
-      continue;
-    }
-    if (typeof item.imageURL === "string" && item.imageURL.startsWith("https://")) {
-      outcomes.push({
-        imageUrl: item.imageURL,
-        seed: finiteNumber(item.seed),
-        cost: finiteNumber(item.cost),
-      });
-    }
-  }
-  return outcomes;
-}
-
-function needsPolling(data: unknown[]): boolean {
-  if (data.length === 0) return true;
-  return data.some((raw) => (raw as RawResult | null)?.status === "processing");
-}
-
-function backoffDelay(attempt: number): number {
-  return BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)];
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 async function resolveDimensions(
   modelId: string,
   aspectRatio: AspectRatio,
@@ -171,116 +81,18 @@ async function resolveDimensions(
   }
 }
 
-/** Downloads a paid Runware image into the private bucket; failures fall back to the source URL. */
-async function storeImage(
-  imageUrl: string,
-  userId: string,
-  projectId: string,
-): Promise<StoredImage> {
-  const fallback: StoredImage = { imagePath: null, mediaSynced: false };
-  if (!isAllowedRunwareImageUrl(imageUrl)) return fallback;
-
-  let downloaded: Response;
-  try {
-    downloaded = await fetch(imageUrl, {
-      redirect: "error",
-      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
-    });
-  } catch {
-    return fallback;
-  }
-  if (!downloaded.ok) return fallback;
-
-  const extension = imageExtensionFromContentType(downloaded.headers.get("content-type"));
-  if (!extension) return fallback;
-
-  const declaredSize = Number(downloaded.headers.get("content-length"));
-  if (Number.isFinite(declaredSize) && declaredSize > MAX_IMAGE_BYTES) return fallback;
-
-  // Stream the body so a response without a (truthful) content-length cannot fill memory.
-  const bytes = await readLimited(downloaded, MAX_IMAGE_BYTES);
-  if (!bytes || bytes.byteLength === 0) return fallback;
-
-  const contentType =
-    extension === "png" ? "image/png" : extension === "jpg" ? "image/jpeg" : "image/webp";
-  const imagePath = `${userId}/${projectId}/${crypto.randomUUID()}.${extension}`;
-  const uploaded = await Promise.race([
-    createAdminClient()
-      .storage.from(GENERATIONS_BUCKET)
-      .upload(imagePath, bytes, { contentType, upsert: false }),
-    sleep(UPLOAD_TIMEOUT_MS).then(() => ({ error: { message: "upload timed out" } })),
-  ]);
-
-  if (uploaded.error) {
-    console.error("runware generate: image upload failed", uploaded.error.message);
-    return fallback;
-  }
-  return { imagePath, mediaSynced: true };
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : "unknown";
 }
 
-async function generate(
-  apiKey: string,
-  model: RunwareModel,
-  prompt: string,
-  aspectRatio: AspectRatio,
-  quality: ModelQuality,
-  count: number,
-  spec: ModelRequestSpec | null,
-  referenceUrls: string[],
-  modelQuality: string | undefined,
-  negativePrompt?: string,
-): Promise<GeneratedImage[]> {
-  const deadline = Date.now() + DEADLINE_MS;
-  const [width, height] = await resolveDimensions(model.id, aspectRatio, quality);
-  const taskUUID = crypto.randomUUID();
-  const built = buildImageTask({
-    air: model.air,
-    taskUUID,
-    positivePrompt: prompt,
-    width,
-    height,
-    count,
-    spec: spec ?? emptySpec(),
-    referenceUrls,
-    ...(modelQuality === undefined ? {} : { modelQuality }),
-    ...(negativePrompt === undefined ? {} : { negativePrompt }),
-  });
-  if (!built.ok) throw new ImageTaskError(built.reason);
-  const task = built.task;
-
-  const remaining = () => Math.max(1_000, deadline - Date.now());
-  const failures: string[] = [];
-
-  let data = await runwareFetch(apiKey, [task], remaining());
-  const outcomes = readOutcomes(data, failures);
-
-  let attempt = 0;
-  while (needsPolling(data) && !(outcomes.length > 0 && failures.length > 0)) {
-    const delay = backoffDelay(attempt);
-    if (Date.now() + delay >= deadline) throw new GenerationTimeoutError();
-    await sleep(delay);
-    data = await runwareFetch(
-      apiKey,
-      [{ taskType: "getResponse", taskUUID }],
-      remaining(),
-    );
-    outcomes.push(...readOutcomes(data, failures));
-    attempt += 1;
-  }
-
-  if (outcomes.length === 0 && failures.length > 0) {
-    throw new RunwareApiError(502, undefined, failures[0] || undefined);
-  }
-
-  // One task has a single size; drop duplicate URLs if a poll repeats an item.
-  const seen = new Set<string>();
-  return outcomes
-    .filter((outcome) => {
-      if (seen.has(outcome.imageUrl)) return false;
-      seen.add(outcome.imageUrl);
-      return true;
-    })
-    .map((outcome) => ({ ...outcome, width, height }));
+async function discardRows(ids: string[], userId: string): Promise<void> {
+  const { error } = await createAdminClient()
+    .from("generations")
+    .delete()
+    .in("id", ids)
+    .eq("user_id", userId)
+    .eq("status", "generating");
+  if (error) console.error("runware generate: discard failed", error.message);
 }
 
 export async function POST(request: Request) {
@@ -390,6 +202,7 @@ export async function POST(request: Request) {
       spec,
       constraints,
       ignoreMissing,
+      urlTtlSeconds: REFERENCE_URL_TTL_S,
     });
     if (!references.ok) {
       return jsonError(references.error, references.status, references.detail);
@@ -402,109 +215,108 @@ export async function POST(request: Request) {
   const negativeForTask =
     acceptsNegativePrompt && negativePrompt ? negativePrompt : undefined;
 
-  try {
-    const items = await generate(
-      credential.key,
-      model,
+  const [width, height] = await resolveDimensions(modelId, aspectRatio, quality);
+  const effectiveSpec = spec ?? emptySpec();
+
+  // One async task per image: each has its own row and taskUUID, so the polling in
+  // /api/generations/[id] follows them independently, like a video.
+  const tasks: Array<{ taskUUID: string; task: Record<string, unknown> }> = [];
+  for (let index = 0; index < count; index += 1) {
+    const taskUUID = crypto.randomUUID();
+    const built = buildImageTask({
+      air: model.air,
+      taskUUID,
       positivePrompt,
-      aspectRatio,
-      quality,
-      count,
-      spec,
+      width,
+      height,
+      count: 1,
+      spec: effectiveSpec,
       referenceUrls,
-      modelQuality,
-      negativeForTask,
-    );
-    if (items.length === 0) return jsonError("Falha na geração.", 502);
-
-    const stored: Array<GeneratedImage & StoredImage> = await Promise.all(
-      items.map(async (item) => ({
-        ...item,
-        ...(await storeImage(item.imageUrl, user.userId, projectId)),
-      })),
-    );
-
-    const signed = await signPaths(
-      user.userId,
-      stored.map((item) => item.imagePath).filter((path): path is string => path !== null),
-    );
-
-    const responseItems: PersistedItem[] = await Promise.all(
-      stored.map(async (item) => {
-        const { data: inserted, error: insertError } = await createAdminClient()
-          .from("generations")
-          .insert({
-            user_id: user.userId,
-            project_id: projectId,
-            type: "image",
-            prompt,
-            negative_prompt: negativeForTask ?? null,
-            model_key: modelId,
-            air: model.air,
-            aspect_ratio: aspectRatio,
-            quality,
-            params: { width: item.width, height: item.height, count },
-            status: "ready",
-            image_path: item.imagePath,
-            image_url: item.imageUrl,
-            media_synced: item.mediaSynced,
-            dimensions: `${item.width}x${item.height}`,
-            seed: item.seed,
-            cost_usd: item.cost,
-          })
-          .select("id")
-          .single();
-
-        const imageUrl = item.imagePath
-          ? (signed.get(item.imagePath) ?? item.imageUrl)
-          : item.imageUrl;
-        const base = {
-          imageUrl,
-          seed: item.seed,
-          cost: item.cost,
-          width: item.width,
-          height: item.height,
-        };
-
-        if (insertError || !inserted) {
-          console.error("runware generate: persist failed", insertError?.message ?? "unknown");
-          return { ...base, id: crypto.randomUUID(), persisted: false };
-        }
-        return { ...base, id: inserted.id, persisted: true };
-      }),
-    );
-
-    const { error: touchError } = await createAdminClient()
-      .from("projects")
-      .update({ updated_at: new Date().toISOString() })
-      .eq("id", projectId)
-      .eq("owner_id", user.userId);
-    if (touchError) console.error("runware generate: project touch failed", touchError.message);
-
-    return NextResponse.json({ items: responseItems }, { headers: NO_STORE });
-  } catch (error) {
-    if (error instanceof GenerationTimeoutError) {
-      return jsonError("A geração demorou demais.", 504);
-    }
-    if (error instanceof ImageTaskError) {
-      if (error.reason === "invalid-quality") {
+      ...(modelQuality === undefined ? {} : { modelQuality }),
+      ...(negativeForTask === undefined ? {} : { negativePrompt: negativeForTask }),
+    });
+    if (!built.ok) {
+      if (built.reason === "invalid-quality") {
         return jsonError("Qualidade inválida para este modelo.", 400);
       }
-      return jsonError(
-        "Este modelo não aceita essa quantidade de imagens de referência.",
-        422,
-      );
+      return jsonError("Este modelo não aceita essa quantidade de imagens de referência.", 422);
     }
-    if (error instanceof RunwareApiError) {
-      if (error.status === 504) return jsonError("A geração demorou demais.", 504);
-      if (error.status === 401) return jsonError("Chave Runware inválida.", 422);
-      console.error("runware generate: failed", error.message);
-      return jsonError("Falha na geração.", 502, error.detail);
-    }
-    console.error(
-      "runware generate: unavailable",
-      error instanceof Error ? error.message : "unknown",
-    );
-    return jsonError("Falha na geração.", 502);
+    tasks.push({ taskUUID, task: { ...built.task, deliveryMethod: "async" } });
   }
+
+  // The rows exist before the tasks are dispatched: a task that Runware accepted (and bills) is
+  // never left without a taskUUID to poll, even if the acknowledgement times out or the page closes.
+  const admin = createAdminClient();
+  const { data: inserted, error: insertError } = await admin
+    .from("generations")
+    .insert(
+      tasks.map(({ taskUUID }) => ({
+        user_id: user.userId,
+        project_id: projectId,
+        type: "image" as const,
+        prompt,
+        negative_prompt: negativeForTask ?? null,
+        model_key: modelId,
+        air: model.air,
+        aspect_ratio: aspectRatio,
+        quality,
+        params: { width, height, count },
+        status: "generating" as const,
+        task_uuid: taskUUID,
+        dimensions: `${width}x${height}`,
+      })),
+    )
+    .select(COLUMNS);
+
+  if (insertError || !inserted || inserted.length !== tasks.length) {
+    console.error(
+      "runware generate: persist failed",
+      insertError?.message ?? "unexpected row count",
+    );
+    if (inserted && inserted.length > 0) {
+      await discardRows(inserted.map((row) => row.id as string), user.userId);
+    }
+    return jsonError("Não foi possível registrar a geração.", 500);
+  }
+
+  try {
+    // With deliveryMethod "async" the call only acknowledges the tasks.
+    await runwareFetch(
+      credential.key,
+      tasks.map(({ task }) => task),
+      ACK_TIMEOUT_MS,
+    );
+  } catch (error) {
+    const ambiguous =
+      error instanceof RunwareApiError &&
+      (error.status === 504 || (error.status >= 500 && error.detail === undefined));
+    if (ambiguous) {
+      // Timeout or a bare 5xx/network failure: the tasks may have been accepted and billed, so
+      // the rows stay and the polling decides (they expire on their own if Runware never knew them).
+      console.error("runware generate: acknowledgement unresolved", errorMessage(error));
+    } else {
+      // Definitive refusal: nothing was dispatched, so the placeholder rows go away.
+      await discardRows(inserted.map((row) => row.id as string), user.userId);
+      if (error instanceof RunwareApiError) {
+        if (error.status === 401) return jsonError("Chave Runware inválida.", 422);
+        console.error("runware generate: dispatch failed", error.message);
+        return jsonError("Falha na geração.", 502, error.detail);
+      }
+      console.error("runware generate: dispatch failed", errorMessage(error));
+      return jsonError("Falha na geração.", 502);
+    }
+  }
+
+  const { error: touchError } = await admin
+    .from("projects")
+    .update({ updated_at: new Date().toISOString() })
+    .eq("id", projectId)
+    .eq("owner_id", user.userId);
+  if (touchError) console.error("runware generate: project touch failed", touchError.message);
+
+  const generations = inserted.map((row) =>
+    toGenerationItem(row as GenerationSource, new Map<string, string>()),
+  );
+  // Paid for but not yet resolved: the rows survive a page reload and the poller picks them up.
+  return NextResponse.json({ generations }, { status: 202, headers: NO_STORE });
 }

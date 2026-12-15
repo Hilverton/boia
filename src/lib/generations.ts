@@ -159,8 +159,9 @@ export function toGenerationItem(row: GenerationSource, urls: ReadonlyMap<string
   if (row.air) item.air = row.air;
   if (row.negative_prompt) item.negativePrompt = row.negative_prompt;
   if (item.status === "failed") {
-    const error = paramsObject(row.params)?.error;
-    if (typeof error === "string") item.error = error;
+    const params = paramsObject(row.params);
+    if (typeof params?.error === "string") item.error = params.error;
+    else if (params?.cancelled === true) item.error = "Geração cancelada.";
   }
   return item;
 }

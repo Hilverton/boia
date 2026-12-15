@@ -317,7 +317,7 @@ export function StudioApp() {
     attachments?: string[],
     negativePrompt?: string,
   ) => {
-    // Placeholders (one per requested image) show up at once, like a video that is generating.
+    // Placeholders (one per requested image) show up at once until the server confirms the rows.
     const pendingIds = new Set<string>();
     const placeholders: GenerationItem[] = Array.from({ length: count }, () => {
       const id = `pending-${crypto.randomUUID()}`;
@@ -361,17 +361,10 @@ export function StudioApp() {
       const data = (await response.json().catch(() => null)) as {
         error?: unknown;
         detail?: unknown;
-        items?: Array<{
-          id: string;
-          imageUrl: string;
-          seed: number | null;
-          cost: number | null;
-          width: number;
-          height: number;
-        }>;
+        generations?: GenerationItem[];
       } | null;
 
-      if (!response.ok || !data || !Array.isArray(data.items)) {
+      if (!response.ok || !data || !Array.isArray(data.generations)) {
         const base =
           typeof data?.error === "string" ? data.error : "Não foi possível gerar a imagem.";
         const detail = typeof data?.detail === "string" && data.detail ? ` ${data.detail}` : "";
@@ -379,38 +372,23 @@ export function StudioApp() {
         return;
       }
 
-      const newItems: GenerationItem[] = data.items.map((item) => ({
-        id: item.id,
-        prompt: promptText,
-        model: model.name,
-        modelKey: model.id,
-        air: model.air,
-        aspectRatio: aspect,
-        quality: selectedQuality,
-        imageUrl: item.imageUrl,
-        status: "ready",
-        cost: item.cost ?? 0,
-        createdAt: "Agora mesmo",
-        dimensions: `${item.width}x${item.height}`,
-        seed: item.seed ?? 0,
-        isFavorite: false,
-        type: "image",
-        projectId: targetProjectId,
+      // The server saved one "generating" row per image; the polling effect follows them.
+      const created = data.generations.map((g) => ({
+        ...g,
+        createdAt: formatCreatedAt(g.createdAt),
       }));
-
-      setGenerations((prev) => [...newItems, ...prev]);
+      setGenerations((prev) => [...created, ...prev]);
       setProjects((prev) =>
         prev.map((p) =>
           p.id === targetProjectId
             ? {
                 ...p,
-                itemsCount: p.itemsCount + newItems.length,
+                itemsCount: p.itemsCount + created.length,
                 updatedAt: new Date().toISOString(),
               }
             : p,
         ),
       );
-      account.refresh();
     } catch {
       setGenerateError("Não foi possível gerar a imagem.");
     } finally {
@@ -501,10 +479,10 @@ export function StudioApp() {
     }
   };
 
-  // Follow pending videos. The effect depends on the pending ids only, so it restarts when the
-  // set changes; each tick asks the server (which asks Runware) about each pending video.
+  // Follow pending images and videos. The effect depends on the pending ids only, so it restarts
+  // when the set changes; each tick asks the server (which asks Runware) about each pending item.
   const pendingVideoKey = generations
-    .filter((g) => g.type === "video" && g.status === "generating" && UUID_PATTERN.test(g.id))
+    .filter((g) => g.status === "generating" && UUID_PATTERN.test(g.id))
     .map((g) => g.id)
     .sort()
     .join(",");
@@ -530,6 +508,14 @@ export function StudioApp() {
                 : g,
             ),
           );
+          if (next.status === "failed" && !next.error?.includes("cancelada")) {
+            // The card leaves the gallery: tell the user why and where the failure is kept.
+            setGenerateError(
+              `${next.type === "video" ? "Vídeo" : "Imagem"} não gerada: ${
+                next.error ?? "a geração falhou."
+              } Veja em Gerações negadas.`,
+            );
+          }
           if (next.status !== "generating") {
             setSelectedItem((prev) =>
               prev && prev.id === id ? { ...next, createdAt: formatCreatedAt(next.createdAt) } : prev,
@@ -848,6 +834,7 @@ export function StudioApp() {
         <DeniedModal
           isOpen={isDeniedModalOpen}
           onClose={() => setIsDeniedModalOpen(false)}
+          failedItems={generations.filter((g) => g.status === "failed")}
         />
 
         {/* Element creation prefilled from a generation */}
