@@ -46,7 +46,8 @@ interface SidebarProps {
   onSelectProject: (id: string | null) => void;
   onCreateProject: () => void;
   onDeleteProject?: (id: string) => void;
-  onRenameProject?: (id: string, newName: string) => void;
+  /** Opens the rename modal for this project. */
+  onRenameProject?: (project: ProjectItem) => void;
 }
 
 export function Sidebar({
@@ -109,10 +110,7 @@ export function Sidebar({
   const handleRename = (project: ProjectItem, e: React.MouseEvent) => {
     e.stopPropagation();
     setOpenMenuId(null);
-    const newName = window.prompt("Novo nome do projeto:", project.name);
-    if (newName && newName.trim() && onRenameProject) {
-      onRenameProject(project.id, newName.trim());
-    }
+    onRenameProject?.(project);
   };
 
   const handleDelete = (project: ProjectItem, e: React.MouseEvent) => {

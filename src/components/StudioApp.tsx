@@ -50,6 +50,7 @@ export function StudioApp() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
+  const [renamingProject, setRenamingProject] = useState<ProjectItem | null>(null);
   const [isDeniedModalOpen, setIsDeniedModalOpen] = useState(false);
 
   // Projects & Elements state
@@ -668,7 +669,7 @@ export function StudioApp() {
         onSelectProject={handleSelectProject}
         onCreateProject={() => setIsNewProjectModalOpen(true)}
         onDeleteProject={handleDeleteProject}
-        onRenameProject={handleRenameProject}
+        onRenameProject={(project) => setRenamingProject(project)}
       />
 
       {/* Main Content Area */}
@@ -831,11 +832,16 @@ export function StudioApp() {
           onChanged={account.refresh}
         />
 
-        {/* New Project Modal */}
+        {/* New / Rename Project Modal */}
         <NewProjectModal
-          isOpen={isNewProjectModalOpen}
-          onClose={() => setIsNewProjectModalOpen(false)}
+          isOpen={isNewProjectModalOpen || renamingProject !== null}
+          onClose={() => {
+            setIsNewProjectModalOpen(false);
+            setRenamingProject(null);
+          }}
           onCreate={handleCreateProject}
+          renaming={renamingProject ? { id: renamingProject.id, name: renamingProject.name } : null}
+          onRename={handleRenameProject}
         />
 
         {/* Denied / Hidden Generations Modal */}

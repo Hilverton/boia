@@ -1,30 +1,43 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import { X } from "lucide-react";
 
 interface NewProjectModalProps {
   isOpen: boolean;
   onClose: () => void;
   onCreate: (name: string, isPrivate: boolean) => void;
+  /** When set, the modal renames this project instead of creating one. */
+  renaming?: { id: string; name: string } | null;
+  onRename?: (id: string, newName: string) => void;
 }
 
 export function NewProjectModal({
   isOpen,
   onClose,
   onCreate,
+  renaming,
+  onRename,
 }: NewProjectModalProps) {
-  const [projectName, setProjectName] = useState("");
-  
+  const isRenaming = Boolean(renaming);
+
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const finalName = projectName.trim() || "Novo projeto";
-    onCreate(finalName, true);
-    setProjectName("");
+    const input = e.currentTarget.elements.namedItem("projectName");
+    const finalName = (input instanceof HTMLInputElement ? input.value : "").trim();
+    if (isRenaming && renaming) {
+      if (!finalName || !onRename) return;
+      onRename(renaming.id, finalName);
+    } else {
+      onCreate(finalName || "Novo projeto", true);
+    }
     onClose();
   };
+
+  const title = isRenaming ? "Renomear projeto" : "Novo projeto";
+  const submitLabel = isRenaming ? "Salvar" : "Criar projeto";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150">
@@ -32,12 +45,12 @@ export function NewProjectModal({
         className="relative w-full max-w-[470px] rounded-2xl border border-[#283456] bg-[#0A1022] p-6 shadow-2xl shadow-black/80"
         role="dialog"
         aria-modal="true"
-        aria-label="Novo projeto"
+        aria-label={title}
       >
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-[#1B2540]">
           <h3 className="text-lg font-bold text-[#F2EDE4] tracking-tight">
-            Novo projeto
+            {title}
           </h3>
           <button
             onClick={onClose}
@@ -55,10 +68,11 @@ export function NewProjectModal({
               Nome do projeto
             </label>
             <input
+              key={renaming?.id ?? "new"}
               type="text"
+              name="projectName"
               autoFocus
-              value={projectName}
-              onChange={(e) => setProjectName(e.target.value)}
+              defaultValue={renaming?.name ?? ""}
               placeholder="Meu projeto"
               maxLength={80}
               className="w-full rounded-xl border border-[#283456] bg-[#060A16] px-4 py-2.5 text-sm text-[#EDF1FA] placeholder-[#66708E] outline-none focus:border-[#FF5500] focus:ring-1 focus:ring-[#FF5500] transition-colors"
@@ -78,7 +92,7 @@ export function NewProjectModal({
               type="submit"
               className="px-5 py-2 rounded-xl text-xs font-bold bg-[#FF5500] hover:bg-[#FF6A1A] text-white shadow-lg shadow-[#FF5500]/25 transition-all"
             >
-              Criar projeto
+              {submitLabel}
             </button>
           </div>
         </form>
