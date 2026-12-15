@@ -7,7 +7,6 @@ import {
   UploadCloud,
   Search,
   Filter,
-  LayoutGrid,
   Tag,
   CheckCircle2,
   Lock,
@@ -181,52 +180,10 @@ export function ElementsView({
     return null;
   };
 
-  const getActiveTabLabel = () => {
-    switch (activeTab) {
-      case "personagens":
-        return "Personagens";
-      case "locacoes":
-        return "Locações";
-      case "objetos":
-        return "Objetos";
-      default:
-        return "Todos";
-    }
-  };
-
   return (
     <div className="space-y-6 animate-in fade-in pb-24">
-      {/* Top Header & Breadcrumb */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-2 text-xs md:text-sm text-[#97A1BC]">
-          <span>Meus elementos</span>
-          <ChevronRight size={14} className="text-[#66708E]" />
-          <span className="text-[#EDF1FA] font-semibold">{getActiveTabLabel()}</span>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={handleOpenCreate}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-[#283456] bg-[#0F172C] hover:bg-[#16203A] text-xs font-semibold text-[#BAC3DA] hover:text-white transition-all cursor-pointer"
-          >
-            <UploadCloud size={14} />
-            <span>Importar</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleOpenCreate}
-            className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#FF5500] hover:bg-[#FF6A1A] text-xs font-bold text-white shadow-lg shadow-[#FF5500]/25 transition-all cursor-pointer"
-          >
-            <Plus size={15} />
-            <span>Adicionar novo</span>
-          </button>
-        </div>
-      </div>
-
       {/* Filter Chips & Action Controls Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         {/* Chips */}
         <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[#0A1022] border border-[#1B2540]">
           {(
@@ -251,7 +208,7 @@ export function ElementsView({
           ))}
         </div>
 
-        {/* Search & View Controls */}
+        {/* Search & Action Controls */}
         <div className="flex items-center gap-2">
           <div className="relative">
             <Search
@@ -277,10 +234,20 @@ export function ElementsView({
 
           <button
             type="button"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#283456] bg-[#0A1022] text-xs font-semibold text-[#BAC3DA] hover:text-white hover:bg-[#16203A] transition-colors cursor-pointer"
+            onClick={handleOpenCreate}
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-[#283456] bg-[#0F172C] hover:bg-[#16203A] text-xs font-semibold text-[#BAC3DA] hover:text-white transition-all cursor-pointer"
           >
-            <LayoutGrid size={13} />
-            <span className="hidden sm:inline">Visualizar</span>
+            <UploadCloud size={14} />
+            <span>Importar</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenCreate}
+            className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#FF5500] hover:bg-[#FF6A1A] text-xs font-bold text-white shadow-lg shadow-[#FF5500]/25 transition-all cursor-pointer"
+          >
+            <Plus size={15} />
+            <span>Adicionar novo</span>
           </button>
         </div>
       </div>
