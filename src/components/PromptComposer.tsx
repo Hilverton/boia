@@ -25,6 +25,13 @@ import { useRunwareSchema } from "@/hooks/useRunwareSchema";
 import { type UiModel } from "@/lib/runware/model-adapter";
 import { estimatePrice, formatUsd } from "@/lib/runware/pricing";
 import { ReferencePicker, type PickerSelection, type PickerTab } from "@/components/ReferencePicker";
+import {
+  Slider,
+  SliderControl,
+  SliderIndicator,
+  SliderThumb,
+  SliderTrack,
+} from "@/components/ui/slider";
 import { shrinkImage } from "@/lib/image-shrink";
 import {
   MAX_ATTACHMENTS,
@@ -1064,26 +1071,33 @@ export function PromptComposer({
                   <div className="absolute bottom-full left-0 mb-2 w-60 rounded-xl border border-[#283456] bg-[#0F172C] p-2.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
                     {durationSpec && (
                       <div className="mb-2">
-                        <div className="flex items-center justify-between px-0.5 pb-1 text-[11px] font-semibold text-[#66708E] uppercase tracking-wider">
-                          <span>Duração</span>
-                          <span className="font-mono text-[#FF5500]">{videoDuration}s</span>
+                        <div className="flex items-center justify-between px-0.5 pb-1 text-[11px] font-semibold text-[#66708E] tracking-wider">
+                          <span className="uppercase">Duração</span>
+                          <span className="font-mono text-[#FF5500] ">{videoDuration}s</span>
                         </div>
-                        <input
-                          type="range"
+                        <Slider
+                          value={videoDuration ?? durationSpec.min}
                           min={durationSpec.min}
                           max={durationSpec.max}
                           step={1}
-                          value={videoDuration}
-                          onChange={(e) =>
+                          onValueChange={(value) =>
                             setVideoPick({
                               modelId: effectiveModel.id,
                               resolution: activePick?.resolution,
-                              duration: Number(e.target.value),
+                              duration: value,
                             })
                           }
-                          className="w-full accent-[#FF5500]"
-                          aria-label="Duração do vídeo em segundos"
-                        />
+                        >
+                          <SliderControl>
+                            <SliderTrack>
+                              <SliderIndicator />
+                            </SliderTrack>
+                            <SliderThumb
+                              getAriaLabel={() => "Duração do vídeo em segundos"}
+                              getAriaValueText={(formatted, value) => `${value}s`}
+                            />
+                          </SliderControl>
+                        </Slider>
                         <div className="flex justify-between text-[10px] text-[#97A1BC] font-mono">
                           <span>{durationSpec.min}s</span>
                           <span>{durationSpec.max}s</span>
