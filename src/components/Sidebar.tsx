@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
+import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
 import {
   Sparkles,
   LayoutGrid,
@@ -28,6 +29,18 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { UserMenu } from "@/components/auth/UserMenu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { ProjectItem } from "@/types";
 import { projectPath } from "@/lib/project-routes";
 
@@ -88,6 +101,13 @@ export function Sidebar({
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  // The archive and delete dialogs live outside the project list: the menu that
+  // holds their triggers closes on click, which would unmount them.
+  const archiveHandle = useMemo(() => AlertDialogPrimitive.createHandle<ProjectItem>(), []);
+  const deleteHandle = useMemo(() => AlertDialogPrimitive.createHandle<ProjectItem>(), []);
+  // The handle has no payload getter: the target is kept here for the footer buttons.
+  const [archiveTarget, setArchiveTarget] = useState<ProjectItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ProjectItem | null>(null);
 
   // Close context menu when clicking outside
   useEffect(() => {
@@ -156,30 +176,24 @@ export function Sidebar({
     onShareProject?.(project);
   };
 
-  const handleArchive = (project: ProjectItem, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setOpenMenuId(null);
-    if (
-      window.confirm(
-        `Ocultar "${project.name}"?\nO projeto sai da lista, mas continua em Minhas gerações.`
-      )
-    ) {
-      onArchiveProject?.(project, true);
-    }
+  const handleArchive = (project: ProjectItem) => {
+    setArchiveTarget(project);
+    archiveHandle.open(null);
   };
 
-  const handleDelete = (project: ProjectItem, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setOpenMenuId(null);
-    if (
-      window.confirm(
-        `Excluir "${project.name}"?\nO projeto sai da lista. As gerações dele continuam em Minhas gerações.`
-      )
-    ) {
-      if (onDeleteProject) {
-        onDeleteProject(project.id);
-      }
-    }
+  const handleDelete = (project: ProjectItem) => {
+    setDeleteTarget(project);
+    deleteHandle.open(null);
+  };
+
+  const confirmArchive = () => {
+    if (archiveTarget) onArchiveProject?.(archiveTarget, true);
+    setArchiveTarget(null);
+  };
+
+  const confirmDelete = () => {
+    if (deleteTarget && onDeleteProject) onDeleteProject(deleteTarget.id);
+    setDeleteTarget(null);
   };
 
   return (
@@ -491,20 +505,38 @@ export function Sidebar({
                                 <span>Compartilhar</span>
                               </button>
                               <div className="my-1 border-t border-[#1B2540]" />
-                              <button
-                                onClick={(e) => handleArchive(p, e)}
-                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#BAC3DA] hover:bg-[#16203A] hover:text-white transition-colors"
-                              >
-                                <EyeOff size={13} />
-                                <span>Ocultar</span>
-                              </button>
-                              <button
-                                onClick={(e) => handleDelete(p, e)}
-                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-rose-400 hover:bg-rose-500/10 transition-colors"
-                              >
-                                <Trash2 size={13} />
-                                <span>Excluir</span>
-                              </button>
+                              <AlertDialogTrigger
+                                handle={archiveHandle}
+                                render={
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setOpenMenuId(null);
+                                      handleArchive(p);
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#BAC3DA] hover:bg-[#16203A] hover:text-white transition-colors"
+                                  >
+                                    <EyeOff size={13} />
+                                    <span>Ocultar</span>
+                                  </button>
+                                }
+                              />
+                              <AlertDialogTrigger
+                                handle={deleteHandle}
+                                render={
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setOpenMenuId(null);
+                                      handleDelete(p);
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-rose-400 hover:bg-rose-500/10 transition-colors"
+                                  >
+                                    <Trash2 size={13} />
+                                    <span>Excluir</span>
+                                  </button>
+                                }
+                              />
                             </div>
                           )}
                         </div>
@@ -608,6 +640,51 @@ export function Sidebar({
       </div>
 
       <UserMenu collapsed={collapsed} />
+
+      {/* The dialogs live outside the list so closing the menu does not unmount them. */}
+      <AlertDialog handle={archiveHandle}>
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogMedia>
+              <EyeOff size={18} />
+            </AlertDialogMedia>
+            <AlertDialogTitle>
+              {archiveTarget ? `Ocultar "${archiveTarget.name}"?` : "Ocultar projeto?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              O projeto sai da lista, mas continua em Minhas gerações. Dá para
+              mostrar de novo depois.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmArchive}>Ocultar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog handle={deleteHandle}>
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogMedia>
+              <Trash2 size={18} />
+            </AlertDialogMedia>
+            <AlertDialogTitle>
+              {deleteTarget ? `Excluir "${deleteTarget.name}"?` : "Excluir projeto?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              O projeto sai da lista. As gerações dele continuam em Minhas
+              gerações.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={confirmDelete}>
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </aside>
   );
 }

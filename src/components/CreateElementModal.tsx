@@ -8,6 +8,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { shrinkImage } from "@/lib/image-shrink";
 import { ElementImage, ElementTag } from "@/types";
 import {
@@ -630,22 +642,46 @@ export function CreateElementModal({
             {/* Footer Buttons */}
             <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#1B2540] shrink-0">
               {editingElement && onDelete && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        `Excluir @${editingElement.handle || editingElement.name}?`,
-                      )
-                    ) {
-                      onDelete(editingElement.id);
-                      onClose();
+                <AlertDialog>
+                  <AlertDialogTrigger
+                    render={
+                      <button
+                        type="button"
+                        className="mr-auto text-xs font-semibold text-rose-400 hover:text-rose-300 transition-colors cursor-pointer"
+                      >
+                        Excluir
+                      </button>
                     }
-                  }}
-                  className="mr-auto text-xs font-semibold text-rose-400 hover:text-rose-300 transition-colors"
-                >
-                  Excluir
-                </button>
+                  />
+                  <AlertDialogContent size="sm">
+                    <AlertDialogHeader>
+                      <AlertDialogMedia>
+                        <Trash2 size={18} />
+                      </AlertDialogMedia>
+                      <AlertDialogTitle>
+                        Excluir @{editingElement.handle || editingElement.name}?
+                      </AlertDialogTitle>
+                      <AlertDialogDescription>
+                        O elemento e as imagens dele saem da conta. Os prompts
+                        que citavam @{editingElement.handle || editingElement.name}{" "}
+                        continuam funcionando, mas sem a referência. Não dá para
+                        desfazer.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                      <AlertDialogAction
+                        variant="destructive"
+                        onClick={() => {
+                          onDelete(editingElement.id);
+                          onClose();
+                        }}
+                      >
+                        Excluir
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               )}
 
               <button
