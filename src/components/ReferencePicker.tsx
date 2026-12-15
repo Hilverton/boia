@@ -6,8 +6,22 @@ import { Check, Search, Upload, X, Box, MapPin, Users, LayoutGrid } from "lucide
 
 import { cn } from "@/lib/utils";
 import type { ElementTag, GenerationItem } from "@/types";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 export type PickerTab = "uploads" | "elements" | "generations" | "liked";
+type SortOrder = "recent" | "name";
+
+const SORT_ITEMS = [
+  { value: "recent", label: "Mais recentes" },
+  { value: "name", label: "Por nome" },
+] as const satisfies ReadonlyArray<{ value: SortOrder; label: string }>;
 
 export interface UploadEntry {
   id: string;
@@ -107,7 +121,7 @@ function Tile({
           {selected && <Check size={12} />}
         </span>
       </div>
-      <div className="min-h-[38px] px-2 py-1.5 text-[11px] leading-tight text-[#97A1BC]">{label}</div>
+      <div className="min-h-9.5 px-2 py-1.5 text-[11px] leading-tight text-[#97A1BC]">{label}</div>
     </button>
   );
 }
@@ -132,7 +146,7 @@ export function ReferencePicker({
   const [selHandles, setSelHandles] = useState(() => new Set(mentionedHandles));
   const [kind, setKind] = useState<"all" | ElementTag["kind"]>("all");
   const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<"recent" | "name">("recent");
+  const [sort, setSort] = useState<SortOrder>("recent");
   const [notice, setNotice] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -235,7 +249,7 @@ export function ReferencePicker({
         role="dialog"
         aria-modal="true"
         aria-label="Escolher referências"
-        className="flex h-[min(720px,88vh)] w-full max-w-[1040px] flex-col overflow-hidden rounded-2xl border border-[#283456] bg-[#0A1022] shadow-2xl"
+        className="flex h-[min(720px,88vh)] w-full max-w-260 flex-col overflow-hidden rounded-2xl border border-[#283456] bg-[#0A1022] shadow-2xl"
       >
         {/* Tabs + search */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1B2540] px-4 py-3">
@@ -272,15 +286,26 @@ export function ReferencePicker({
                 className="h-8 w-52 rounded-lg border border-[#283456] bg-[#060A16] pl-8 pr-2 text-xs text-white placeholder-[#66708E] focus:border-[#FF5500] focus:outline-none"
               />
             </label>
-            <select
+            <Select
               value={sort}
-              onChange={(e) => setSort(e.target.value as "recent" | "name")}
-              className="h-8 rounded-lg border border-[#283456] bg-[#060A16] px-2 text-xs text-white focus:outline-none"
-              aria-label="Ordenar"
+              onValueChange={(val) => {
+                if (val) setSort(val as SortOrder);
+              }}
+              items={SORT_ITEMS}
             >
-              <option value="recent">Mais recentes</option>
-              <option value="name">Por nome</option>
-            </select>
+              <SelectTrigger size="sm" aria-label="Ordenar">
+                <SelectValue placeholder="Ordenar" />
+              </SelectTrigger>
+              <SelectContent align="end">
+                <SelectGroup>
+                  {SORT_ITEMS.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
             <button
               type="button"
               onClick={onClose}

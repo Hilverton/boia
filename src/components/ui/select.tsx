@@ -46,13 +46,19 @@ function SelectTrigger({
       data-size={size}
       className={cn(
         "flex w-full items-center justify-between gap-1.5 rounded-xl border border-[#283456] bg-[#060A16] px-3.5 py-2.5 text-xs sm:text-sm text-[#EDF1FA] transition-colors outline-none select-none focus:border-[#FF5500] disabled:cursor-not-allowed disabled:opacity-50 data-placeholder:text-[#66708E] cursor-pointer",
+        size === "sm" && "h-8 gap-1 rounded-lg px-2 py-0 text-xs",
         className
       )}
       {...props}
     >
       {children}
       <SelectPrimitive.Icon>
-        <ChevronDown className="pointer-events-none size-4 text-[#97A1BC]" />
+        <ChevronDown
+          className={cn(
+            "pointer-events-none size-4 text-[#97A1BC]",
+            size === "sm" && "size-3.5"
+          )}
+        />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );

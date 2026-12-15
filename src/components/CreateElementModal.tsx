@@ -1,18 +1,5 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
-import {
-  X,
-  UploadCloud,
-  Plus,
-  Image as ImageIcon,
-  Star,
-  Trash2,
-  RotateCcw,
-  Sparkles,
-} from "lucide-react";
-import { ElementTag, ElementImage } from "@/types";
-import { shrinkImage } from "@/lib/image-shrink";
 import {
   Select,
   SelectContent,
@@ -21,11 +8,26 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { shrinkImage } from "@/lib/image-shrink";
+import { ElementImage, ElementTag } from "@/types";
+import {
+  Image as ImageIcon,
+  Plus,
+  RotateCcw,
+  Star,
+  Trash2,
+  UploadCloud,
+  X,
+} from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
 
 const ACCEPTED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const MAX_IMAGES = 8;
 // Base64 characters of images not yet saved; keeps the request under the 10 MB body limit.
 const MAX_NEW_IMAGES_CHARS = 9_000_000;
+
+type ElementKind = "personagem" | "local" | "adereco";
+type ElementStatus = "Sem status" | "andamento" | "aprovado";
 
 export interface ElementSeed {
   imageUrl: string;
@@ -54,39 +56,57 @@ export function CreateElementModal({
 }: CreateElementModalProps) {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [category, setCategory] = useState<"personagem" | "local" | "adereco">(
-    editingElement?.kind || "personagem"
+  const [category, setCategory] = useState<ElementKind>(
+    editingElement?.kind || "personagem",
   );
   const [name, setName] = useState(editingElement?.name || "");
   const [version, setVersion] = useState(editingElement?.version || "01");
   const [handle, setHandle] = useState(editingElement?.handle || "");
-  const [isHandleCustom, setIsHandleCustom] = useState(Boolean(editingElement?.handle));
-  const [description, setDescription] = useState(editingElement?.description || "");
-  const [status, setStatus] = useState<"Sem status" | "andamento" | "aprovado" | "">(
-    editingElement?.status || ""
+  const [isHandleCustom, setIsHandleCustom] = useState(
+    Boolean(editingElement?.handle),
+  );
+  const [description, setDescription] = useState(
+    editingElement?.description || "",
+  );
+  const [status, setStatus] = useState<ElementStatus>(
+    editingElement?.status === "andamento" || editingElement?.status === "aprovado"
+      ? editingElement.status
+      : "Sem status",
   );
 
   const [images, setImages] = useState<ElementImage[]>(
     editingElement?.images ||
       (editingElement?.avatarUrl
-        ? [{ id: "img-0", original: editingElement.avatarUrl, thumb: editingElement.avatarUrl }]
-        : [])
+        ? [
+            {
+              id: "img-0",
+              original: editingElement.avatarUrl,
+              thumb: editingElement.avatarUrl,
+            },
+          ]
+        : []),
   );
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [isDragOver, setIsDragOver] = useState(false);
-  const [seedImageState, setSeedImageState] = useState<{ key: string; ok: boolean } | null>(
-    null
-  );
+  const [seedImageState, setSeedImageState] = useState<{
+    key: string;
+    ok: boolean;
+  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
-  const seedLoadRef = useRef<{ key: string; promise: Promise<string> } | null>(null);
+  const seedLoadRef = useRef<{ key: string; promise: Promise<string> } | null>(
+    null,
+  );
 
   const seedName = seed?.name ?? "";
   const seedDescription = seed?.description ?? "";
   const seedImageUrl = seed?.imageUrl ?? "";
-  const seedKey = seed ? `${seedImageUrl}|${seedName}|${seedDescription}` : null;
-  const isLoadingSeedImage = seedKey !== null && seedImageState?.key !== seedKey;
+  const seedKey = seed
+    ? `${seedImageUrl}|${seedName}|${seedDescription}`
+    : null;
+  const isLoadingSeedImage =
+    seedKey !== null && seedImageState?.key !== seedKey;
 
   // Sync when editingElement changes
   useEffect(() => {
@@ -94,15 +114,28 @@ export function CreateElementModal({
       setCategory(editingElement.kind);
       setName(editingElement.name);
       setVersion(editingElement.version || "01");
-      setHandle(editingElement.handle || editingElement.triggerTag.replace(/^@/, ""));
+      setHandle(
+        editingElement.handle || editingElement.triggerTag.replace(/^@/, ""),
+      );
       setIsHandleCustom(true);
       setDescription(editingElement.description || "");
-      setStatus(editingElement.status);
+      setStatus(
+        editingElement.status === "andamento" ||
+          editingElement.status === "aprovado"
+          ? editingElement.status
+          : "Sem status",
+      );
       setImages(
         editingElement.images ||
           (editingElement.avatarUrl
-            ? [{ id: "img-0", original: editingElement.avatarUrl, thumb: editingElement.avatarUrl }]
-            : [])
+            ? [
+                {
+                  id: "img-0",
+                  original: editingElement.avatarUrl,
+                  thumb: editingElement.avatarUrl,
+                },
+              ]
+            : []),
       );
       setActiveImageIndex(0);
     } else {
@@ -112,7 +145,7 @@ export function CreateElementModal({
       setHandle("");
       setIsHandleCustom(false);
       setDescription(seedDescription);
-      setStatus("");
+      setStatus("Sem status");
       setImages([]);
       setActiveImageIndex(0);
     }
@@ -129,7 +162,9 @@ export function CreateElementModal({
         .replace(/[^\w\s-]/g, "")
         .trim();
 
-      const combined = cleanName ? `${cleanName}${version ? version : ""}`.replace(/\s+/g, "") : "";
+      const combined = cleanName
+        ? `${cleanName}${version ? version : ""}`.replace(/\s+/g, "")
+        : "";
       setHandle(combined);
     }
   }, [name, version, isHandleCustom]);
@@ -141,7 +176,8 @@ export function CreateElementModal({
     const key = seedKey;
     let cancelled = false;
 
-    let load = seedLoadRef.current?.key === key ? seedLoadRef.current.promise : null;
+    let load =
+      seedLoadRef.current?.key === key ? seedLoadRef.current.promise : null;
     if (!load) {
       load = fetch(seedImageUrl, { credentials: "omit" })
         .then((response) => {
@@ -149,7 +185,9 @@ export function CreateElementModal({
           return response.blob();
         })
         .then(async (blob) => {
-          const type = ACCEPTED_IMAGE_TYPES.includes(blob.type) ? blob.type : "image/png";
+          const type = ACCEPTED_IMAGE_TYPES.includes(blob.type)
+            ? blob.type
+            : "image/png";
           const file = new File([blob], "geracao", { type });
           return shrinkImage(file);
         });
@@ -162,7 +200,10 @@ export function CreateElementModal({
         setSeedImageState({ key, ok: true });
         // Keep what the user added while the generated image was loading.
         setImages((prev) =>
-          [{ id: `img-${Date.now()}-seed`, original: url, thumb: url }, ...prev].slice(0, MAX_IMAGES),
+          [
+            { id: `img-${Date.now()}-seed`, original: url, thumb: url },
+            ...prev,
+          ].slice(0, MAX_IMAGES),
         );
         setActiveImageIndex(0);
       })
@@ -195,7 +236,10 @@ export function CreateElementModal({
           setImages((prev) =>
             prev.length >= MAX_IMAGES
               ? prev
-              : [...prev, { id: `img-${Date.now()}-${idx}`, original: url, thumb: url }],
+              : [
+                  ...prev,
+                  { id: `img-${Date.now()}-${idx}`, original: url, thumb: url },
+                ],
           );
         })
         .catch(() => setFormError("Não foi possível ler essa imagem."));
@@ -234,7 +278,9 @@ export function CreateElementModal({
       .filter((img) => img.original.startsWith("data:"))
       .reduce((sum, img) => sum + img.original.length, 0);
     if (newBytes > MAX_NEW_IMAGES_CHARS) {
-      setFormError("As imagens novas somam mais de 9 MB. Remova algumas e tente de novo.");
+      setFormError(
+        "As imagens novas somam mais de 9 MB. Remova algumas e tente de novo.",
+      );
       return;
     }
     setFormError(null);
@@ -249,7 +295,7 @@ export function CreateElementModal({
       handle: finalHandle,
       triggerTag,
       kind: category,
-      status: status || "Sem status",
+      status,
       description: description.trim() || undefined,
       avatarUrl,
       images,
@@ -272,13 +318,16 @@ export function CreateElementModal({
     { value: "personagem", label: "Personagem" },
     { value: "local", label: "Locações" },
     { value: "adereco", label: "Objetos" },
-  ];
+  ] as const satisfies ReadonlyArray<{ value: ElementKind; label: string }>;
 
   const statusItems = [
     { value: "Sem status", label: "Sem status" },
     { value: "andamento", label: "Em andamento" },
     { value: "aprovado", label: "Aprovado" },
-  ];
+  ] as const satisfies ReadonlyArray<{
+    value: ElementStatus;
+    label: string;
+  }>;
 
   return (
     <div
@@ -286,7 +335,7 @@ export function CreateElementModal({
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-[1080px] rounded-2xl border border-[#283456] bg-[#0A1022] shadow-2xl shadow-black/90 overflow-hidden flex flex-col max-h-[90vh]"
+        className="relative w-full max-w-270 rounded-2xl border border-[#283456] bg-[#0A1022] shadow-2xl shadow-black/90 overflow-hidden flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -307,7 +356,7 @@ export function CreateElementModal({
         </div>
 
         {/* Modal Body - 2 Columns */}
-        <div className="flex-1 overflow-y-auto p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 min-h-[460px]">
+        <div className="flex-1 overflow-y-auto p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 min-h-115">
           {/* LEFT COLUMN: Visual Dropzone & Preview (7 cols) */}
           <div className="lg:col-span-7 flex flex-col rounded-2xl border border-[#1B2540] bg-[#060A16] p-3.5 overflow-hidden">
             {/* Hidden File Input */}
@@ -317,7 +366,9 @@ export function CreateElementModal({
               multiple
               accept="image/*"
               className="hidden"
-              onChange={(e) => e.target.files && handleFileUpload(e.target.files)}
+              onChange={(e) =>
+                e.target.files && handleFileUpload(e.target.files)
+              }
             />
 
             {/* Preview Stage / Drop Zone */}
@@ -328,7 +379,7 @@ export function CreateElementModal({
               }}
               onDragLeave={() => setIsDragOver(false)}
               onDrop={handleDrop}
-              className={`relative flex-1 min-h-[300px] lg:min-h-[360px] rounded-xl flex items-center justify-center overflow-hidden transition-all select-none ${
+              className={`relative flex-1 min-h-75 lg:min-h-90 rounded-xl flex items-center justify-center overflow-hidden transition-all select-none ${
                 isDragOver
                   ? "border-2 border-dashed border-[#FF5500] bg-[#FF5500]/10"
                   : "border border-[#1B2540]/60 bg-[#070D1E]"
@@ -338,7 +389,7 @@ export function CreateElementModal({
                 <img
                   src={activeImage.original}
                   alt={name || "Elemento"}
-                  className="w-full h-full object-contain max-h-[360px]"
+                  className="w-full h-full object-contain max-h-90"
                 />
               ) : isLoadingSeedImage ? (
                 <span className="text-xs font-medium text-[#97A1BC]">
@@ -446,7 +497,7 @@ export function CreateElementModal({
                 <Select
                   value={category}
                   onValueChange={(val) => {
-                    if (val) setCategory(val as any);
+                    if (val) setCategory(val as ElementKind);
                   }}
                   items={categoryItems}
                 >
@@ -528,7 +579,9 @@ export function CreateElementModal({
                 </div>
                 <small className="block text-[11px] text-[#66708E] mt-1.5">
                   É assim que você chama no prompt:{" "}
-                  <strong className="text-[#FF5500] font-mono">@{handle || "id"}</strong>
+                  <strong className="text-[#FF5500] font-mono">
+                    @{handle || "id"}
+                  </strong>
                 </small>
               </div>
 
@@ -552,9 +605,9 @@ export function CreateElementModal({
                   Status
                 </label>
                 <Select
-                  value={status || "Sem status"}
+                  value={status}
                   onValueChange={(val) => {
-                    if (val) setStatus(val as any);
+                    if (val) setStatus(val as ElementStatus);
                   }}
                   items={statusItems}
                 >
@@ -580,7 +633,11 @@ export function CreateElementModal({
                 <button
                   type="button"
                   onClick={() => {
-                    if (window.confirm(`Excluir @${editingElement.handle || editingElement.name}?`)) {
+                    if (
+                      window.confirm(
+                        `Excluir @${editingElement.handle || editingElement.name}?`,
+                      )
+                    ) {
                       onDelete(editingElement.id);
                       onClose();
                     }
@@ -599,7 +656,10 @@ export function CreateElementModal({
                 Cancelar
               </button>
               {formError && (
-                <span role="alert" className="mr-2 max-w-xs text-xs text-red-300">
+                <span
+                  role="alert"
+                  className="mr-2 max-w-xs text-xs text-red-300"
+                >
                   {formError}
                 </span>
               )}
