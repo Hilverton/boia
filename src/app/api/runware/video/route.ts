@@ -9,12 +9,13 @@ import { getCatalog, getModelSchema, MODEL_ID_PATTERN } from "@/lib/runware/cata
 import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
 import { pickDimensions } from "@/lib/runware/dimensions";
 import { pickVideoSize } from "@/lib/runware/video-size";
-import { extractHandles } from "@/lib/runware/prompt-refs";
+import { describeVideoAttachments, extractHandles } from "@/lib/runware/prompt-refs";
 import { buildReferenceRequest, MAX_PROMPT_HANDLES } from "@/lib/runware/reference-request";
 import {
   removeReferenceObjects,
   uploadReferenceAttachments,
 } from "@/lib/runware/reference-storage";
+import { resolveVideoReferences, type ResolvedVideoReference } from "@/lib/runware/video-references";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { AspectRatio, GenerationReference, RunwareModel } from "@/types";
 
@@ -37,6 +38,8 @@ const videoSchema = z.object({
   resolution: z.string().optional(),
   ignoreMissing: z.boolean().optional().default(false),
   attachments: z.array(z.string()).max(8).optional().default([]),
+  // Ids of the caller's own videos, picked in the gallery as references.
+  referenceVideoIds: z.array(z.uuid()).max(8).optional().default([]),
 });
 
 // A video task can start well after the request, so element image URLs live longer than for images.
@@ -73,6 +76,7 @@ export async function POST(request: Request) {
 
   const { projectId, modelId, prompt, negativePrompt, aspectRatio, ignoreMissing, attachments } =
     parsed.data;
+  const referenceVideoIds = parsed.data.referenceVideoIds;
   if (!validAttachments(attachments)) return jsonError("Imagens anexadas inválidas.", 400);
   if (extractHandles(prompt).length > MAX_PROMPT_HANDLES) {
     return jsonError("Muitos elementos citados no prompt.", 422);
@@ -201,6 +205,21 @@ export async function POST(request: Request) {
     }
   }
 
+  // Videos picked as references are the caller's own generations: the URL comes
+  // from Storage (signed) or the stored remote URL, never from the request body.
+  let referenceVideos: ResolvedVideoReference[] = [];
+  if (referenceVideoIds.length > 0) {
+    const limits = schema.request.inputs.referenceVideos;
+    if (!limits) return jsonError("Este modelo não aceita vídeos de referência.", 422);
+    const resolved = await resolveVideoReferences(user.userId, referenceVideoIds);
+    if (!resolved.ok) return jsonError(resolved.error, resolved.status);
+    if (limits.maxItems !== undefined && resolved.videos.length > limits.maxItems) {
+      return jsonError("Muitos vídeos de referência para este modelo.", 422);
+    }
+    referenceVideos = resolved.videos;
+    positivePrompt += describeVideoAttachments(referenceVideos.length);
+  }
+
   const taskUUID = crypto.randomUUID();
   const task = {
     taskType: "videoInference",
@@ -208,7 +227,16 @@ export async function POST(request: Request) {
     model: model.air,
     positivePrompt,
     ...(negativeForTask !== undefined ? { negativePrompt: negativeForTask } : {}),
-    ...(referenceUrls.length > 0 ? { inputs: { referenceImages: referenceUrls } } : {}),
+    ...(referenceUrls.length > 0 || referenceVideos.length > 0
+      ? {
+          inputs: {
+            ...(referenceUrls.length > 0 ? { referenceImages: referenceUrls } : {}),
+            ...(referenceVideos.length > 0
+              ? { referenceVideos: referenceVideos.map((video) => video.url) }
+              : {}),
+          },
+        }
+      : {}),
     ...(duration !== undefined ? { duration } : {}),
     ...(resolution && !useSize ? { resolution } : { width, height }),
     numberResults: 1,
@@ -222,6 +250,10 @@ export async function POST(request: Request) {
     ...(resolution ? { resolution } : {}),
     ...(width !== undefined ? { width, height } : {}),
     ...(referenceList.length > 0 ? { references: referenceList } : {}),
+    // Video references are the user's own rows; the ids are enough to trace them back.
+    ...(referenceVideos.length > 0
+      ? { referenceVideoIds: referenceVideos.map((video) => video.id) }
+      : {}),
   };
 
   // The row exists before the task is dispatched: a task that Runware accepted (and bills) is

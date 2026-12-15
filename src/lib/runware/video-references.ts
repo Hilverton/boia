@@ -1,0 +1,67 @@
+import "server-only";
+
+import { signPaths } from "@/lib/generations";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+export interface ResolvedVideoReference {
+  id: string;
+  url: string;
+  /** Storage path, when the media was synced to the bucket. */
+  path?: string;
+  label: string;
+}
+
+export type VideoReferenceOutcome =
+  | { ok: true; videos: ResolvedVideoReference[] }
+  | { ok: false; status: number; error: string };
+
+/**
+ * Turns the ids of the user's own video generations into the URLs a model
+ * request needs. The URL is signed from the stored path when there is one, so a
+ * private bucket keeps the video private; the row is always filtered by owner.
+ */
+export async function resolveVideoReferences(
+  userId: string,
+  ids: readonly string[],
+): Promise<VideoReferenceOutcome> {
+  if (ids.length === 0) return { ok: true, videos: [] };
+  const unique = [...new Set(ids)];
+
+  const { data, error } = await createAdminClient()
+    .from("generations")
+    .select("id, video_path, video_url")
+    .in("id", unique)
+    .eq("user_id", userId)
+    .eq("type", "video");
+  if (error) {
+    console.error("runware references: video lookup failed", error.message);
+    return { ok: false, status: 500, error: "Falha na geração." };
+  }
+  if (!data || data.length !== unique.length) {
+    return { ok: false, status: 404, error: "Vídeo de referência não encontrado." };
+  }
+
+  const rows = new Map(data.map((row) => [row.id, row]));
+  const paths = data
+    .map((row) => row.video_path)
+    .filter((path): path is string => typeof path === "string" && path.length > 0);
+  const signed = await signPaths(userId, paths);
+
+  const videos: ResolvedVideoReference[] = [];
+  for (const [index, id] of unique.entries()) {
+    const row = rows.get(id);
+    if (!row) return { ok: false, status: 404, error: "Vídeo de referência não encontrado." };
+    const url = row.video_path ? signed.get(row.video_path) : row.video_url;
+    if (!url) {
+      return { ok: false, status: 422, error: "Vídeo de referência indisponível." };
+    }
+    videos.push({
+      id,
+      url,
+      ...(row.video_path ? { path: row.video_path } : {}),
+      label: `Vídeo ${index + 1}`,
+    });
+  }
+
+  return { ok: true, videos };
+}

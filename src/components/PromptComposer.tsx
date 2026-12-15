@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import {
   Sparkles,
   Sliders,
@@ -52,7 +52,10 @@ import {
 
 interface PoolItem {
   id: string;
+  /** Images are shrunk into a data URL; videos keep the URL of the stored file. */
+  kind: "image" | "video";
   dataUrl: string;
+  videoUrl?: string;
   label: string;
   genId?: string;
 }
@@ -67,6 +70,8 @@ interface PromptComposerProps {
     attachments?: string[],
     video?: { duration?: number; resolution?: string },
     negativePrompt?: string,
+    /** Generations picked as video references (their stored media is signed server-side). */
+    referenceVideoIds?: string[],
   ) => void;
   isGenerating: boolean;
   aspectRatio: AspectRatio;
@@ -81,6 +86,106 @@ interface PromptComposerProps {
   generations: GenerationItem[];
   pendingMention: string | null;
   onMentionConsumed: () => void;
+  /** A finished generation the user picked in the gallery to attach as a reference. */
+  pendingReference: GenerationItem | null;
+  onReferenceConsumed: () => void;
+}
+
+/** First frame of the video as a PNG file: the models take images as references. */
+async function videoFrameFile(blob: Blob, label: string): Promise<File> {
+  const url = URL.createObjectURL(blob);
+  try {
+    const video = document.createElement("video");
+    video.preload = "auto";
+    video.muted = true;
+    video.playsInline = true;
+    video.src = url;
+    await new Promise<void>((resolve, reject) => {
+      video.onloadeddata = () => resolve();
+      video.onerror = () => reject(new Error("video decode failed"));
+    });
+    if (video.videoWidth === 0 || video.videoHeight === 0) {
+      throw new Error("video has no frame");
+    }
+    // A little into the clip: the first frame is often a fade-in.
+    if (Number.isFinite(video.duration) && video.duration > 0.6) {
+      await new Promise<void>((resolve) => {
+        video.onseeked = () => resolve();
+        video.currentTime = 0.5;
+      });
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("canvas unavailable");
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const frame = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!frame) throw new Error("frame unavailable");
+    return new File([frame], `${label} (quadro)`, { type: "image/png" });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** The media of a finished generation as a file, ready to be shrunk and attached. */
+async function generationMediaFile(generation: GenerationItem): Promise<File> {
+  const source = generation.type === "video" ? generation.videoUrl : generation.imageUrl;
+  if (!source) throw new Error("missing media");
+  const response = await fetch(source, { credentials: "omit" });
+  if (!response.ok) throw new Error("fetch failed");
+  const blob = await response.blob();
+  const label = generation.prompt.slice(0, 40) || "Geração";
+  if (generation.type === "video") return videoFrameFile(blob, label);
+  return new File([blob], label, { type: blob.type || "image/png" });
+}
+
+interface AttachMediaContext {
+  addToPool: (items: PoolItem[]) => void;
+  /** `base` undefined appends to the current attachments. */
+  attach: (ids: string[], base?: string[]) => void;
+  poolItemFor: (genId: string) => PoolItem | undefined;
+  constraintError: (dataUrl: string) => string | null;
+  setAttaching: React.Dispatch<React.SetStateAction<number>>;
+  setAttachError: (message: string | null) => void;
+}
+
+/** Stores a generation in the session pool and attaches it (optionally replacing every other). */
+async function attachGeneration(
+  generation: GenerationItem,
+  ctx: AttachMediaContext,
+  replace: boolean,
+): Promise<void> {
+  const known = ctx.poolItemFor(generation.id);
+  if (known) {
+    ctx.attach([known.id], replace ? [] : undefined);
+    return;
+  }
+  ctx.setAttaching((n) => n + 1);
+  try {
+    const file = await generationMediaFile(generation);
+    const dataUrl = await shrinkImage(file);
+    const violation = ctx.constraintError(dataUrl);
+    if (violation) {
+      ctx.setAttachError(violation);
+      return;
+    }
+    const id = crypto.randomUUID();
+    ctx.addToPool([
+      {
+        id,
+        kind: "image",
+        dataUrl,
+        label: file.name || generation.prompt.slice(0, 40) || "Geração",
+        genId: generation.id,
+      },
+    ]);
+    ctx.attach([id], replace ? [] : undefined);
+  } catch {
+    ctx.setAttachError("Não foi possível carregar a mídia gerada.");
+  } finally {
+    ctx.setAttaching((n) => n - 1);
+  }
 }
 
 const ASPECT_RATIOS: { value: AspectRatio; label: string; ratioDisplay: string }[] = [
@@ -117,6 +222,8 @@ export function PromptComposer({
   generations,
   pendingMention,
   onMentionConsumed,
+  pendingReference,
+  onReferenceConsumed,
 }: PromptComposerProps) {
   const [mounted, setMounted] = useState(false);
   const [prompt, setPrompt] = useState("");
@@ -155,7 +262,8 @@ export function PromptComposer({
   const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
+    // Deferred by one microtask: the composer only renders on the client, after hydration.
+    void Promise.resolve().then(() => setMounted(true));
   }, []);
 
   // Auto-resize textarea
@@ -258,28 +366,38 @@ export function PromptComposer({
 
   const referenceInput = schema?.request?.inputs?.referenceImages;
   const attachmentLimit = Math.min(referenceInput?.maxItems ?? MAX_ATTACHMENTS, MAX_ATTACHMENTS);
-  // Only models that declare a reference image input take attachments (image and video).
+  // Only models that declare a reference image input take image attachments.
   const canAttach = !!referenceInput;
+  // Video references are a separate model input: same rules, no byte budget.
+  const videoReferenceInput = schema?.request?.inputs?.referenceVideos;
+  const videoAttachmentLimit = Math.min(
+    videoReferenceInput?.maxItems ?? MAX_ATTACHMENTS,
+    MAX_ATTACHMENTS,
+  );
+  const canAttachVideo = !!videoReferenceInput;
 
-  const addToPool = (items: PoolItem[]) => {
+  const addToPool = useCallback((items: PoolItem[]) => {
     poolRef.current = [...poolRef.current, ...items];
     setPool(poolRef.current);
-  };
+  }, []);
   const setAttached = (ids: string[]) => {
     attachedRef.current = ids;
     setAttachedIds(ids);
   };
 
   /** Constraint message for a shrunk image, or null when it may be attached. */
-  const attachmentConstraintError = (dataUrl: string): string | null => {
-    if (!schema) return null;
-    const facts = imageFactsFromDataUrl(dataUrl);
-    if (!facts) return null;
-    const violations = validateInputImages(schema.constraints, "referenceImages", [facts]);
-    return violations.length > 0
-      ? violations.map((violation) => violation.message).join("; ")
-      : null;
-  };
+  const attachmentConstraintError = useCallback(
+    (dataUrl: string): string | null => {
+      if (!schema) return null;
+      const facts = imageFactsFromDataUrl(dataUrl);
+      if (!facts) return null;
+      const violations = validateInputImages(schema.constraints, "referenceImages", [facts]);
+      return violations.length > 0
+        ? violations.map((violation) => violation.message).join("; ")
+        : null;
+    },
+    [schema],
+  );
 
   /** Shrinks the files into the session pool without attaching them. */
   const storeFiles = async (files: File[]): Promise<{ ids: string[]; error: string | null }> => {
@@ -295,7 +413,7 @@ export function PromptComposer({
           storeError = error;
           continue;
         }
-        items.push({ id: crypto.randomUUID(), dataUrl, label: file.name || "Imagem colada" });
+        items.push({ id: crypto.randomUUID(), kind: "image", dataUrl, label: file.name || "Imagem colada" });
       } catch {
         storeError = "Não foi possível ler uma das imagens.";
       } finally {
@@ -308,38 +426,55 @@ export function PromptComposer({
   };
 
   /** Attaches pool images after `base`, within the model count and the request size limits. */
-  const attachIds = (ids: string[], base: string[] = attachedRef.current) => {
-    const next = [...base];
-    let chars = next.reduce(
-      (sum, id) => sum + (poolRef.current.find((x) => x.id === id)?.dataUrl.length ?? 0),
-      0,
-    );
-    let error: string | null = null;
-    for (const id of ids) {
-      if (next.includes(id)) continue;
-      const item = poolRef.current.find((x) => x.id === id);
-      if (!item) continue;
-      // The pool outlives a model switch: check the current model's limits again.
-      const violation = attachmentConstraintError(item.dataUrl);
-      if (violation) {
-        error = violation;
-        continue;
+  const attachIds = useCallback(
+    (ids: string[], base: string[] = attachedRef.current) => {
+      const next = [...base];
+      let chars = next.reduce(
+        (sum, id) => sum + (poolRef.current.find((x) => x.id === id)?.dataUrl.length ?? 0),
+        0,
+      );
+      let error: string | null = null;
+      for (const id of ids) {
+        if (next.includes(id)) continue;
+        const item = poolRef.current.find((x) => x.id === id);
+        if (!item) continue;
+        if (item.kind === "video") {
+          const videos = next.filter(
+            (attached) => poolRef.current.find((x) => x.id === attached)?.kind === "video",
+          ).length;
+          if (videos >= videoAttachmentLimit) {
+            error = `Máximo de ${videoAttachmentLimit} vídeos para este modelo.`;
+            break;
+          }
+          next.push(id);
+          continue;
+        }
+        // The pool outlives a model switch: check the current model's limits again.
+        const violation = attachmentConstraintError(item.dataUrl);
+        if (violation) {
+          error = violation;
+          continue;
+        }
+        const images = next.filter(
+          (attached) => poolRef.current.find((x) => x.id === attached)?.kind !== "video",
+        ).length;
+        if (images >= attachmentLimit) {
+          error = `Máximo de ${attachmentLimit} imagens para este modelo.`;
+          break;
+        }
+        if (chars + item.dataUrl.length > MAX_ATTACHMENT_CHARS) {
+          error = "As imagens anexadas passam do tamanho máximo.";
+          break;
+        }
+        next.push(id);
+        chars += item.dataUrl.length;
       }
-      if (next.length >= attachmentLimit) {
-        error = `Máximo de ${attachmentLimit} imagens para este modelo.`;
-        break;
-      }
-      if (chars + item.dataUrl.length > MAX_ATTACHMENT_CHARS) {
-        error = "As imagens anexadas passam do tamanho máximo.";
-        break;
-      }
-      next.push(id);
-      chars += item.dataUrl.length;
-    }
-    setAttached(next);
-    if (error) setAttachError(error);
-    return error;
-  };
+      setAttached(next);
+      if (error) setAttachError(error);
+      return error;
+    },
+    [attachmentConstraintError, attachmentLimit, videoAttachmentLimit],
+  );
 
   // Paste, drop and the file picker attach straight away.
   const addFiles = async (files: File[]) => {
@@ -354,6 +489,90 @@ export function PromptComposer({
     const message = [stored.error, attachError].filter(Boolean).join(" ");
     if (message) setAttachError(message);
   };
+
+  // A generation picked in the gallery lands in the composer as a reference. The
+  // state updates run inside the async callback, never while rendering.
+  const handledReferenceRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!pendingReference) {
+      // The parent cleared the request: the same generation can be picked again.
+      handledReferenceRef.current = null;
+      return;
+    }
+    if (handledReferenceRef.current === pendingReference.id) return;
+    // The model schema carries the reference limits: wait for it before attaching.
+    if (schemaLoading) return;
+    handledReferenceRef.current = pendingReference.id;
+    const reference = pendingReference;
+    void (async () => {
+      setAttachError(null);
+      // The same media picked twice reuses the pool entry already stored.
+      const known = poolRef.current.find((x) => x.genId === reference.id);
+      if (known) {
+        attachIds([known.id], []);
+        onReferenceConsumed();
+        return;
+      }
+      if (reference.type === "video") {
+        // Models with a video reference input take the clip itself. The others
+        // (image models) get a frame of it, which is the only thing they take.
+        if (canAttachVideo) {
+          if (!reference.videoUrl) {
+            setAttachError("O vídeo ainda não está disponível.");
+            onReferenceConsumed();
+            return;
+          }
+          const id = crypto.randomUUID();
+          addToPool([
+            {
+              id,
+              kind: "video",
+              dataUrl: "",
+              videoUrl: reference.videoUrl,
+              label: reference.prompt.slice(0, 40) || "Vídeo",
+              genId: reference.id,
+            },
+          ]);
+          attachIds([id], []);
+          onReferenceConsumed();
+          return;
+        }
+        if (!canAttach) {
+          setAttachError("Este modelo não aceita vídeos de referência.");
+          onReferenceConsumed();
+          return;
+        }
+      } else if (!canAttach) {
+        setAttachError("Este modelo não aceita imagens de referência.");
+        onReferenceConsumed();
+        return;
+      }
+      await attachGeneration(
+        reference,
+        {
+          addToPool,
+          attach: (ids, base) => {
+            attachIds(ids, base);
+          },
+          poolItemFor: (genId) => poolRef.current.find((x) => x.genId === genId),
+          constraintError: attachmentConstraintError,
+          setAttaching,
+          setAttachError,
+        },
+        true,
+      );
+      onReferenceConsumed();
+    })();
+  }, [
+    pendingReference,
+    schemaLoading,
+    canAttach,
+    canAttachVideo,
+    onReferenceConsumed,
+    addToPool,
+    attachIds,
+    attachmentConstraintError,
+  ]);
 
   const handlePickerConfirm = async (selection: PickerSelection) => {
     setPicker(null);
@@ -378,29 +597,19 @@ export function PromptComposer({
     }
     attachIds(ids, []);
 
-    // Generated images are fetched and shrunk like an upload.
+    // Generated media is fetched and shrunk like an upload.
     if (missing.length === 0) return;
-    setAttaching((n) => n + missing.length);
     for (const generation of missing) {
-      try {
-        const response = await fetch(generation.imageUrl, { credentials: "omit" });
-        if (!response.ok) throw new Error("fetch failed");
-        const blob = await response.blob();
-        const label = generation.prompt.slice(0, 40) || "Geração";
-        const dataUrl = await shrinkImage(new File([blob], label, { type: blob.type || "image/png" }));
-        const error = attachmentConstraintError(dataUrl);
-        if (error) {
-          setAttachError(error);
-          continue;
-        }
-        const id = crypto.randomUUID();
-        addToPool([{ id, dataUrl, label, genId: generation.id }]);
-        attachIds([id]);
-      } catch {
-        setAttachError("Não foi possível carregar uma das imagens geradas.");
-      } finally {
-        setAttaching((n) => n - 1);
-      }
+      await attachGeneration(generation, {
+        addToPool,
+        attach: (generationIds, base) => {
+          attachIds(generationIds, base);
+        },
+        poolItemFor: (genId) => poolRef.current.find((x) => x.genId === genId),
+        constraintError: attachmentConstraintError,
+        setAttaching,
+        setAttachError,
+      }, false);
     }
   };
 
@@ -499,14 +708,25 @@ export function PromptComposer({
     if (!prompt.trim() || isGenerating || !effectiveModel || attaching > 0) return;
     // Video needs the schema first: duration and resolution depend on the model.
     if (mode === "video" && !videoSpec) return;
+    const imageAttachments = attachments.filter((item) => item.kind === "image");
+    const videoAttachments = attachments.filter((item) => item.kind === "video");
+    // A model switch may drop an input: say so instead of silently sending only part of it.
+    if (imageAttachments.length > 0 && !canAttach) {
+      setAttachError("Este modelo não aceita imagens de referência.");
+      return;
+    }
+    if (videoAttachments.length > 0 && !canAttachVideo) {
+      setAttachError("Este modelo não aceita vídeos de referência.");
+      return;
+    }
     onGenerate(
       prompt.trim(),
       effectiveModel,
       effectiveAspectRatio,
       quality,
       mode === "video" ? 1 : batchCount,
-      canAttach && attachments.length > 0
-        ? attachments.slice(0, attachmentLimit).map((item) => item.dataUrl)
+      canAttach && imageAttachments.length > 0
+        ? imageAttachments.slice(0, attachmentLimit).map((item) => item.dataUrl)
         : undefined,
       mode === "video"
         ? {
@@ -515,6 +735,11 @@ export function PromptComposer({
           }
         : undefined,
       supportsNegativePrompt && negativePrompt.trim() ? negativePrompt.trim() : undefined,
+      canAttachVideo && videoAttachments.length > 0
+        ? videoAttachments
+            .slice(0, videoAttachmentLimit)
+            .flatMap((item) => (item.genId ? [item.genId] : []))
+        : undefined,
     );
     setPrompt("");
     setAttached([]);
@@ -660,20 +885,35 @@ export function PromptComposer({
         )}
 
         {/* Attached images */}
-        {canAttach && (attachments.length > 0 || attaching > 0) && (
+        {(attachments.length > 0 || attaching > 0) && (
           <div className="mb-2 flex flex-wrap items-center gap-2">
             {attachments.map((item, index) => (
               <div
                 key={item.id}
                 className="group relative h-14 w-14 overflow-hidden rounded-lg border border-[#283456] bg-[#060A16]"
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={item.dataUrl} alt={`Imagem anexada ${index + 1}`} className="h-full w-full object-contain" />
+                {item.kind === "video" && item.videoUrl ? (
+                  <video
+                    src={item.videoUrl}
+                    muted
+                    playsInline
+                    preload="metadata"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={item.dataUrl} alt={`Imagem anexada ${index + 1}`} className="h-full w-full object-contain" />
+                )}
+                {item.kind === "video" && (
+                  <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25 text-white">
+                    <Film size={14} />
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => setAttached(attachedRef.current.filter((id) => id !== item.id))}
                   className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 cursor-pointer"
-                  aria-label={`Remover imagem anexada ${index + 1}`}
+                  aria-label={`Remover ${item.kind === "video" ? "vídeo" : "imagem"} anexado ${index + 1}`}
                 >
                   <X size={10} />
                 </button>

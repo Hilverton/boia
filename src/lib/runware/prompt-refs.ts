@@ -135,6 +135,19 @@ export function rewritePrompt(input: {
 }
 
 /**
+ * Sentence appended to the prompt for the videos the user attached directly as
+ * references. They are numbered separately from the images.
+ */
+export function describeVideoAttachments(count: number): string {
+  if (count <= 0) return "";
+  const labels: string[] = [];
+  for (let index = 1; index <= count; index += 1) {
+    labels.push(`Video ${index}`);
+  }
+  return `\n\nReference videos: ${labels.join(" and ")}.`;
+}
+
+/**
  * Sentence appended to the prompt for images the user attached directly (not
  * through an element). They come after the element images in the reference list.
  */

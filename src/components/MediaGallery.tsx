@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Star, Download, Copy, Check, Sparkles, Filter, Ratio, Zap, UserPlus, Play } from "lucide-react";
+import { Star, Download, Copy, Check, Sparkles, Filter, Ratio, Zap, UserPlus, Play, ImagePlus } from "lucide-react";
 import { GenerationItem } from "@/types";
 import { cn } from "@/lib/utils";
 
@@ -26,7 +26,8 @@ interface MediaGalleryProps {
   items: GenerationItem[];
   onSelectItem: (item: GenerationItem) => void;
   onToggleFavorite: (id: string) => void;
-  onRemix: (prompt: string) => void;
+  /** Sends the generated media to the composer as a reference. */
+  onUseAsReference?: (item: GenerationItem) => void;
   onCancelGeneration?: (id: string) => void;
   /** Opens the element creation prefilled from a ready image generation. */
   onMakeElement?: (item: GenerationItem) => void;
@@ -36,7 +37,7 @@ export function MediaGallery({
   items: allItems,
   onSelectItem,
   onToggleFavorite,
-  onRemix,
+  onUseAsReference,
   onCancelGeneration,
   onMakeElement,
 }: MediaGalleryProps) {
@@ -243,16 +244,23 @@ export function MediaGallery({
                       <Star size={14} fill={item.isFavorite ? "currentColor" : "none"} />
                     </button>
 
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onRemix(item.prompt);
-                      }}
-                      className="p-1.5 rounded-lg bg-white/10 hover:bg-[#FF5500] text-white transition-colors"
-                      title="Usar prompt no Estúdio"
-                    >
-                      <Sparkles size={14} />
-                    </button>
+                    {onUseAsReference && item.status === "ready" && (item.imageUrl || item.videoUrl) && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onUseAsReference(item);
+                        }}
+                        className="p-1.5 rounded-lg bg-white/10 hover:bg-[#FF5500] text-white transition-colors"
+                        title={
+                          item.type === "video"
+                            ? "Usar o vídeo como referência (ou um quadro dele)"
+                            : "Usar como referência"
+                        }
+                        aria-label="Usar como referência"
+                      >
+                        <ImagePlus size={14} />
+                      </button>
+                    )}
 
                     {onMakeElement && item.type === "image" && item.status === "ready" && item.imageUrl && (
                       <button

@@ -281,3 +281,13 @@ test("describeAttachments labels the extra images after the element ones", () =>
   );
   assert.equal(describeAttachments("natural", 1, 0), "");
 });
+
+import { describeVideoAttachments } from "./prompt-refs.ts";
+
+test("describeVideoAttachments numbers the clips from one", () => {
+  assert.equal(
+    describeVideoAttachments(2),
+    "\n\nReference videos: Video 1 and Video 2.",
+  );
+  assert.equal(describeVideoAttachments(0), "");
+});

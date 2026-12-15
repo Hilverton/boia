@@ -66,6 +66,8 @@ export function StudioApp() {
   };
   const [elements, setElements] = useState<ElementTag[]>([]);
   const [pendingMention, setPendingMention] = useState<string | null>(null);
+  // Media picked in the gallery to be attached to the next prompt.
+  const [pendingReference, setPendingReference] = useState<GenerationItem | null>(null);
   const [elementSeed, setElementSeed] = useState<{
     imageUrl: string;
     name: string;
@@ -365,6 +367,11 @@ export function StudioApp() {
     setPendingMention(triggerTag);
   };
 
+  const handleUseAsReference = (item: GenerationItem) => {
+    setActiveTab("studio");
+    setPendingReference(item);
+  };
+
   const currentProject = projects.find((p) => p.id === activeProjectId);
 
   // Filter generations based on active context
@@ -473,6 +480,7 @@ export function StudioApp() {
     targetProjectId: string,
     attachments?: string[],
     negativePrompt?: string,
+    referenceVideoIds?: string[],
   ) => {
     try {
       const response = await fetch("/api/runware/video", {
@@ -486,6 +494,7 @@ export function StudioApp() {
           ...(video.duration !== undefined ? { duration: video.duration } : {}),
           ...(video.resolution ? { resolution: video.resolution } : {}),
           ...(attachments && attachments.length > 0 ? { attachments } : {}),
+          ...(referenceVideoIds && referenceVideoIds.length > 0 ? { referenceVideoIds } : {}),
           ...(negativePrompt ? { negativePrompt } : {}),
         }),
       });
@@ -621,6 +630,7 @@ export function StudioApp() {
     attachments?: string[],
     video?: { duration?: number; resolution?: string },
     negativePrompt?: string,
+    referenceVideoIds?: string[],
   ) => {
     setIsGenerating(true);
     setGenerateError(null);
@@ -660,6 +670,7 @@ export function StudioApp() {
         targetProject,
         attachments,
         negativePrompt,
+        referenceVideoIds,
       );
       return;
     }
@@ -788,7 +799,7 @@ export function StudioApp() {
               items={currentProjectGenerations}
               onSelectItem={(item) => setSelectedItem(item)}
               onToggleFavorite={handleToggleFavorite}
-              onRemix={handleRemix}
+              onUseAsReference={handleUseAsReference}
               onCancelGeneration={handleCancelGeneration}
               onMakeElement={handleMakeElement}
             />
@@ -809,6 +820,8 @@ export function StudioApp() {
               generations={generations}
               pendingMention={pendingMention}
               onMentionConsumed={() => setPendingMention(null)}
+              pendingReference={pendingReference}
+              onReferenceConsumed={() => setPendingReference(null)}
             />
           </div>
         )}
@@ -818,7 +831,7 @@ export function StudioApp() {
             items={generations}
             onSelectItem={(item) => setSelectedItem(item)}
             onToggleFavorite={handleToggleFavorite}
-            onRemix={handleRemix}
+            onUseAsReference={handleUseAsReference}
             onMakeElement={handleMakeElement}
           />
         )}
@@ -838,7 +851,7 @@ export function StudioApp() {
             items={generations.filter((g) => g.isFavorite)}
             onSelectItem={(item) => setSelectedItem(item)}
             onToggleFavorite={handleToggleFavorite}
-            onRemix={handleRemix}
+            onUseAsReference={handleUseAsReference}
             onMakeElement={handleMakeElement}
           />
         )}
