@@ -206,6 +206,22 @@ test("buildImageTask: the base payload carries no deliveryMethod, outputFormat o
   assert.equal("outputQuality" in result.task, false);
 });
 
+test("buildImageTask: negativePrompt is added to the task when passed", () => {
+  const result = buildImageTask(input({ negativePrompt: "borrado, marca d'água" }));
+
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.task.negativePrompt, "borrado, marca d'água");
+});
+
+test("buildImageTask: negativePrompt is omitted when absent", () => {
+  const result = buildImageTask(input());
+
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal("negativePrompt" in result.task, false);
+});
+
 test("buildImageTask: exactly maxItems references are accepted", () => {
   const result = buildImageTask(
     input({

@@ -26,6 +26,7 @@ const aspectRatios = Object.keys(STANDARD_SIZES["1K"]) as [AspectRatio, ...Aspec
 const videoSchema = z.object({
   modelId: z.string().regex(MODEL_ID_PATTERN),
   prompt: z.string().trim().min(1).max(4000),
+  negativePrompt: z.string().trim().max(2000).optional(),
   projectId: z.uuid(),
   aspectRatio: z.enum(aspectRatios),
   duration: z.number().int().min(1).max(600).optional(),
@@ -66,7 +67,8 @@ export async function POST(request: Request) {
   const parsed = videoSchema.safeParse(body);
   if (!parsed.success) return jsonError("Dados de geração inválidos.", 400);
 
-  const { projectId, modelId, prompt, aspectRatio, ignoreMissing, attachments } = parsed.data;
+  const { projectId, modelId, prompt, negativePrompt, aspectRatio, ignoreMissing, attachments } =
+    parsed.data;
   if (!validAttachments(attachments)) return jsonError("Imagens anexadas inválidas.", 400);
   if (extractHandles(prompt).length > MAX_PROMPT_HANDLES) {
     return jsonError("Muitos elementos citados no prompt.", 422);
@@ -103,6 +105,10 @@ export async function POST(request: Request) {
     log("runware video: schema unavailable", error);
     return jsonError("Falha na geração.", 502);
   }
+
+  // A schema that does not declare negativePrompt ignores the value silently.
+  const negativeForTask =
+    schema.properties.includes("negativePrompt") && negativePrompt ? negativePrompt : undefined;
 
   const video = schema.video;
   if (!video) return jsonError("Modelo sem suporte a vídeo.", 400);
@@ -176,6 +182,7 @@ export async function POST(request: Request) {
     taskUUID,
     model: model.air,
     positivePrompt,
+    ...(negativeForTask !== undefined ? { negativePrompt: negativeForTask } : {}),
     ...(referenceUrls.length > 0 ? { inputs: { referenceImages: referenceUrls } } : {}),
     ...(duration !== undefined ? { duration } : {}),
     ...(resolution && !useSize ? { resolution } : { width, height }),
@@ -200,6 +207,7 @@ export async function POST(request: Request) {
       project_id: projectId,
       type: "video",
       prompt,
+      negative_prompt: negativeForTask ?? null,
       model_key: modelId,
       air: model.air,
       aspect_ratio: aspectRatio,

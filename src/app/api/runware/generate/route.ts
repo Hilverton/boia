@@ -43,6 +43,7 @@ const generateSchema = z.object({
   projectId: z.uuid(),
   modelId: z.string().regex(MODEL_ID_PATTERN),
   prompt: z.string().trim().min(1).max(4000),
+  negativePrompt: z.string().trim().max(2000).optional(),
   aspectRatio: z.enum(aspectRatios),
   quality: z.enum(["1K", "2K", "4K"]),
   count: z.number().int().min(1).max(4),
@@ -226,6 +227,7 @@ async function generate(
   spec: ModelRequestSpec | null,
   referenceUrls: string[],
   modelQuality: string | undefined,
+  negativePrompt?: string,
 ): Promise<GeneratedImage[]> {
   const deadline = Date.now() + DEADLINE_MS;
   const [width, height] = await resolveDimensions(model.id, aspectRatio, quality);
@@ -240,6 +242,7 @@ async function generate(
     spec: spec ?? emptySpec(),
     referenceUrls,
     ...(modelQuality === undefined ? {} : { modelQuality }),
+    ...(negativePrompt === undefined ? {} : { negativePrompt }),
   });
   if (!built.ok) throw new ImageTaskError(built.reason);
   const task = built.task;
@@ -301,6 +304,7 @@ export async function POST(request: Request) {
     projectId,
     modelId,
     prompt,
+    negativePrompt,
     aspectRatio,
     quality,
     count,
@@ -346,12 +350,20 @@ export async function POST(request: Request) {
     return jsonError("Muitos elementos citados no prompt.", 422);
   }
   let spec: ModelRequestSpec | null = null;
+  let acceptsNegativePrompt = false;
   let positivePrompt = prompt;
   let referenceUrls: string[] = [];
 
-  if (handles.length > 0 || modelQuality !== undefined || attachments.length > 0) {
+  if (
+    handles.length > 0 ||
+    modelQuality !== undefined ||
+    attachments.length > 0 ||
+    negativePrompt !== undefined
+  ) {
     try {
-      spec = (await getModelSchema(modelId)).request;
+      const fullSchema = await getModelSchema(modelId);
+      spec = fullSchema.request;
+      acceptsNegativePrompt = fullSchema.properties.includes("negativePrompt");
     } catch (error) {
       console.error(
         "runware generate: schema unavailable",
@@ -382,6 +394,10 @@ export async function POST(request: Request) {
     referenceUrls = references.referenceUrls;
   }
 
+  // A schema that does not declare negativePrompt ignores the value silently.
+  const negativeForTask =
+    acceptsNegativePrompt && negativePrompt ? negativePrompt : undefined;
+
   try {
     const items = await generate(
       credential.key,
@@ -393,6 +409,7 @@ export async function POST(request: Request) {
       spec,
       referenceUrls,
       modelQuality,
+      negativeForTask,
     );
     if (items.length === 0) return jsonError("Falha na geração.", 502);
 
@@ -417,6 +434,7 @@ export async function POST(request: Request) {
             project_id: projectId,
             type: "image",
             prompt,
+            negative_prompt: negativeForTask ?? null,
             model_key: modelId,
             air: model.air,
             aspect_ratio: aspectRatio,

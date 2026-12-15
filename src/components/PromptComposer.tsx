@@ -32,6 +32,7 @@ import {
   isImageType,
 } from "@/lib/attachments";
 import { extractHandles } from "@/lib/runware/prompt-refs";
+import { nearestAspectRatio, reachableAspectRatios } from "@/lib/runware/dimensions";
 import {
   addHandles,
   applyMention,
@@ -56,6 +57,7 @@ interface PromptComposerProps {
     count: number,
     attachments?: string[],
     video?: { duration?: number; resolution?: string },
+    negativePrompt?: string,
   ) => void;
   isGenerating: boolean;
   aspectRatio: AspectRatio;
@@ -227,6 +229,24 @@ export function PromptComposer({
     (pickedModel && pickedModel.type === mode ? pickedModel : null) ?? models[0] ?? null;
 
   const { schema, loading: schemaLoading } = useRunwareSchema(effectiveModel?.id ?? null);
+
+  // When the model publishes sizes, offer only the ratios the server can actually resolve.
+  // Derived in render (no setState in an effect): switching model narrows the list and the
+  // selected ratio falls back to the closest offered one until the user picks another.
+  const reachable = reachableAspectRatios(schema?.sizes ?? []);
+  const offeredAspectRatios = reachable
+    ? reachable.map((entry) => ({
+        value: entry.aspectRatio,
+        label: ASPECT_RATIOS.find((ar) => ar.value === entry.aspectRatio)?.label ?? entry.aspectRatio,
+        titles: entry.titles,
+      }))
+    : ASPECT_RATIOS.map((ar) => ({ ...ar, titles: [] as string[] }));
+  const effectiveAspectRatio =
+    reachable && !offeredAspectRatios.some((ar) => ar.value === aspectRatio)
+      ? nearestAspectRatio(aspectRatio, offeredAspectRatios.map((ar) => ar.value))
+      : aspectRatio;
+  const supportsNegativePrompt = schema?.properties?.includes("negativePrompt") ?? false;
+
   const referenceInput = schema?.request?.inputs?.referenceImages;
   const attachmentLimit = Math.min(referenceInput?.maxItems ?? MAX_ATTACHMENTS, MAX_ATTACHMENTS);
   // Only models that declare a reference image input take attachments (image and video).
@@ -439,7 +459,7 @@ export function PromptComposer({
     onGenerate(
       prompt.trim(),
       effectiveModel,
-      aspectRatio,
+      effectiveAspectRatio,
       quality,
       mode === "video" ? 1 : batchCount,
       canAttach && attachments.length > 0
@@ -451,6 +471,7 @@ export function PromptComposer({
             ...(videoResolution ? { resolution: videoResolution } : {}),
           }
         : undefined,
+      supportsNegativePrompt && negativePrompt.trim() ? negativePrompt.trim() : undefined,
     );
     setPrompt("");
     setAttached([]);
@@ -715,8 +736,8 @@ export function PromptComposer({
           )}
         </div>
 
-        {/* Advanced Negative Prompt */}
-        {showAdvanced && (
+        {/* Advanced Negative Prompt — only for models that declare it in their schema */}
+        {showAdvanced && supportsNegativePrompt && (
           <div className="mt-2 pt-2 border-t border-[#1B2540] px-3 animate-in fade-in duration-200">
             <label className="text-[11px] font-semibold text-[#97A1BC] block mb-1">
               Prompt Negativo (o que evitar)
@@ -889,7 +910,7 @@ export function PromptComposer({
                 title="Proporção da tela"
               >
                 <Ratio size={13} className="text-[#97A1BC]" />
-                <span className="font-mono">{aspectRatio}</span>
+                <span className="font-mono">{effectiveAspectRatio}</span>
                 <ChevronDown size={11} className="text-[#97A1BC]" />
               </button>
 
@@ -899,7 +920,7 @@ export function PromptComposer({
                   <div className="px-2 py-1 text-[11px] font-semibold text-[#66708E] uppercase tracking-wider">
                     Proporções
                   </div>
-                  {ASPECT_RATIOS.map((ar) => (
+                  {offeredAspectRatios.map((ar) => (
                     <button
                       key={ar.value}
                       type="button"
@@ -909,13 +930,22 @@ export function PromptComposer({
                       }}
                       className={cn(
                         "w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer",
-                        aspectRatio === ar.value
+                        effectiveAspectRatio === ar.value
                           ? "bg-[#FF5500]/15 text-white"
                           : "hover:bg-[#16203A] text-[#EDF1FA]"
                       )}
                     >
-                      <span>{ar.label}</span>
-                      {aspectRatio === ar.value && <Check size={13} className="text-[#FF5500]" />}
+                      <span className="flex flex-col text-left">
+                        <span>{ar.label}</span>
+                        {ar.titles.length > 0 && (
+                          <span className="text-[10px] font-normal text-[#66708E]">
+                            {ar.titles.join(", ")}
+                          </span>
+                        )}
+                      </span>
+                      {effectiveAspectRatio === ar.value && (
+                        <Check size={13} className="text-[#FF5500]" />
+                      )}
                     </button>
                   ))}
                 </div>
@@ -1089,18 +1119,20 @@ export function PromptComposer({
             </div>
             )}
 
-            {/* Advanced Toggle */}
-            <button
-              type="button"
-              onClick={() => setShowAdvanced(!showAdvanced)}
-              className={cn(
-                "flex items-center justify-center h-8 w-8 rounded-xl border border-[#283456] text-[#97A1BC] hover:bg-[#16203A] hover:text-white transition-colors cursor-pointer",
-                showAdvanced && "bg-[#16203A] text-[#FF5500] border-[#FF5500]/40"
-              )}
-              title="Configurações avançadas / Prompt negativo"
-            >
-              <Sliders size={13} />
-            </button>
+            {/* Advanced Toggle — only models that declare negativePrompt have a use for it */}
+            {supportsNegativePrompt && (
+              <button
+                type="button"
+                onClick={() => setShowAdvanced(!showAdvanced)}
+                className={cn(
+                  "flex items-center justify-center h-8 w-8 rounded-xl border border-[#283456] text-[#97A1BC] hover:bg-[#16203A] hover:text-white transition-colors cursor-pointer",
+                  showAdvanced && "bg-[#16203A] text-[#FF5500] border-[#FF5500]/40"
+                )}
+                title="Configurações avançadas / Prompt negativo"
+              >
+                <Sliders size={13} />
+              </button>
+            )}
           </div>
 
           {/* Botão Oficial: GERAR · preço estimado em USD */}

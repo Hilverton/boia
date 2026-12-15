@@ -314,6 +314,7 @@ export function StudioApp() {
     count: number,
     targetProjectId: string,
     attachments?: string[],
+    negativePrompt?: string,
   ) => {
     // Placeholders (one per requested image) show up at once, like a video that is generating.
     const pendingIds = new Set<string>();
@@ -353,6 +354,7 @@ export function StudioApp() {
           count,
           projectId: targetProjectId,
           ...(attachments && attachments.length > 0 ? { attachments } : {}),
+          ...(negativePrompt ? { negativePrompt } : {}),
         }),
       });
       const data = (await response.json().catch(() => null)) as {
@@ -425,6 +427,7 @@ export function StudioApp() {
     video: { duration?: number; resolution?: string },
     targetProjectId: string,
     attachments?: string[],
+    negativePrompt?: string,
   ) => {
     try {
       const response = await fetch("/api/runware/video", {
@@ -438,6 +441,7 @@ export function StudioApp() {
           ...(video.duration !== undefined ? { duration: video.duration } : {}),
           ...(video.resolution ? { resolution: video.resolution } : {}),
           ...(attachments && attachments.length > 0 ? { attachments } : {}),
+          ...(negativePrompt ? { negativePrompt } : {}),
         }),
       });
       const data = (await response.json().catch(() => null)) as {
@@ -563,6 +567,7 @@ export function StudioApp() {
     count: number,
     attachments?: string[],
     video?: { duration?: number; resolution?: string },
+    negativePrompt?: string,
   ) => {
     setIsGenerating(true);
     setGenerateError(null);
@@ -575,7 +580,16 @@ export function StudioApp() {
         setIsGenerating(false);
         return;
       }
-      void generateImage(promptText, model, aspect, selectedQuality, count, targetProject, attachments);
+      void generateImage(
+        promptText,
+        model,
+        aspect,
+        selectedQuality,
+        count,
+        targetProject,
+        attachments,
+        negativePrompt,
+      );
       return;
     }
 
@@ -592,6 +606,7 @@ export function StudioApp() {
         video ?? {},
         targetProject,
         attachments,
+        negativePrompt,
       );
       return;
     }

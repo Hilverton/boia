@@ -478,7 +478,17 @@ export function Sidebar({
           <div className="rounded-xl border border-[#283456] bg-[#0F172C] p-3 shadow-inner">
             <div className="flex items-center justify-between text-xs text-[#97A1BC] mb-1.5">
               <span>Saldo Runware</span>
-              <span className="flex h-2 w-2 rounded-full bg-[#4FD49B] animate-pulse" />
+              <span
+                className={
+                  balanceState === "ready"
+                    ? "flex h-2 w-2 rounded-full bg-[#4FD49B] animate-pulse"
+                    : balanceState === "no-key" || balanceState === "invalid"
+                      ? "flex h-2 w-2 rounded-full bg-[#FF5500]"
+                      : balanceState === "loading"
+                        ? "flex h-2 w-2 rounded-full bg-[#66708E] animate-pulse"
+                        : "flex h-2 w-2 rounded-full bg-[#66708E]"
+                }
+              />
             </div>
             <div className="flex items-baseline justify-between">
               <div className="flex flex-col">

@@ -10,6 +10,7 @@ export interface ImageTaskInput {
   spec: ModelRequestSpec;
   referenceUrls: string[];
   modelQuality?: string;
+  negativePrompt?: string;
 }
 
 export type ImageTaskResult =
@@ -34,6 +35,7 @@ export function buildImageTask(input: ImageTaskInput): ImageTaskResult {
     spec,
     referenceUrls,
     modelQuality,
+    negativePrompt,
   } = input;
 
   const task: Record<string, unknown> = {
@@ -41,6 +43,7 @@ export function buildImageTask(input: ImageTaskInput): ImageTaskResult {
     taskUUID,
     model: air,
     positivePrompt,
+    ...(negativePrompt !== undefined ? { negativePrompt } : {}),
     width,
     height,
     numberResults: count,

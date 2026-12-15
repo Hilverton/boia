@@ -128,7 +128,7 @@ export function HelpPricingView({ onOpenConfig }: HelpPricingViewProps) {
           </div>
           <h3 className="font-bold text-sm text-white">Coloque créditos na sua conta</h3>
           <p className="text-xs text-[#97A1BC] leading-relaxed">
-            Adicione $5 ou $10 diretamente na sua conta da Runware. Não há mensalidades obrigatórias.
+            Adicione créditos diretamente na sua conta da Runware. Não há mensalidades obrigatórias.
           </p>
         </div>
 
