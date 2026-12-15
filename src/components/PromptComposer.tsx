@@ -31,6 +31,8 @@ import {
   MAX_ATTACHMENT_CHARS,
   isImageType,
 } from "@/lib/attachments";
+import { imageFactsFromDataUrl } from "@/lib/image-facts";
+import { validateInputImages } from "@/lib/runware/constraints";
 import { extractHandles } from "@/lib/runware/prompt-refs";
 import { nearestAspectRatio, reachableAspectRatios } from "@/lib/runware/dimensions";
 import {
@@ -261,23 +263,41 @@ export function PromptComposer({
     setAttachedIds(ids);
   };
 
+  /** Constraint message for a shrunk image, or null when it may be attached. */
+  const attachmentConstraintError = (dataUrl: string): string | null => {
+    if (!schema) return null;
+    const facts = imageFactsFromDataUrl(dataUrl);
+    if (!facts) return null;
+    const violations = validateInputImages(schema.constraints, "referenceImages", [facts]);
+    return violations.length > 0
+      ? violations.map((violation) => violation.message).join("; ")
+      : null;
+  };
+
   /** Shrinks the files into the session pool without attaching them. */
-  const storeFiles = async (files: File[]): Promise<string[]> => {
+  const storeFiles = async (files: File[]): Promise<{ ids: string[]; error: string | null }> => {
     const images = files.filter((file) => isImageType(file.type));
     const items: PoolItem[] = [];
+    let storeError: string | null = null;
     setAttaching((n) => n + images.length);
     for (const file of images) {
       try {
         const dataUrl = await shrinkImage(file);
+        const error = attachmentConstraintError(dataUrl);
+        if (error) {
+          storeError = error;
+          continue;
+        }
         items.push({ id: crypto.randomUUID(), dataUrl, label: file.name || "Imagem colada" });
       } catch {
-        setAttachError("Não foi possível ler uma das imagens.");
+        storeError = "Não foi possível ler uma das imagens.";
       } finally {
         setAttaching((n) => n - 1);
       }
     }
     addToPool(items);
-    return items.map((item) => item.id);
+    // The caller shows the error where the user is looking (composer or picker).
+    return { ids: items.map((item) => item.id), error: storeError };
   };
 
   /** Attaches pool images after `base`, within the model count and the request size limits. */
@@ -292,6 +312,12 @@ export function PromptComposer({
       if (next.includes(id)) continue;
       const item = poolRef.current.find((x) => x.id === id);
       if (!item) continue;
+      // The pool outlives a model switch: check the current model's limits again.
+      const violation = attachmentConstraintError(item.dataUrl);
+      if (violation) {
+        error = violation;
+        continue;
+      }
       if (next.length >= attachmentLimit) {
         error = `Máximo de ${attachmentLimit} imagens para este modelo.`;
         break;
@@ -304,7 +330,8 @@ export function PromptComposer({
       chars += item.dataUrl.length;
     }
     setAttached(next);
-    setAttachError(error);
+    if (error) setAttachError(error);
+    return error;
   };
 
   // Paste, drop and the file picker attach straight away.
@@ -315,7 +342,10 @@ export function PromptComposer({
       return;
     }
     setAttachError(null);
-    attachIds(await storeFiles(files));
+    const stored = await storeFiles(files);
+    const attachError = attachIds(stored.ids);
+    const message = [stored.error, attachError].filter(Boolean).join(" ");
+    if (message) setAttachError(message);
   };
 
   const handlePickerConfirm = async (selection: PickerSelection) => {
@@ -327,6 +357,7 @@ export function PromptComposer({
     next = addHandles(next, selection.handles);
     if (next !== prompt) setPrompt(next);
     if (!canAttach) return;
+    setAttachError(null);
 
     const ids = [...selection.uploadIds];
     const missing: GenerationItem[] = [];
@@ -350,6 +381,11 @@ export function PromptComposer({
         const blob = await response.blob();
         const label = generation.prompt.slice(0, 40) || "Geração";
         const dataUrl = await shrinkImage(new File([blob], label, { type: blob.type || "image/png" }));
+        const error = attachmentConstraintError(dataUrl);
+        if (error) {
+          setAttachError(error);
+          continue;
+        }
         const id = crypto.randomUUID();
         addToPool([{ id, dataUrl, label, genId: generation.id }]);
         attachIds([id]);

@@ -1,7 +1,12 @@
 import "server-only";
 
-import type { ModelRequestSpec } from "@/types";
+import { imageFactsFromDataUrl } from "@/lib/image-facts";
+import type { Constraint, ModelRequestSpec } from "@/types";
 
+import {
+  attachmentImageFacts,
+  validateInputImages,
+} from "./constraints";
 import {
   describeAttachments,
   detectConvention,
@@ -27,11 +32,12 @@ export async function buildReferenceRequest(input: {
   prompt: string;
   attachments: readonly string[];
   spec: ModelRequestSpec;
+  constraints: Constraint[];
   ignoreMissing: boolean;
   /** Lifetime of the signed URLs of element images (video tasks may start later). */
   urlTtlSeconds?: number;
 }): Promise<ReferenceOutcome> {
-  const { userId, prompt, attachments, spec, ignoreMissing } = input;
+  const { userId, prompt, attachments, spec, constraints, ignoreMissing } = input;
   const referenceInput = spec.inputs.referenceImages;
   const modelMax = referenceInput?.maxItems ?? null;
   const convention = detectConvention(spec.promptDescription);
@@ -49,6 +55,17 @@ export async function buildReferenceRequest(input: {
     }
     if (modelMax !== null && attachments.length > modelMax) {
       return { ok: false, status: 422, error: "Muitas imagens anexadas para este modelo." };
+    }
+    // Attached images are the only reference images whose bytes/dimensions we know.
+    const facts = attachmentImageFacts(attachments, imageFactsFromDataUrl);
+    const violations = validateInputImages(constraints, "referenceImages", facts);
+    if (violations.length > 0) {
+      return {
+        ok: false,
+        status: 422,
+        error: "Imagem anexada fora dos limites do modelo.",
+        detail: violations.map((violation) => violation.message).join("; "),
+      };
     }
   }
 

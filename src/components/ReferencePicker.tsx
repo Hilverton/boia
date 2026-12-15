@@ -35,7 +35,7 @@ interface ReferencePickerProps {
   generations: GenerationItem[];
   attachedGenerationIds: string[];
   /** Shrinks and stores the files; resolves with the ids of the stored uploads. */
-  onUploadFiles: (files: File[]) => Promise<string[]>;
+  onUploadFiles: (files: File[]) => Promise<{ ids: string[]; error: string | null }>;
   onConfirm: (selection: PickerSelection) => void;
 }
 
@@ -172,15 +172,17 @@ export function ReferencePicker({
     if (images.length === 0) return;
     setUploading(true);
     try {
-      const ids = await onUploadFiles(images);
+      const { ids, error } = await onUploadFiles(images);
+      const baseCount = selUploads.size + selGens.size;
+      const overLimit = baseCount + ids.length > limit;
+      const limitNotice = overLimit ? `Máximo de ${limit} imagens para este modelo.` : null;
+      const message = [error, limitNotice].filter(Boolean).join(" ");
+      if (message) setNotice(message);
       setSelUploads((prev) => {
         const next = new Set(prev);
         let count = next.size + selGens.size;
         for (const id of ids) {
-          if (count >= limit) {
-            setNotice(`Máximo de ${limit} imagens para este modelo.`);
-            break;
-          }
+          if (count >= limit) break;
           next.add(id);
           count += 1;
         }

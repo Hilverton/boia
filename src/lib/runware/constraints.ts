@@ -227,6 +227,18 @@ export function validateInputImages(
 }
 
 /**
+ * Facts for each attachment in order. An attachment whose format could not be
+ * read gets no measured facts, so the validator skips it (and the model decides)
+ * without shifting the position of the other images in violation messages.
+ */
+export function attachmentImageFacts(
+  attachments: readonly string[],
+  factsFromDataUrl: (dataUrl: string) => ImageFacts | null,
+): ImageFacts[] {
+  return attachments.map((attachment) => factsFromDataUrl(attachment) ?? {});
+}
+
+/**
  * Caps an input list at the `maxItems` the model's schema declares and
  * reports whether the result is short of the declared `minItems`.
  */

@@ -20,6 +20,7 @@ import { buildReferenceRequest, MAX_PROMPT_HANDLES } from "@/lib/runware/referen
 import { createAdminClient } from "@/lib/supabase/admin";
 import type {
   AspectRatio,
+  Constraint,
   ModelQuality,
   ModelRequestSpec,
   ModelSizeOption,
@@ -350,6 +351,7 @@ export async function POST(request: Request) {
     return jsonError("Muitos elementos citados no prompt.", 422);
   }
   let spec: ModelRequestSpec | null = null;
+  let constraints: Constraint[] = [];
   let acceptsNegativePrompt = false;
   let positivePrompt = prompt;
   let referenceUrls: string[] = [];
@@ -363,6 +365,7 @@ export async function POST(request: Request) {
     try {
       const fullSchema = await getModelSchema(modelId);
       spec = fullSchema.request;
+      constraints = fullSchema.constraints;
       acceptsNegativePrompt = fullSchema.properties.includes("negativePrompt");
     } catch (error) {
       console.error(
@@ -385,6 +388,7 @@ export async function POST(request: Request) {
       prompt,
       attachments,
       spec,
+      constraints,
       ignoreMissing,
     });
     if (!references.ok) {

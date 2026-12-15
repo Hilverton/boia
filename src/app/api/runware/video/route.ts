@@ -157,6 +157,7 @@ export async function POST(request: Request) {
       prompt,
       attachments,
       spec: schema.request,
+      constraints: schema.constraints,
       ignoreMissing,
       urlTtlSeconds: REFERENCE_URL_TTL_S,
     });
