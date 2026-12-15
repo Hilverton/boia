@@ -9,6 +9,7 @@ import { ImageDetailModal } from "@/components/ImageDetailModal";
 import { RunwareConfigModal } from "@/components/RunwareConfigModal";
 import { HelpPricingView } from "@/components/HelpPricingView";
 import { NewProjectModal } from "@/components/NewProjectModal";
+import { ShareProjectModal } from "@/components/ShareProjectModal";
 import { DeniedModal } from "@/components/DeniedModal";
 import { ElementsView } from "@/components/ElementsView";
 import { CreateElementModal } from "@/components/CreateElementModal";
@@ -51,6 +52,7 @@ export function StudioApp() {
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
   const [renamingProject, setRenamingProject] = useState<ProjectItem | null>(null);
+  const [sharingProject, setSharingProject] = useState<ProjectItem | null>(null);
   const [isDeniedModalOpen, setIsDeniedModalOpen] = useState(false);
 
   // Projects & Elements state
@@ -210,6 +212,70 @@ export function StudioApp() {
     if (activeProjectId === id) setActiveProjectId(null);
     // The server recreates a default project when none is left.
     if (projects.every((p) => p.id === id)) void reloadProjects();
+  };
+
+  /** Pins a project to the top of the list, or unpins it. */
+  const handleTogglePinProject = async (project: ProjectItem, pinned: boolean) => {
+    const previous = projects;
+    setProjects((prev) => {
+      const next = prev.map((p) => (p.id === project.id ? { ...p, pinned } : p));
+      // The pinned ones float to the top of the list.
+      return pinned
+        ? [...next].sort((a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false))
+        : next;
+    });
+    try {
+      const response = await fetch(`/api/projects/${project.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ pinned }),
+      });
+      if (response.ok) return;
+    } catch {
+      // Falls through to the rollback below.
+    }
+    setProjects(previous);
+    setGenerateError("Não foi possível fixar o projeto.");
+  };
+
+  /** Hides a project from the list without deleting it. */
+  const handleArchiveProject = async (project: ProjectItem, archived: boolean) => {
+    const previous = projects;
+    setProjects((prev) => prev.filter((p) => p.id !== project.id));
+    if (activeProjectId === project.id) setActiveProjectId(null);
+    try {
+      const response = await fetch(`/api/projects/${project.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ archived }),
+      });
+      if (response.ok) return;
+    } catch {
+      // Falls through to the rollback below.
+    }
+    setProjects(previous);
+    setGenerateError("Não foi possível ocultar o projeto.");
+  };
+
+  /** Copies a project, with its generations, into a new one. */
+  const handleDuplicateProject = async (project: ProjectItem) => {
+    try {
+      const response = await fetch(`/api/projects/${project.id}/duplicate`, {
+        method: "POST",
+      });
+      const data = (await response.json().catch(() => null)) as {
+        project?: ProjectItem;
+        error?: string;
+      } | null;
+      if (!response.ok || !data?.project) {
+        setGenerateError(data?.error ?? "Não foi possível duplicar o projeto.");
+        return;
+      }
+      setProjects((prev) => [data.project!, ...prev]);
+      setGenerateError(null);
+    } catch {
+      setGenerateError("Não foi possível duplicar o projeto.");
+    }
   };
 
   // Elements are saved on the server. Images picked in the browser are data URLs ("new");
@@ -656,6 +722,10 @@ export function StudioApp() {
         onCreateProject={() => setIsNewProjectModalOpen(true)}
         onDeleteProject={handleDeleteProject}
         onRenameProject={(project) => setRenamingProject(project)}
+        onTogglePinProject={(project, pinned) => void handleTogglePinProject(project, pinned)}
+        onDuplicateProject={(project) => void handleDuplicateProject(project)}
+        onShareProject={(project) => setSharingProject(project)}
+        onArchiveProject={(project, archived) => void handleArchiveProject(project, archived)}
       />
 
       {/* Main Content Area */}
@@ -828,6 +898,14 @@ export function StudioApp() {
           onCreate={handleCreateProject}
           renaming={renamingProject ? { id: renamingProject.id, name: renamingProject.name } : null}
           onRename={handleRenameProject}
+        />
+
+        {/* Share Project Modal */}
+        <ShareProjectModal
+          isOpen={sharingProject !== null}
+          projectId={sharingProject?.id ?? null}
+          projectName={sharingProject?.name ?? ""}
+          onClose={() => setSharingProject(null)}
         />
 
         {/* Denied / Hidden Generations Modal */}

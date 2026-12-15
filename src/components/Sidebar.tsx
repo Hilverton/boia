@@ -17,13 +17,20 @@ import {
   Trash2,
   Edit3,
   Copy,
+  CopyPlus,
   ShieldAlert,
   Folder,
   Check,
+  ExternalLink,
+  EyeOff,
+  Pin,
+  PinOff,
+  Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { UserMenu } from "@/components/auth/UserMenu";
 import { ProjectItem } from "@/types";
+import { projectPath } from "@/lib/project-routes";
 
 export type NavTab =
   | "studio"
@@ -48,6 +55,14 @@ interface SidebarProps {
   onDeleteProject?: (id: string) => void;
   /** Opens the rename modal for this project. */
   onRenameProject?: (project: ProjectItem) => void;
+  /** Pins the project to the top of the list, or unpins it. */
+  onTogglePinProject?: (project: ProjectItem, pinned: boolean) => void;
+  /** Copies the project, with its generations, into a new one. */
+  onDuplicateProject?: (project: ProjectItem) => void;
+  /** Opens the share modal for this project. */
+  onShareProject?: (project: ProjectItem) => void;
+  /** Hides the project from the list without deleting it. */
+  onArchiveProject?: (project: ProjectItem, archived: boolean) => void;
 }
 
 export function Sidebar({
@@ -64,6 +79,10 @@ export function Sidebar({
   onCreateProject,
   onDeleteProject,
   onRenameProject,
+  onTogglePinProject,
+  onDuplicateProject,
+  onShareProject,
+  onArchiveProject,
 }: SidebarProps) {
   const [projectSearch, setProjectSearch] = useState("");
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -111,6 +130,42 @@ export function Sidebar({
     e.stopPropagation();
     setOpenMenuId(null);
     onRenameProject?.(project);
+  };
+
+  const handleOpenInNewTab = (project: ProjectItem, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setOpenMenuId(null);
+    window.open(projectPath(project.id), "_blank", "noopener,noreferrer");
+  };
+
+  const handleTogglePin = (project: ProjectItem, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setOpenMenuId(null);
+    onTogglePinProject?.(project, !project.pinned);
+  };
+
+  const handleDuplicate = (project: ProjectItem, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setOpenMenuId(null);
+    onDuplicateProject?.(project);
+  };
+
+  const handleShare = (project: ProjectItem, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setOpenMenuId(null);
+    onShareProject?.(project);
+  };
+
+  const handleArchive = (project: ProjectItem, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setOpenMenuId(null);
+    if (
+      window.confirm(
+        `Ocultar "${project.name}"?\nO projeto sai da lista, mas continua em Minhas gerações.`
+      )
+    ) {
+      onArchiveProject?.(project, true);
+    }
   };
 
   const handleDelete = (project: ProjectItem, e: React.MouseEvent) => {
@@ -380,15 +435,33 @@ export function Sidebar({
                           {isMenuOpen && (
                             <div
                               ref={menuRef}
-                              className="absolute right-0 top-6 z-50 w-36 rounded-xl border border-[#283456] bg-[#0A1022] p-1 shadow-xl shadow-black/80 animate-in fade-in"
+                              className="absolute right-0 top-6 z-50 w-48 rounded-xl border border-[#283456] bg-[#0A1022] p-1 shadow-xl shadow-black/80 animate-in fade-in"
                               onClick={(e) => e.stopPropagation()}
                             >
+                              <button
+                                onClick={(e) => handleOpenInNewTab(p, e)}
+                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#BAC3DA] hover:bg-[#16203A] hover:text-white transition-colors"
+                              >
+                                <ExternalLink size={13} />
+                                <span>Abrir em nova aba</span>
+                              </button>
+                              <button
+                                onClick={(e) => handleTogglePin(p, e)}
+                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#BAC3DA] hover:bg-[#16203A] hover:text-white transition-colors"
+                              >
+                                {p.pinned ? (
+                                  <PinOff size={13} />
+                                ) : (
+                                  <Pin size={13} />
+                                )}
+                                <span>{p.pinned ? "Desafixar" : "Fixar no topo"}</span>
+                              </button>
                               <button
                                 onClick={(e) => handleRename(p, e)}
                                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#BAC3DA] hover:bg-[#16203A] hover:text-white transition-colors"
                               >
                                 <Edit3 size={13} />
-                                <span>Renomear</span>
+                                <span>Editar nome</span>
                               </button>
                               <button
                                 onClick={(e) => handleCopyLink(p.id, e)}
@@ -406,7 +479,28 @@ export function Sidebar({
                                   </>
                                 )}
                               </button>
+                              <button
+                                onClick={(e) => handleDuplicate(p, e)}
+                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#BAC3DA] hover:bg-[#16203A] hover:text-white transition-colors"
+                              >
+                                <CopyPlus size={13} />
+                                <span>Duplicar</span>
+                              </button>
+                              <button
+                                onClick={(e) => handleShare(p, e)}
+                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#BAC3DA] hover:bg-[#16203A] hover:text-white transition-colors"
+                              >
+                                <Users size={13} />
+                                <span>Compartilhar</span>
+                              </button>
                               <div className="my-1 border-t border-[#1B2540]" />
+                              <button
+                                onClick={(e) => handleArchive(p, e)}
+                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#BAC3DA] hover:bg-[#16203A] hover:text-white transition-colors"
+                              >
+                                <EyeOff size={13} />
+                                <span>Ocultar</span>
+                              </button>
                               <button
                                 onClick={(e) => handleDelete(p, e)}
                                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-rose-400 hover:bg-rose-500/10 transition-colors"

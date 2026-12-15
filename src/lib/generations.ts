@@ -46,6 +46,8 @@ type ProjectSource = {
   id: string;
   name: string;
   is_private: boolean;
+  pinned?: boolean | null;
+  archived?: boolean | null;
   created_at: string | null;
   updated_at: string | null;
   generation_count?: number | null;
@@ -122,6 +124,8 @@ export function toProjectItem(row: ProjectSource, coverUrl?: string | null): Pro
     id: row.id,
     name: row.name,
     isPrivate: row.is_private,
+    pinned: row.pinned ?? false,
+    archived: row.archived ?? false,
     itemsCount: Number(row.generation_count ?? 0),
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
@@ -291,6 +295,7 @@ export async function ensureDefaultProject(userId: string): Promise<void> {
     .select("id")
     .eq("owner_id", userId)
     .eq("hidden", false)
+    .eq("archived", false)
     .limit(1);
 
   if (error) {

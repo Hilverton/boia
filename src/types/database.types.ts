@@ -317,6 +317,7 @@ export type Database = {
       }
       projects: {
         Row: {
+          archived: boolean
           cover_path: string | null
           created_at: string
           hidden: boolean
@@ -324,12 +325,14 @@ export type Database = {
           is_private: boolean
           name: string
           owner_id: string
+          pinned: boolean
           published: boolean
           slug: string | null
           updated_at: string
         }
         ComputedFields: never
         Insert: {
+          archived?: boolean
           cover_path?: string | null
           created_at?: string
           hidden?: boolean
@@ -337,11 +340,13 @@ export type Database = {
           is_private?: boolean
           name: string
           owner_id: string
+          pinned?: boolean
           published?: boolean
           slug?: string | null
           updated_at?: string
         }
         Update: {
+          archived?: boolean
           cover_path?: string | null
           created_at?: string
           hidden?: boolean
@@ -349,6 +354,7 @@ export type Database = {
           is_private?: boolean
           name?: string
           owner_id?: string
+          pinned?: boolean
           published?: boolean
           slug?: string | null
           updated_at?: string
@@ -438,8 +444,75 @@ export type Database = {
       }
     }
     Views: {
+      project_member_directory: {
+        Row: {
+          avatar_url: string | null
+          name: string | null
+          project_id: string | null
+          role: Database["public"]["Enums"]["project_role"] | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "project_members_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "project_summaries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_members_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      project_member_profiles: {
+        Row: {
+          avatar_url: string | null
+          name: string | null
+          project_id: string | null
+          role: Database["public"]["Enums"]["project_role"] | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "project_members_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "project_summaries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_members_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       project_summaries: {
         Row: {
+          archived: boolean | null
           cover_path: string | null
           created_at: string | null
           effective_cover_path: string | null
@@ -450,12 +523,14 @@ export type Database = {
           is_private: boolean | null
           name: string | null
           owner_id: string | null
+          pinned: boolean | null
           published: boolean | null
           slug: string | null
           updated_at: string | null
         }
         ComputedFields: never
         Insert: {
+          archived?: boolean | null
           cover_path?: string | null
           created_at?: string | null
           effective_cover_path?: never
@@ -466,11 +541,13 @@ export type Database = {
           is_private?: boolean | null
           name?: string | null
           owner_id?: string | null
+          pinned?: boolean | null
           published?: boolean | null
           slug?: string | null
           updated_at?: string | null
         }
         Update: {
+          archived?: boolean | null
           cover_path?: string | null
           created_at?: string | null
           effective_cover_path?: never
@@ -481,6 +558,7 @@ export type Database = {
           is_private?: boolean | null
           name?: string | null
           owner_id?: string | null
+          pinned?: boolean | null
           published?: boolean | null
           slug?: string | null
           updated_at?: string | null
@@ -497,6 +575,7 @@ export type Database = {
       }
     }
     Functions: {
+      can_manage_project: { Args: { p_project_id: string }; Returns: boolean }
       can_see_element: { Args: { p_element_id: string }; Returns: boolean }
       is_project_member: { Args: { p_project_id: string }; Returns: boolean }
       is_project_owner: { Args: { p_project_id: string }; Returns: boolean }

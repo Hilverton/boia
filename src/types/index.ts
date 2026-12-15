@@ -92,10 +92,21 @@ export interface GenerationItem {
   references?: GenerationReference[];
 }
 
+export interface ProjectMember {
+  userId: string;
+  name: string;
+  avatarUrl?: string;
+  role: "owner" | "member";
+}
+
 export interface ProjectItem {
   id: string;
   name: string;
   isPrivate: boolean;
+  /** Fixed to the top of the sidebar list. */
+  pinned?: boolean;
+  /** Hidden from the sidebar list but not deleted. */
+  archived?: boolean;
   coverUrl?: string;
   itemsCount: number;
   createdAt: string;

@@ -6,12 +6,22 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
-const renameSchema = z.object({ name: z.string().trim().min(1).max(120) });
+const updateSchema = z.union([
+  z.object({ name: z.string().trim().min(1).max(120) }),
+  z.object({ pinned: z.boolean() }),
+  z.object({ archived: z.boolean() }),
+]);
 
 function jsonError(error: string, status: number) {
   return NextResponse.json({ error }, { status, headers: NO_STORE });
 }
 
+/**
+ * Updates a project the caller owns: rename, pin, archive.
+ *
+ * "Ocultar" (archived) takes the project out of the sidebar list without
+ * deleting anything; "Excluir" is the DELETE handler below.
+ */
 export async function PATCH(request: Request, ctx: RouteContext<"/api/projects/[id]">) {
   const user = await requireUser();
   if (!user) return jsonError("Não autenticado.", 401);
@@ -30,20 +40,20 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/projects/[
   } catch {
     return jsonError("Dados do projeto inválidos.", 400);
   }
-  const parsed = renameSchema.safeParse(body);
+  const parsed = updateSchema.safeParse(body);
   if (!parsed.success) return jsonError("Dados do projeto inválidos.", 400);
 
   const { data, error } = await createAdminClient()
     .from("projects")
-    .update({ name: parsed.data.name })
+    .update(parsed.data)
     .eq("id", id)
     .eq("owner_id", user.userId)
     .eq("hidden", false)
     .select("id");
 
   if (error) {
-    console.error("projects: rename failed", error.message);
-    return jsonError("Não foi possível renomear o projeto.", 500);
+    console.error("projects: update failed", error.message);
+    return jsonError("Não foi possível atualizar o projeto.", 500);
   }
   if (!data || data.length === 0) return jsonError("Projeto não encontrado.", 404);
 
