@@ -1,9 +1,26 @@
 "use client";
 
 import React, { useState } from "react";
-import { Star, Download, Copy, Check, Sparkles, Filter, Ratio, Zap, UserPlus } from "lucide-react";
+import { Star, Download, Copy, Check, Sparkles, Filter, Ratio, Zap, UserPlus, Play } from "lucide-react";
 import { GenerationItem } from "@/types";
 import { cn } from "@/lib/utils";
+
+/** Every row of the gallery has this height; each card's width follows its own aspect ratio. */
+const ROW_HEIGHT_PX = 280;
+
+/** Width / height of a card: real dimensions first, then the chosen aspect ratio. */
+function cardRatio(item: GenerationItem): number {
+  const size = /^(\d+)x(\d+)$/.exec(item.dimensions ?? "");
+  if (size) {
+    const ratio = Number(size[1]) / Number(size[2]);
+    if (Number.isFinite(ratio) && ratio > 0) return ratio;
+  }
+  const known: Record<string, number> = { "16:9": 16 / 9, "9:16": 9 / 16, "4:5": 4 / 5 };
+  if (item.aspectRatio && known[item.aspectRatio]) return known[item.aspectRatio];
+  const parts = /^(\d+):(\d+)$/.exec(item.aspectRatio ?? "");
+  if (parts) return Number(parts[1]) / Number(parts[2]);
+  return item.type === "video" ? 16 / 9 : 1;
+}
 
 interface MediaGalleryProps {
   items: GenerationItem[];
@@ -16,18 +33,22 @@ interface MediaGalleryProps {
 }
 
 export function MediaGallery({
-  items,
+  items: allItems,
   onSelectItem,
   onToggleFavorite,
   onRemix,
   onCancelGeneration,
   onMakeElement,
 }: MediaGalleryProps) {
+  // Counters and totals cover finished generations only. A generation in progress shows its
+  // placeholder until it turns ready (the card then shows the result) or fails (it leaves the list).
+  const items = allItems.filter((item) => item.status === "ready");
   const [filter, setFilter] = useState<"all" | "favorites">("all");
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const filteredItems = items.filter((item) => {
-    if (filter === "favorites") return item.isFavorite;
+  const filteredItems = allItems.filter((item) => {
+    if (item.status === "failed") return false;
+    if (filter === "favorites") return item.status === "ready" && item.isFavorite;
     return true;
   });
 
@@ -88,26 +109,42 @@ export function MediaGallery({
         </div>
       )}
 
-      {/* Masonry / Responsive Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-        {filteredItems.map((item) => (
+      {/* Justified rows: same height everywhere, width follows the aspect ratio. The trailing
+          spacer keeps the last row from stretching. */}
+      <div className="flex flex-wrap gap-3 after:grow-[100] after:content-['']">
+        {filteredItems.map((item) => {
+          const ratio = cardRatio(item);
+          return (
           <div
             key={item.id}
+            style={{
+              height: ROW_HEIGHT_PX,
+              flexGrow: ratio,
+              flexBasis: ratio * ROW_HEIGHT_PX,
+              maxWidth: "100%",
+            }}
+            onMouseEnter={(e) => {
+              // Silent preview only; the detail modal plays the video normally.
+              const video = e.currentTarget.querySelector("video");
+              if (video) void video.play().catch(() => {});
+            }}
+            onMouseLeave={(e) => {
+              const video = e.currentTarget.querySelector("video");
+              if (video) {
+                video.pause();
+                video.currentTime = 0;
+              }
+            }}
             onClick={() => {
               if (!item.pending) onSelectItem(item);
             }}
-            className="group relative cursor-pointer overflow-hidden rounded-2xl border border-[#1B2540] bg-[#0F172C] shadow-lg transition-all duration-300 hover:-translate-y-1 hover:border-[#283456] hover:shadow-2xl hover:shadow-black/70"
+            className="group relative min-w-0 cursor-pointer overflow-hidden rounded-2xl border border-[#1B2540] bg-[#0F172C] shadow-lg transition-all duration-300 hover:-translate-y-1 hover:border-[#283456] hover:shadow-2xl hover:shadow-black/70"
           >
             {/* Image Container */}
-            <div className="relative aspect-auto overflow-hidden bg-[#060A16]">
+            <div className="relative h-full w-full overflow-hidden bg-[#060A16]">
               {(item.type === "video" || item.pending) && item.status !== "ready" ? (
                 <div
-                  className="flex w-full flex-col items-center justify-center gap-2 bg-[#0A1022] px-4 text-center"
-                  style={{
-                    aspectRatio: item.pending
-                      ? { "16:9": "16/9", "9:16": "9/16", "4:5": "4/5" }[item.aspectRatio as string] ?? "1/1"
-                      : "16/9",
-                  }}
+                  className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#0A1022] px-4 text-center"
                 >
                   {item.status === "generating" ? (
                     <>
@@ -140,27 +177,23 @@ export function MediaGallery({
                   loop
                   playsInline
                   preload="metadata"
-                  onMouseEnter={(e) => void e.currentTarget.play().catch(() => {})}
-                  onMouseLeave={(e) => e.currentTarget.pause()}
-                  className="w-full object-cover"
-                  style={{ aspectRatio: "16/9" }}
+                  className="h-full w-full object-cover"
                 />
               ) : (
               <img
                 src={item.imageUrl}
                 alt={item.prompt}
-                className="w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                style={{
-                  aspectRatio:
-                    item.aspectRatio === "16:9"
-                      ? "16/9"
-                      : item.aspectRatio === "9:16"
-                      ? "9/16"
-                      : item.aspectRatio === "4:5"
-                      ? "4/5"
-                      : "1/1",
-                }}
+                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
               />
+              )}
+
+              {/* Play icon: centered on video previews, hidden while the preview plays */}
+              {item.type === "video" && item.status === "ready" && item.videoUrl && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-200 group-hover:opacity-0">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm border border-white/20">
+                    <Play size={20} fill="currentColor" className="ml-0.5" />
+                  </span>
+                </div>
               )}
 
               {/* Top badges */}
@@ -244,7 +277,8 @@ export function MediaGallery({
               )}
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
