@@ -275,6 +275,25 @@ export function StudioApp() {
       }
       setProjects((prev) => [data.project!, ...prev]);
       setGenerateError(null);
+
+      // The copied rows only exist on the server: load them so the copy is not empty
+      // until the next full reload.
+      const generationsResponse = await fetch(
+        `/api/generations?projectId=${data.project.id}`,
+        { cache: "no-store" },
+      );
+      if (!generationsResponse.ok) return;
+      const payload = (await generationsResponse.json().catch(() => null)) as {
+        generations?: GenerationItem[];
+      } | null;
+      if (!Array.isArray(payload?.generations)) return;
+      setGenerations((prev) => {
+        const known = new Set(prev.map((item) => item.id));
+        const added = payload.generations!
+          .filter((item) => !known.has(item.id))
+          .map((item) => ({ ...item, createdAt: formatCreatedAt(item.createdAt) }));
+        return added.length > 0 ? [...added, ...prev] : prev;
+      });
     } catch {
       setGenerateError("Não foi possível duplicar o projeto.");
     }
