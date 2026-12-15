@@ -23,12 +23,11 @@ export function MediaGallery({
   onCancelGeneration,
   onMakeElement,
 }: MediaGalleryProps) {
-  const [filter, setFilter] = useState<"all" | "favorites" | "flux">("all");
+  const [filter, setFilter] = useState<"all" | "favorites">("all");
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const filteredItems = items.filter((item) => {
     if (filter === "favorites") return item.isFavorite;
-    if (filter === "flux") return item.model.toLowerCase().includes("flux");
     return true;
   });
 
@@ -66,17 +65,6 @@ export function MediaGallery({
           >
             <Star size={12} fill={filter === "favorites" ? "currentColor" : "none"} />
             Favoritas ({items.filter((i) => i.isFavorite).length})
-          </button>
-          <button
-            onClick={() => setFilter("flux")}
-            className={cn(
-              "px-3 py-1.5 rounded-lg text-xs font-semibold transition-all",
-              filter === "flux"
-                ? "bg-[#1E2A48] text-[#FF5500] shadow-sm"
-                : "text-[#97A1BC] hover:text-white"
-            )}
-          >
-            FLUX
           </button>
         </div>
 
