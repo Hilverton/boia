@@ -5,6 +5,7 @@ import { STANDARD_SIZES } from "@/data/models";
 import { validAttachments } from "@/lib/attachments";
 import { getRunwareKey, requireUser } from "@/lib/dal";
 import { toGenerationItem, type GenerationSource } from "@/lib/generations";
+import { rateLimit } from "@/lib/rate-limit";
 import { getCatalog, getModelSchema, MODEL_ID_PATTERN } from "@/lib/runware/catalog";
 import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
 import { pickDimensions } from "@/lib/runware/dimensions";
@@ -59,6 +60,17 @@ function log(message: string, error: unknown): void {
 export async function POST(request: Request) {
   const user = await requireUser();
   if (!user) return jsonError("Não autenticado.", 401);
+
+  const limited = rateLimit({ key: `video:${user.userId}`, limit: 12, windowMs: 60_000 });
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: "Muitas gerações em pouco tempo. Tente novamente em instantes." },
+      {
+        status: 429,
+        headers: { ...NO_STORE, "Retry-After": String(limited.retryAfterS) },
+      },
+    );
+  }
 
   // Requiring JSON forces a CORS preflight for cross-site callers.
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
