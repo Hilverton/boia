@@ -381,7 +381,7 @@ Todas com `SECURITY DEFINER SET search_path = public` e `STABLE`. **Não** usar 
 - `FOR UPDATE` SEMPRE com `WITH CHECK`, senão o usuário muda `owner_id`/`user_id` e "transfere" o registro.
 - `REVOKE ALL ON public.runware_credentials FROM anon`; `authenticated` tem **apenas SELECT** (escrita via RPC com `service_role`).
 - **Grants por coluna:** o Supabase concede `ALL` por padrão; a migration revoga tudo e concede o mínimo. `anon` lê de `users` só `id, name, avatar_url` (sem e-mail) e de `generations` só colunas públicas (sem custo, seed, `task_uuid`, `user_id`, URLs da Runware). `authenticated` só atualiza `users.name/avatar_url`. Consequência: **não usar `select *`** em `users` (como `anon`), `generations` (como `anon`) e `runware_credentials` — listar colunas.
-- Membros de um mesmo projeto veem o e-mail uns dos outros (`users_select_shared_project`). Decisão de produto pendente: manter, ou expor só nome/avatar via view.
+- Membros de um mesmo projeto veem só nome e avatar uns dos outros, pela view `project_member_profiles` (migration `0003`). A policy `users_select_shared_project` foi removida: o e-mail nunca é exposto a co-membros.
 - `service_role` bypassa RLS **por design** — usar só no servidor Next.js e em jobs de manutenção. É obrigatório para os RPCs do Vault.
 - As funções `save_runware_key` e `read_runware_key` recebem o `user_id` **do servidor**, depois de `supabase.auth.getUser()` — nunca do body da request.
 - Realtime: se alguma tabela for publicada em `supabase_realtime`, as policies de SELECT continuam valendo. Publicar somente `projects`, `generations` e `project_elements`.
@@ -540,7 +540,7 @@ Caveat: o plaintext continua aparecendo na memória do Next.js no momento da cha
 ### 10.4 Decisões de 2026-12-11
 
 - **Custo só em USD no MVP.** `cost_brl` permanece na tabela, mas fica `NULL`; a UI exibe USD. Conversão para BRL fica para depois (definir fonte da taxa).
-- **E-mail visível entre co-membros de projeto:** mantido (`users_select_shared_project` sem restrição de coluna). Revisitar se o produto passar a aceitar convites por link com desconhecidos.
+- **E-mail entre co-membros de projeto:** decidido em 2026-12-15 que co-membros veem só nome e avatar (view `project_member_profiles`, migration `0003`); o e-mail não é exposto.
 - **Retomada de geração:** a linha em `generations` nasce `generating` com `task_uuid`; a rota `/api/generations/[id]/status` conclui (ver `authentication-plan.md` §6.5.1).
 - **Projeto padrão:** `generate` sem `projectId` cria um "Novo projeto" (`project_id` continua `NOT NULL`).
 
