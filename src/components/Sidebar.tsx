@@ -11,7 +11,6 @@ import {
   Plus,
   Star,
   Shapes,
-  Lock,
   MoreVertical,
   Search,
   Trash2,
@@ -403,14 +402,13 @@ export function Sidebar({
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        {/* Private Badge */}
-                        {p.isPrivate && (
+                        {/* Pinned marker */}
+                        {p.pinned && (
                           <span
-                            className="flex items-center gap-1 rounded bg-[#16203A] px-1.5 py-0.5 text-[9px] text-[#97A1BC] border border-[#283456]"
-                            title="Projeto privado"
+                            title="Projeto fixado no topo"
+                            className="flex items-center text-[#FF5500]"
                           >
-                            <Lock size={9} />
-                            <span>Privado</span>
+                            <Pin size={11} />
                           </span>
                         )}
 
