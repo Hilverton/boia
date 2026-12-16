@@ -85,6 +85,10 @@ export interface GenerationItem {
   dimensions: string;
   seed: number;
   isFavorite?: boolean;
+  /** True once the user downloaded the media. */
+  isDownloaded?: boolean;
+  /** True once the user opened the generation's detail view. */
+  isViewed?: boolean;
   type: ModelMode;
   projectId?: string;
   folderId?: string;

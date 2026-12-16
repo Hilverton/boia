@@ -1,5 +1,6 @@
 import "server-only";
 
+import { activityFlags } from "@/app/api/generations/activity";
 import { ELEMENTS_BUCKET } from "@/lib/elements";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type {
@@ -41,6 +42,8 @@ export type GenerationSource = Pick<
   | "status"
   | "created_at"
   | "params"
+  | "downloaded_at"
+  | "viewed_at"
 >;
 
 type ProjectSource = {
@@ -265,6 +268,7 @@ export function toGenerationItem(
     isFavorite: row.is_favorite,
     type: row.type,
     projectId: row.project_id,
+    ...activityFlags(row),
   };
 
   if (videoUrl) item.videoUrl = videoUrl;

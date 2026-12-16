@@ -112,6 +112,7 @@ export type Database = {
           cost_usd: number | null
           created_at: string
           dimensions: string | null
+          downloaded_at: string | null
           hidden: boolean
           id: string
           image_path: string | null
@@ -132,6 +133,7 @@ export type Database = {
           user_id: string
           video_path: string | null
           video_url: string | null
+          viewed_at: string | null
         }
         ComputedFields: never
         Insert: {
@@ -141,6 +143,7 @@ export type Database = {
           cost_usd?: number | null
           created_at?: string
           dimensions?: string | null
+          downloaded_at?: string | null
           hidden?: boolean
           id?: string
           image_path?: string | null
@@ -161,6 +164,7 @@ export type Database = {
           user_id: string
           video_path?: string | null
           video_url?: string | null
+          viewed_at?: string | null
         }
         Update: {
           air?: string | null
@@ -169,6 +173,7 @@ export type Database = {
           cost_usd?: number | null
           created_at?: string
           dimensions?: string | null
+          downloaded_at?: string | null
           hidden?: boolean
           id?: string
           image_path?: string | null
@@ -189,6 +194,7 @@ export type Database = {
           user_id?: string
           video_path?: string | null
           video_url?: string | null
+          viewed_at?: string | null
         }
         Relationships: [
           {

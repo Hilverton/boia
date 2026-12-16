@@ -8,7 +8,7 @@ import { logError } from "@/lib/safe-log";
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
 const GENERATION_COLUMNS =
-  "prompt, negative_prompt, model_key, air, aspect_ratio, quality, params, status, dimensions, seed, cost_usd, cost_brl, is_favorite, type, image_path, video_path, image_url, video_url, media_synced";
+  "prompt, negative_prompt, model_key, air, aspect_ratio, quality, params, status, dimensions, seed, cost_usd, cost_brl, is_favorite, type, image_path, video_path, image_url, video_url, media_synced, downloaded_at, viewed_at";
 
 function jsonError(error: string, status: number) {
   return NextResponse.json({ error }, { status, headers: NO_STORE });
@@ -93,6 +93,8 @@ export async function POST(
         image_url: row.image_url,
         video_url: row.video_url,
         media_synced: row.media_synced,
+        downloaded_at: row.downloaded_at,
+        viewed_at: row.viewed_at,
         project_id: created.id,
         user_id: user.userId,
       })),
