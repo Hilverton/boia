@@ -269,7 +269,7 @@ export function CreateSkillModal({
           className="flex-1 overflow-y-auto p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 min-h-115"
         >
           {/* LEFT COLUMN: identity, preset prompt and sample materials */}
-          <div className="lg:col-span-7 flex flex-col gap-5">
+          <div className="lg:col-span-7 flex flex-col gap-5 lg:min-h-0">
             <div>
               <label className={labelClass} htmlFor="skill-name">
                 Nome
@@ -309,7 +309,7 @@ export function CreateSkillModal({
               </span>
             </div>
 
-            <div>
+            <div className="flex min-h-0 flex-1 flex-col">
               <label className={labelClass} htmlFor="skill-prompt">
                 Prompt predefinido
               </label>
@@ -317,10 +317,11 @@ export function CreateSkillModal({
                 id="skill-prompt"
                 value={form.presetPrompt}
                 onChange={(event) => setField("presetPrompt", event.target.value)}
-                rows={5}
                 placeholder="O prompt que entra no composer quando você usa a skill."
                 maxLength={SKILL_PROMPT_MAX}
-                className={`${fieldClass} resize-none`}
+                // The field takes the height the materials leave free, so the
+                // prompt is the biggest part of the column.
+                className={`${fieldClass} min-h-56 flex-1 resize-none`}
               />
               <span className={counterClass}>
                 {counterText(form.presetPrompt, SKILL_PROMPT_MAX)}
@@ -513,19 +514,16 @@ export function CreateSkillModal({
               <p className="mb-2 text-[11px] text-[#66708E]">
                 Proporção 16:9, até 10 MB.
               </p>
-              <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-[#1B2540] bg-[#070D1E]">
-                {coverPreview ? (
-                  <img src={coverPreview} alt="Capa da skill" className="h-full w-full object-cover" />
-                ) : savedCoverUrl ? (
-                  <img src={savedCoverUrl} alt="Capa da skill" className="h-full w-full object-cover" />
-                ) : (
-                  <span className="flex h-full w-full items-center justify-center text-xs text-[#66708E]">
-                    Sem capa
-                  </span>
-                )}
-                {/* The remove button also shows for the cover already saved: the
-                    PATCH carries coverDataUrl: null and the route clears it. */}
-                {(coverPreview || savedCoverUrl) && (
+              {coverPreview || savedCoverUrl ? (
+                // A capa já existe: só a pré-visualização e o botão de remover.
+                <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-[#1B2540] bg-[#070D1E]">
+                  <img
+                    src={coverPreview ?? savedCoverUrl ?? ""}
+                    alt="Capa da skill"
+                    className="h-full w-full object-cover"
+                  />
+                  {/* The remove button also shows for the cover already saved: the
+                      PATCH carries coverDataUrl: null and the route clears it. */}
                   <button
                     type="button"
                     onClick={() => setField("coverDataUrl", null)}
@@ -535,11 +533,10 @@ export function CreateSkillModal({
                   >
                     <Trash2 size={13} />
                   </button>
-                )}
-              </div>
-              <div className="mt-2">
+                </div>
+              ) : (
                 <ImagePicker
-                  images={coverPreview ? [{ id: "cover", url: coverPreview }] : []}
+                  images={[]}
                   maxImages={1}
                   emptyLabel="Escolher imagem de capa"
                   addLabel="Escolher capa"
@@ -550,7 +547,7 @@ export function CreateSkillModal({
                   }}
                   onError={(message) => setFormError(message)}
                 />
-              </div>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#1B2540] shrink-0 lg:mt-auto">
