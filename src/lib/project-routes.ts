@@ -15,12 +15,20 @@ export function projectIdFromPath(pathname: string): string | null {
   return match && isProjectId(match[1]) ? match[1] : null;
 }
 
-export type AppTab = "home" | "studio" | "gallery" | "elements" | "favorites" | "help";
+export type AppTab =
+  | "home"
+  | "studio"
+  | "gallery"
+  | "elements"
+  | "skills"
+  | "favorites"
+  | "help";
 
 const TAB_PATHS: Record<Exclude<AppTab, "studio">, string> = {
   home: "/",
   gallery: "/galeria",
   elements: "/elementos",
+  skills: "/skills",
   favorites: "/favoritos",
   help: "/ajuda",
 };

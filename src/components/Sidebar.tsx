@@ -5,6 +5,7 @@ import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog
 import {
   Sparkles,
   LayoutGrid,
+  BookOpen,
   Key,
   HelpCircle,
   ChevronLeft,
@@ -49,6 +50,7 @@ export type NavTab =
   | "studio"
   | "gallery"
   | "elements"
+  | "skills"
   | "favorites"
   | "denied"
   | "help";
@@ -322,6 +324,27 @@ export function Sidebar({
               className={activeTab === "elements" ? "text-[#FF5500]" : "text-[#97A1BC]"}
             />
             {!collapsed && <span>Meus elementos</span>}
+          </button>
+
+          {/* Skills */}
+          <button
+            onClick={() => {
+              onSelectProject(null);
+              setActiveTab("skills");
+            }}
+            title={collapsed ? "Skills" : undefined}
+            className={cn(
+              "w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs md:text-sm transition-all cursor-pointer",
+              activeTab === "skills"
+                ? "bg-[#FF5500]/15 text-white border border-[#FF5500]/40 shadow-sm"
+                : "text-[#97A1BC] hover:bg-[#16203A]/60 hover:text-[#EDF1FA]"
+            )}
+          >
+            <BookOpen
+              size={17}
+              className={activeTab === "skills" ? "text-[#FF5500]" : "text-[#97A1BC]"}
+            />
+            {!collapsed && <span>Skills</span>}
           </button>
 
           {/* Meus favoritos */}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Sidebar, NavTab } from "@/components/Sidebar";
 import { HomeView } from "@/components/HomeView";
@@ -14,6 +14,8 @@ import { ShareProjectModal } from "@/components/ShareProjectModal";
 import { DeniedModal } from "@/components/DeniedModal";
 import { ElementsView } from "@/components/ElementsView";
 import { CreateElementModal } from "@/components/CreateElementModal";
+import { SkillsView } from "@/components/SkillsView";
+import { skillCreateBody, skillPatchBody, type SkillFormValues } from "@/components/CreateSkillModal";
 import { useRunwareAccount } from "@/hooks/useRunwareAccount";
 import { type UiModel } from "@/lib/runware/model-adapter";
 import { projectIdFromPath, projectPath, tabFromPath, tabPath } from "@/lib/project-routes";
@@ -26,6 +28,7 @@ import {
   ModelMode,
   ModelQuality,
   ProjectItem,
+  Skill,
 } from "@/types";
 import {
   Sparkles,
@@ -38,7 +41,9 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 export function StudioApp() {
   // The section lives in the URL too (/galeria, /elementos, /favoritos, /ajuda).
   const activeTab: NavTab = tabFromPath(usePathname());
-  const setActiveTab = (tab: "home" | "studio" | "gallery" | "elements" | "favorites" | "help") => {
+  const setActiveTab = (
+    tab: "home" | "studio" | "gallery" | "elements" | "skills" | "favorites" | "help",
+  ) => {
     // Read the live location: an earlier pushState in the same handler is not in this render yet.
     if (tabFromPath(window.location.pathname) === tab) return;
     window.history.pushState(null, "", tabPath(tab));
@@ -60,6 +65,15 @@ export function StudioApp() {
     if (window.location.pathname !== target) window.history.pushState(null, "", target);
   };
   const [elements, setElements] = useState<ElementTag[]>([]);
+  const [skills, setSkills] = useState<Skill[]>([]);
+  const [skillsLoading, setSkillsLoading] = useState(false);
+  const [skillsError, setSkillsError] = useState<string | null>(null);
+  // Error of an action (delete, save): shown above the grid, which stays.
+  const [skillsActionError, setSkillsActionError] = useState<string | null>(null);
+  // Skill waiting to be applied in the composer (consumed by the composer in S4).
+  const [pendingSkill, setPendingSkill] = useState<Skill | null>(null);
+  // Id of the skill being edited, so the PATCH goes to the right row.
+  const [editingSkillId, setEditingSkillId] = useState<string | null>(null);
   const [pendingMention, setPendingMention] = useState<string | null>(null);
   // Media picked in the gallery to be attached to the next prompt.
   const [pendingReference, setPendingReference] = useState<GenerationItem | null>(null);
@@ -119,6 +133,55 @@ export function StudioApp() {
     };
   }, []);
 
+  // A request was already sent: the effect does not fetch again on its own.
+  // The flag is set when the fetch starts (not only when it succeeds), so a
+  // failing GET does not loop; it is cleared by "Tentar de novo" and when the
+  // section is left.
+  const skillsRequestedRef = useRef(false);
+  const loadSkills = useCallback(async () => {
+    skillsRequestedRef.current = true;
+    setSkillsLoading(true);
+    setSkillsError(null);
+    setSkillsActionError(null);
+    try {
+      const response = await fetch("/api/skills", { cache: "no-store" });
+      const data = (await response.json().catch(() => null)) as {
+        skills?: Skill[];
+        error?: unknown;
+      } | null;
+      if (!response.ok) {
+        setSkillsError(
+          typeof data?.error === "string"
+            ? data.error
+            : "Não foi possível carregar as skills.",
+        );
+        return;
+      }
+      if (Array.isArray(data?.skills)) setSkills(data.skills);
+    } catch {
+      setSkillsError("Não foi possível carregar as skills.");
+    } finally {
+      setSkillsLoading(false);
+    }
+  }, []);
+
+  // The skills list is fetched when the section opens, however it was reached
+  // (URL, refresh, history or the sidebar). The fetch is asynchronous, so the
+  // setState happens after the await and the lint rule is satisfied. The effect
+  // does not depend on `skillsLoading`: the request flag is what stops the loop
+  // when the load fails.
+  useEffect(() => {
+    if (activeTab !== "skills") return;
+    if (skillsRequestedRef.current) return;
+    void loadSkills();
+  }, [activeTab, loadSkills]);
+
+  // Leaving the section releases the request flag: coming back fetches again.
+  useEffect(() => {
+    if (activeTab === "skills") return;
+    skillsRequestedRef.current = false;
+  }, [activeTab]);
+
   // A project that is not in the user list (deleted, someone else) falls back to the root.
   useEffect(() => {
     if (activeProjectId && projects.length > 0 && !projects.some((p) => p.id === activeProjectId)) {
@@ -132,6 +195,12 @@ export function StudioApp() {
       return;
     }
     setActiveTab(tab);
+    // Opening the section loads the list. The effect above covers the other
+    // ways of reaching /skills (URL, refresh, history). The request flag stops
+    // a second fetch when the section is already on screen.
+    if (tab === "skills" && !skillsRequestedRef.current) {
+      void loadSkills();
+    }
   };
 
   const handleSelectProject = (id: string | null) => {
@@ -377,6 +446,81 @@ export function StudioApp() {
   const handleUseElement = (triggerTag: string) => {
     setActiveTab("studio");
     setPendingMention(triggerTag);
+  };
+
+  const saveSkill = async (
+    values: SkillFormValues,
+    method: "POST" | "PATCH",
+    id?: string,
+  ): Promise<{ skill: Skill } | { error: string }> => {
+    const body = method === "PATCH" ? skillPatchBody(values) : skillCreateBody(values);
+    try {
+      const response = await fetch(
+        method === "POST" ? "/api/skills" : `/api/skills/${id}`,
+        {
+          method,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+      const data = (await response.json().catch(() => null)) as {
+        skill?: Skill;
+        error?: unknown;
+      } | null;
+      if (!response.ok || !data?.skill) {
+        return {
+          error:
+            typeof data?.error === "string"
+              ? data.error
+              : "Não foi possível salvar a skill.",
+        };
+      }
+      return { skill: data.skill };
+    } catch {
+      return { error: "Não foi possível salvar a skill." };
+    }
+  };
+
+  const handleCreateSkill = async (values: SkillFormValues): Promise<string | null> => {
+    const result = await saveSkill(values, "POST");
+    if ("error" in result) return result.error;
+    setSkills((prev) => [result.skill, ...prev]);
+    return null;
+  };
+
+  const handleUpdateSkill = async (
+    values: SkillFormValues,
+    id: string,
+  ): Promise<string | null> => {
+    const result = await saveSkill(values, "PATCH", id);
+    if ("error" in result) return result.error;
+    setSkills((prev) =>
+      prev.map((skill) => (skill.id === result.skill.id ? result.skill : skill)),
+    );
+    return null;
+  };
+
+  const handleDeleteSkill = async (id: string) => {
+    // A failed delete is an action error: the grid stays and the message shows
+    // above it. The load error is a different thing (the list could not be read).
+    setSkillsActionError(null);
+    try {
+      const response = await fetch(`/api/skills/${id}`, { method: "DELETE" });
+      if (!response.ok) {
+        setSkillsActionError("Não foi possível excluir a skill.");
+        return;
+      }
+    } catch {
+      setSkillsActionError("Não foi possível excluir a skill.");
+      return;
+    }
+    setSkills((prev) => prev.filter((skill) => skill.id !== id));
+  };
+
+  // "Usar" sends the skill to the composer and opens the studio tab.
+  const handleUseSkill = (skill: Skill) => {
+    setPendingSkill(skill);
+    setActiveTab("studio");
   };
 
   const handleUseAsReference = (item: GenerationItem) => {
@@ -862,6 +1006,8 @@ export function StudioApp() {
               onMentionConsumed={() => setPendingMention(null)}
               pendingReference={pendingReference}
               onReferenceConsumed={() => setPendingReference(null)}
+              pendingSkill={pendingSkill}
+              onPendingSkillConsumed={() => setPendingSkill(null)}
             />
           </HomeView>
         )}
@@ -895,6 +1041,8 @@ export function StudioApp() {
               onMentionConsumed={() => setPendingMention(null)}
               pendingReference={pendingReference}
               onReferenceConsumed={() => setPendingReference(null)}
+              pendingSkill={pendingSkill}
+              onPendingSkillConsumed={() => setPendingSkill(null)}
             />
           </div>
         )}
@@ -916,6 +1064,27 @@ export function StudioApp() {
             onCreateElement={handleCreateElement}
             onUpdateElement={handleUpdateElement}
             onDeleteElement={handleDeleteElement}
+          />
+        )}
+
+        {activeTab === "skills" && (
+          <SkillsView
+            skills={skills}
+            loading={skillsLoading}
+            error={skillsError}
+            actionError={skillsActionError}
+            onDismissActionError={() => setSkillsActionError(null)}
+            onRetry={() => {
+              // "Tentar de novo" releases the request flag and fetches once more.
+              skillsRequestedRef.current = false;
+              void loadSkills();
+            }}
+            onCreateSkill={handleCreateSkill}
+            editingSkillId={editingSkillId}
+            onUpdateSkill={handleUpdateSkill}
+            onDeleteSkill={handleDeleteSkill}
+            onUseSkill={handleUseSkill}
+            onEditingSkillChange={(skill) => setEditingSkillId(skill?.id ?? null)}
           />
         )}
 

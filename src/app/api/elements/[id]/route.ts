@@ -225,6 +225,7 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/elements/[
 
     await removeElementObjects(
       removed.map((image) => image.storage_path),
+      user.userId,
     );
 
     const { data: finalImages, error: finalError } = await admin
@@ -255,7 +256,7 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/elements/[
         .in("storage_path", uploadedPaths);
       if (cleanupError) log("elements: patch row cleanup failed", cleanupError);
     }
-    await removeElementObjects(uploadedPaths);
+    await removeElementObjects(uploadedPaths, user.userId);
     return jsonError("Não foi possível atualizar o elemento.", 500);
   }
 }
@@ -300,7 +301,7 @@ export async function DELETE(_request: Request, ctx: RouteContext<"/api/elements
     return jsonError("Não foi possível excluir o elemento.", 500);
   }
 
-  await removeElementObjects((images ?? []).map((image) => image.storage_path));
+  await removeElementObjects((images ?? []).map((image) => image.storage_path), user.userId);
 
   return NextResponse.json({ ok: true }, { headers: NO_STORE });
 }

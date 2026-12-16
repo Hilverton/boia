@@ -161,7 +161,7 @@ export async function POST(request: Request) {
     }
   } catch (error) {
     log("elements: image save failed", error);
-    await removeElementObjects(uploadedPaths);
+    await removeElementObjects(uploadedPaths, user.userId);
     const { error: deleteError } = await admin
       .from("elements")
       .delete()

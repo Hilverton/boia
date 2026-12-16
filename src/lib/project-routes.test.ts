@@ -28,6 +28,8 @@ import { tabFromPath, tabPath } from "./project-routes.ts";
 test("tabFromPath maps section URLs, the root is home and a project is the studio", () => {
   assert.equal(tabFromPath("/galeria"), "gallery");
   assert.equal(tabFromPath("/elementos/"), "elements");
+  assert.equal(tabFromPath("/skills"), "skills");
+  assert.equal(tabFromPath("/skills/"), "skills");
   assert.equal(tabFromPath("/favoritos"), "favorites");
   assert.equal(tabFromPath("/ajuda"), "help");
   assert.equal(tabFromPath("/"), "home");
@@ -41,6 +43,7 @@ test("tabPath is the inverse of tabFromPath for the tabs that own a URL", () => 
     "home",
     "gallery",
     "elements",
+    "skills",
     "favorites",
     "help",
   ] as const) {
