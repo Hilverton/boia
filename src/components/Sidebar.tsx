@@ -27,6 +27,7 @@ import {
   Pin,
   PinOff,
   Users,
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { UserMenu } from "@/components/auth/UserMenu";
@@ -78,6 +79,9 @@ interface SidebarProps {
   onShareProject?: (project: ProjectItem) => void;
   /** Hides the project from the list without deleting it. */
   onArchiveProject?: (project: ProjectItem, archived: boolean) => void;
+  /** Mobile drawer state (< md). */
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
 }
 
 export function Sidebar({
@@ -98,6 +102,8 @@ export function Sidebar({
   onDuplicateProject,
   onShareProject,
   onArchiveProject,
+  mobileOpen = false,
+  onCloseMobile,
 }: SidebarProps) {
   const [projectSearch, setProjectSearch] = useState("");
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -198,11 +204,26 @@ export function Sidebar({
     setDeleteTarget(null);
   };
 
+  const effectiveCollapsed = collapsed && !mobileOpen;
+
+  const closeMobile = () => {
+    onCloseMobile?.();
+  };
+
   return (
+    <>
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/60 backdrop-blur-xs md:hidden"
+          onClick={closeMobile}
+          aria-hidden="true"
+        />
+      )}
     <aside
       className={cn(
         "fixed left-0 top-0 bottom-0 z-40 flex flex-col border-r border-[#1B2540] bg-[#0A1022]/95 backdrop-blur-md transition-all duration-300",
-        collapsed ? "w-18" : "w-64"
+        mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0",
+        effectiveCollapsed ? "w-64 md:w-18" : "w-64"
       )}
     >
       {/* Brand Header */}
@@ -212,6 +233,7 @@ export function Sidebar({
           onClick={() => {
             onSelectProject(null);
             setActiveTab("home");
+            closeMobile();
           }}
         >
           {/* Official Boia Lifebuoy Icon */}
@@ -232,7 +254,7 @@ export function Sidebar({
             </svg>
           </div>
 
-          {!collapsed && (
+          {!effectiveCollapsed && (
             <div className="flex flex-col">
               <span className="font-extrabold tracking-tight text-lg text-[#F2EDE4] leading-tight">
                 boia
@@ -245,11 +267,22 @@ export function Sidebar({
         </div>
 
         <button
+          type="button"
           onClick={() => setCollapsed(!collapsed)}
-          className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#1B2540] text-[#97A1BC] hover:bg-[#16203A] hover:text-[#EDF1FA] transition-colors cursor-pointer"
+          className="hidden md:flex h-7 w-7 items-center justify-center rounded-lg border border-[#1B2540] text-[#97A1BC] hover:bg-[#16203A] hover:text-[#EDF1FA] transition-colors cursor-pointer"
           title={collapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
+          aria-label={collapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
         >
           {collapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
+        </button>
+
+        <button
+          type="button"
+          onClick={closeMobile}
+          className="flex md:hidden h-7 w-7 items-center justify-center rounded-lg border border-[#1B2540] text-[#97A1BC] hover:bg-[#16203A] hover:text-[#EDF1FA] transition-colors cursor-pointer"
+          aria-label="Fechar menu"
+        >
+          <X size={14} />
         </button>
       </div>
 
@@ -262,8 +295,9 @@ export function Sidebar({
             onClick={() => {
               onSelectProject(null);
               setActiveTab("home");
+              closeMobile();
             }}
-            title={collapsed ? "Início" : undefined}
+            title={effectiveCollapsed ? "Início" : undefined}
             className={cn(
               "w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs md:text-sm transition-all cursor-pointer",
               activeTab === "home"
@@ -277,7 +311,7 @@ export function Sidebar({
                 activeTab === "home" ? "text-[#FF5500]" : "text-[#97A1BC]"
               }
             />
-            {!collapsed && <span>Início</span>}
+            {!effectiveCollapsed && <span>Início</span>}
           </button>
 
           {/* Minhas gerações */}
@@ -285,8 +319,9 @@ export function Sidebar({
             onClick={() => {
               onSelectProject(null);
               setActiveTab("gallery");
+              closeMobile();
             }}
-            title={collapsed ? "Minhas gerações" : undefined}
+            title={effectiveCollapsed ? "Minhas gerações" : undefined}
             className={cn(
               "w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs md:text-sm transition-all cursor-pointer",
               activeTab === "gallery" && activeProjectId === null
@@ -302,7 +337,7 @@ export function Sidebar({
                   : "text-[#97A1BC]"
               }
             />
-            {!collapsed && <span>Minhas gerações</span>}
+            {!effectiveCollapsed && <span>Minhas gerações</span>}
           </button>
 
           {/* Meus elementos */}
@@ -310,8 +345,9 @@ export function Sidebar({
             onClick={() => {
               onSelectProject(null);
               setActiveTab("elements");
+              closeMobile();
             }}
-            title={collapsed ? "Meus elementos" : undefined}
+            title={effectiveCollapsed ? "Meus elementos" : undefined}
             className={cn(
               "w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs md:text-sm transition-all cursor-pointer",
               activeTab === "elements"
@@ -323,7 +359,7 @@ export function Sidebar({
               size={17}
               className={activeTab === "elements" ? "text-[#FF5500]" : "text-[#97A1BC]"}
             />
-            {!collapsed && <span>Meus elementos</span>}
+            {!effectiveCollapsed && <span>Meus elementos</span>}
           </button>
 
           {/* Skills */}
@@ -331,8 +367,9 @@ export function Sidebar({
             onClick={() => {
               onSelectProject(null);
               setActiveTab("skills");
+              closeMobile();
             }}
-            title={collapsed ? "Skills" : undefined}
+            title={effectiveCollapsed ? "Skills" : undefined}
             className={cn(
               "w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs md:text-sm transition-all cursor-pointer",
               activeTab === "skills"
@@ -344,7 +381,7 @@ export function Sidebar({
               size={17}
               className={activeTab === "skills" ? "text-[#FF5500]" : "text-[#97A1BC]"}
             />
-            {!collapsed && <span>Skills</span>}
+            {!effectiveCollapsed && <span>Skills</span>}
           </button>
 
           {/* Meus favoritos */}
@@ -352,8 +389,9 @@ export function Sidebar({
             onClick={() => {
               onSelectProject(null);
               setActiveTab("favorites");
+              closeMobile();
             }}
-            title={collapsed ? "Meus favoritos" : undefined}
+            title={effectiveCollapsed ? "Meus favoritos" : undefined}
             className={cn(
               "w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs md:text-sm transition-all cursor-pointer",
               activeTab === "favorites"
@@ -369,20 +407,23 @@ export function Sidebar({
                   : "text-[#97A1BC]"
               }
             />
-            {!collapsed && <span>Meus favoritos</span>}
+            {!effectiveCollapsed && <span>Meus favoritos</span>}
           </button>
         </nav>
 
         {/* PROJETOS SECTION */}
         <div className="pt-2 border-t border-[#1B2540]/80">
-          {!collapsed ? (
+          {!effectiveCollapsed ? (
             <div className="space-y-2">
               <div className="flex items-center justify-between px-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#97A1BC]">
                   Projetos ({projects.length})
                 </span>
                 <button
-                  onClick={onCreateProject}
+                  onClick={() => {
+                    onCreateProject();
+                    closeMobile();
+                  }}
                   title="Criar novo projeto"
                   className="flex items-center gap-1 text-[11px] font-bold text-[#FF5500] hover:text-[#FF7A2C] transition-colors cursor-pointer"
                 >
@@ -424,6 +465,7 @@ export function Sidebar({
                       onClick={() => {
                         onSelectProject(p.id);
                         setActiveTab("studio");
+                        closeMobile();
                       }}
                     >
                       <div className="flex items-center gap-2.5 min-w-0 pr-1">
@@ -457,7 +499,7 @@ export function Sidebar({
                               setOpenMenuId(isMenuOpen ? null : p.id);
                             }}
                             className={cn(
-                              "p-1 rounded-md text-[#97A1BC] hover:text-white hover:bg-[#1F2C50] transition-colors opacity-0 group-hover:opacity-100",
+                              "p-1 rounded-md text-[#97A1BC] hover:text-white hover:bg-[#1F2C50] transition-colors opacity-70 md:opacity-0 md:group-hover:opacity-100",
                               isMenuOpen && "opacity-100 bg-[#1F2C50]"
                             )}
                             title="Mais opções do projeto"
@@ -586,8 +628,11 @@ export function Sidebar({
         <div className="pt-2 border-t border-[#1B2540]/80 space-y-1">
           {/* Gerações negadas */}
           <button
-            onClick={() => setActiveTab("denied")}
-            title={collapsed ? "Gerações negadas" : undefined}
+            onClick={() => {
+              setActiveTab("denied");
+              closeMobile();
+            }}
+            title={effectiveCollapsed ? "Gerações negadas" : undefined}
             className={cn(
               "w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs transition-all cursor-pointer",
               activeTab === "denied"
@@ -596,13 +641,16 @@ export function Sidebar({
             )}
           >
             <ShieldAlert size={16} />
-            {!collapsed && <span>Gerações negadas</span>}
+            {!effectiveCollapsed && <span>Gerações negadas</span>}
           </button>
 
           {/* Preços & Como funciona */}
           <button
-            onClick={() => setActiveTab("help")}
-            title={collapsed ? "Preços & Como funciona" : undefined}
+            onClick={() => {
+              setActiveTab("help");
+              closeMobile();
+            }}
+            title={effectiveCollapsed ? "Preços & Como funciona" : undefined}
             className={cn(
               "w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs transition-all cursor-pointer",
               activeTab === "help"
@@ -611,14 +659,14 @@ export function Sidebar({
             )}
           >
             <HelpCircle size={16} />
-            {!collapsed && <span>Preços & Como funciona</span>}
+            {!effectiveCollapsed && <span>Preços & Como funciona</span>}
           </button>
         </div>
       </div>
 
       {/* Runware Balance Card */}
       <div className="p-3 border-t border-[#1B2540] shrink-0 bg-[#0A1022]">
-        {!collapsed ? (
+        {!effectiveCollapsed ? (
           <div className="rounded-xl border border-[#283456] bg-[#0F172C] p-3 shadow-inner">
             <div className="flex items-center justify-between text-xs text-[#97A1BC] mb-1.5">
               <span>Saldo Runware</span>
@@ -641,7 +689,10 @@ export function Sidebar({
                 </span>
               </div>
               <button
-                onClick={openConfigModal}
+                onClick={() => {
+                  openConfigModal();
+                  closeMobile();
+                }}
                 className="text-[11px] font-semibold text-[#FF5500] hover:text-[#FF7A2C] transition-colors cursor-pointer"
               >
                 Gerenciar
@@ -653,7 +704,10 @@ export function Sidebar({
           </div>
         ) : (
           <button
-            onClick={openConfigModal}
+            onClick={() => {
+              openConfigModal();
+              closeMobile();
+            }}
             className="flex w-full items-center justify-center py-2 text-xs font-mono font-bold text-[#4FD49B]"
             title={balanceTooltip}
           >
@@ -662,7 +716,7 @@ export function Sidebar({
         )}
       </div>
 
-      <UserMenu collapsed={collapsed} />
+      <UserMenu collapsed={effectiveCollapsed} />
 
       {/* The dialogs live outside the list so closing the menu does not unmount them. */}
       <AlertDialog handle={archiveHandle}>
@@ -709,5 +763,6 @@ export function Sidebar({
         </AlertDialogContent>
       </AlertDialog>
     </aside>
+    </>
   );
 }

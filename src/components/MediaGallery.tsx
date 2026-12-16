@@ -77,7 +77,7 @@ export function MediaGallery({
   };
 
   return (
-    <div className="w-full pb-36">
+    <div className="w-full pb-52 sm:pb-40">
       {/* Top bar: total cost and the Filtrar menu */}
       <div className="flex items-center justify-end mb-6 flex-wrap gap-3">
         <div className="text-xs text-[#97A1BC] font-mono">
@@ -205,14 +205,14 @@ export function MediaGallery({
               )}
 
               {/* Top badges */}
-              <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between pointer-events-none">
-                <span className="flex items-center gap-1 rounded-lg bg-[#060A16]/80 backdrop-blur-md px-2 py-0.5 text-[11px] font-semibold text-white border border-white/10">
-                  <Zap size={11} className="text-[#FF5500]" />
-                  {item.model}
+              <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 pointer-events-none">
+                <span className="flex min-w-0 items-center gap-1 rounded-lg bg-[#060A16]/80 backdrop-blur-md px-2 py-0.5 text-[11px] font-semibold text-white border border-white/10">
+                  <Zap size={11} className="shrink-0 text-[#FF5500]" />
+                  <span className="truncate">{item.model}</span>
                 </span>
 
                 {!item.pending && !isFailed && (
-                  <span className="rounded-lg bg-[#060A16]/80 backdrop-blur-md px-2 py-0.5 text-[11px] font-mono font-bold text-[#4FD49B] border border-white/10">
+                  <span className="shrink-0 rounded-lg bg-[#060A16]/80 backdrop-blur-md px-2 py-0.5 text-[11px] font-mono font-bold text-[#4FD49B] border border-white/10">
                     ${item.cost.toFixed(3)}
                   </span>
                 )}

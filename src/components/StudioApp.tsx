@@ -33,6 +33,7 @@ import {
 import {
   Sparkles,
   Key,
+  Menu,
   X,
 } from "lucide-react";
 
@@ -49,6 +50,7 @@ export function StudioApp() {
     window.history.pushState(null, "", tabPath(tab));
   };
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
   const [renamingProject, setRenamingProject] = useState<ProjectItem | null>(null);
@@ -921,40 +923,82 @@ export function StudioApp() {
         onDuplicateProject={(project) => void handleDuplicateProject(project)}
         onShareProject={(project) => setSharingProject(project)}
         onArchiveProject={(project, archived) => void handleArchiveProject(project, archived)}
+        mobileOpen={mobileSidebarOpen}
+        onCloseMobile={() => setMobileSidebarOpen(false)}
       />
 
       {/* Main Content Area */}
       <main
-        className={`flex-1 min-w-0 min-h-screen transition-all duration-300 p-6 md:p-8 ${
-          sidebarCollapsed ? "ml-18" : "ml-64"
+        className={`flex-1 min-w-0 min-h-screen transition-all duration-300 p-4 sm:p-6 md:p-8 ${
+          sidebarCollapsed ? "md:ml-18" : "md:ml-64"
         }`}
       >
+        {/* Mobile top bar on Home (no page header there) */}
+        {activeTab === "home" && (
+          <div className="mb-4 flex items-center justify-between md:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen(true)}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#283456] bg-[#0F172C] text-[#EDF1FA] hover:bg-[#16203A] cursor-pointer"
+              aria-label="Abrir menu"
+            >
+              <Menu size={18} />
+            </button>
+            <button
+              onClick={() => setIsConfigModalOpen(true)}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#283456] bg-[#0F172C] hover:bg-[#16203A] text-xs font-medium text-[#EDF1FA] transition-colors cursor-pointer"
+              title="Configurar chave da Runware"
+            >
+              <Key size={13} className="text-[#FF5500]" />
+              <span className="font-mono text-[#4FD49B] font-bold">
+                {account.state === "ready" && account.balance !== null
+                  ? `$${account.balance.toFixed(4)}`
+                  : account.state === "loading"
+                    ? "Saldo…"
+                    : account.state === "no-key" || account.state === "invalid"
+                      ? "Conectar"
+                      : "Indisponível"}
+              </span>
+            </button>
+          </div>
+        )}
+
         {/* Top bar with breadcrumbs & Runware status */}
         {activeTab !== "home" && (
-        <header className="flex items-center justify-between pb-6 mb-6 border-b border-[#1B2540]/80">
-          <div>
-            <h1 className="text-xl md:text-2xl font-bold tracking-tight text-[#F2EDE4] flex items-center gap-2">
-              {activeTab === "studio" && (
-                <>
-                  <Sparkles size={22} className="text-[#FF5500]" />
-                  <span>
-                    {activeProjectId && currentProject
-                      ? `Projeto: ${currentProject.name}`
-                      : "Estúdio"}
-                  </span>
-                </>
-              )}
-              {activeTab === "gallery" && <span>Minhas Gerações</span>}
-              {activeTab === "elements" && <span>Meus Elementos</span>}
-              {activeTab === "favorites" && <span>Meus Favoritos</span>}
-              {activeTab === "help" && <span>Como funciona & Preços Runware</span>}
-            </h1>
-            <p className="text-xs text-[#97A1BC] mt-0.5">
-              Pague o preço real de cada geração direto na sua conta da Runware, sem margem por cima.
-            </p>
+        <header className="flex flex-wrap items-center justify-between gap-3 pb-4 sm:pb-6 mb-6 border-b border-[#1B2540]/80">
+          <div className="flex items-start gap-3 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen(true)}
+              className="mt-0.5 flex md:hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#283456] bg-[#0F172C] text-[#EDF1FA] hover:bg-[#16203A] cursor-pointer"
+              aria-label="Abrir menu"
+            >
+              <Menu size={18} />
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-[#F2EDE4] flex items-center gap-2">
+                {activeTab === "studio" && (
+                  <>
+                    <Sparkles size={20} className="shrink-0 text-[#FF5500]" />
+                    <span className="truncate">
+                      {activeProjectId && currentProject
+                        ? `Projeto: ${currentProject.name}`
+                        : "Estúdio"}
+                    </span>
+                  </>
+                )}
+                {activeTab === "gallery" && <span>Minhas Gerações</span>}
+                {activeTab === "elements" && <span>Meus Elementos</span>}
+                {activeTab === "favorites" && <span>Meus Favoritos</span>}
+                {activeTab === "help" && <span>Como funciona & Preços Runware</span>}
+              </h1>
+              <p className="text-xs text-[#97A1BC] mt-0.5">
+                Pague o preço real de cada geração direto na sua conta da Runware, sem margem por cima.
+              </p>
+            </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 shrink-0">
             <button
               onClick={() => setIsConfigModalOpen(true)}
               className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#283456] bg-[#0F172C] hover:bg-[#16203A] text-xs font-medium text-[#EDF1FA] transition-colors cursor-pointer"
@@ -1042,6 +1086,7 @@ export function StudioApp() {
 
             {/* Floating Composer */}
             <PromptComposer
+              floatingOffsetClass={sidebarCollapsed ? "md:left-18" : "md:left-64"}
               onGenerate={handleGenerate}
               isGenerating={isGenerating}
               aspectRatio={aspectRatio}

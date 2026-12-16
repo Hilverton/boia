@@ -195,8 +195,8 @@ export function SkillsView({
 
   return (
     <div className="space-y-6 animate-in fade-in pb-24">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="relative">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+        <div className="relative flex-1 min-w-0 sm:flex-initial">
           <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#66708E]" />
           <input
             type="text"
@@ -204,7 +204,7 @@ export function SkillsView({
             onChange={(event) => setSearchQuery(event.target.value)}
             placeholder="Buscar skills..."
             aria-label="Buscar skills"
-            className="w-40 sm:w-64 pl-8 pr-3 py-1.5 rounded-xl border border-[#283456] bg-[#0A1022] text-xs text-[#EDF1FA] placeholder-[#66708E] outline-none focus:border-[#FF5500]/70 transition-colors"
+            className="w-full sm:w-64 pl-8 pr-3 py-1.5 rounded-xl border border-[#283456] bg-[#0A1022] text-xs text-[#EDF1FA] placeholder-[#66708E] outline-none focus:border-[#FF5500]/70 transition-colors"
           />
         </div>
 
@@ -212,7 +212,7 @@ export function SkillsView({
           type="button"
           onClick={handleOpenCreate}
           disabled={loading}
-          className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#FF5500] hover:bg-[#FF6A1A] text-xs font-bold text-white shadow-lg shadow-[#FF5500]/25 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+          className="flex shrink-0 items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#FF5500] hover:bg-[#FF6A1A] text-xs font-bold text-white shadow-lg shadow-[#FF5500]/25 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
         >
           <Plus size={15} />
           <span>Criar skill</span>

@@ -343,11 +343,11 @@ export function CreateElementModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-270 rounded-2xl border border-[#283456] bg-[#0A1022] shadow-2xl shadow-black/90 overflow-hidden flex flex-col max-h-[90vh]"
+        className="relative w-full max-w-270 rounded-2xl border border-[#283456] bg-[#0A1022] shadow-2xl shadow-black/90 overflow-hidden flex flex-col max-h-[95vh]"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -368,7 +368,7 @@ export function CreateElementModal({
         </div>
 
         {/* Modal Body - 2 Columns */}
-        <div className="flex-1 overflow-y-auto p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 min-h-115">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 lg:min-h-115">
           {/* LEFT COLUMN: Visual Dropzone & Preview (7 cols) */}
           <div className="lg:col-span-7 flex flex-col rounded-2xl border border-[#1B2540] bg-[#060A16] p-3.5 overflow-hidden">
             {/* Hidden File Input */}
@@ -391,7 +391,7 @@ export function CreateElementModal({
               }}
               onDragLeave={() => setIsDragOver(false)}
               onDrop={handleDrop}
-              className={`relative flex-1 min-h-75 lg:min-h-90 rounded-xl flex items-center justify-center overflow-hidden transition-all select-none ${
+              className={`relative flex-1 min-h-52 sm:min-h-75 lg:min-h-90 rounded-xl flex items-center justify-center overflow-hidden transition-all select-none ${
                 isDragOver
                   ? "border-2 border-dashed border-[#FF5500] bg-[#FF5500]/10"
                   : "border border-[#1B2540]/60 bg-[#070D1E]"
@@ -640,7 +640,7 @@ export function CreateElementModal({
             </div>
 
             {/* Footer Buttons */}
-            <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#1B2540] shrink-0">
+            <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 pt-4 border-t border-[#1B2540] shrink-0">
               {editingElement && onDelete && (
                 <AlertDialog>
                   <AlertDialogTrigger

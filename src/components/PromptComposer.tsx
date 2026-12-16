@@ -112,6 +112,8 @@ interface PromptComposerProps {
   inline?: boolean;
   /** One-row layout with the mode rail on the left, as on the home page. */
   compact?: boolean;
+  /** Left offset class on desktop when floating beside the sidebar. */
+  floatingOffsetClass?: string;
 }
 
 /** First frame of the video as a PNG file: the models take images as references. */
@@ -251,6 +253,7 @@ export function PromptComposer({
   onReferenceConsumed,
   inline = false,
   compact = false,
+  floatingOffsetClass,
 }: PromptComposerProps) {
   const [mounted, setMounted] = useState(false);
   const [prompt, setPrompt] = useState("");
@@ -1169,7 +1172,10 @@ export function PromptComposer({
       className={
         inline
           ? "w-full max-w-[980px]"
-          : "fixed bottom-6 left-1/2 -translate-x-1/2 z-30 w-full max-w-[980px] px-4"
+          : cn(
+              "fixed bottom-3 sm:bottom-6 left-0 right-0 z-30 px-3 sm:px-4 pointer-events-none transition-all duration-300",
+              floatingOffsetClass,
+            )
       }
       suppressHydrationWarning
       data-dashlane-ignore="true"
@@ -1177,6 +1183,7 @@ export function PromptComposer({
       data-lpignore="true"
       data-1p-ignore="true"
     >
+      <div className={inline ? undefined : "mx-auto w-full max-w-[980px] pointer-events-auto"}>
       <div
         onDragOver={(e) => {
           if (canAttach && Array.from(e.dataTransfer.types).includes("Files")) {
@@ -1418,7 +1425,7 @@ export function PromptComposer({
             <div
               role="listbox"
               aria-label="Elementos para citar"
-              className="absolute bottom-full left-0 mb-2 w-72 max-h-64 overflow-y-auto rounded-xl border border-[#1B2540] bg-[#0A1022] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150"
+              className="absolute bottom-full left-0 mb-2 w-72 max-w-[calc(100vw-2.5rem)] max-h-64 overflow-y-auto rounded-xl border border-[#1B2540] bg-[#0A1022] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150"
             >
               {mentionCandidates.map((candidate, index) => {
                 const thumb =
@@ -1545,7 +1552,7 @@ export function PromptComposer({
             </button>
 
             {/* Model Selector Pill */}
-            <div className="relative">
+            <div className="sm:relative">
               <button
                 type="button"
                 onClick={() => {
@@ -1554,21 +1561,21 @@ export function PromptComposer({
                   setShowQualityMenu(false);
                   setShowSkillMenu(false);
                 }}
-                className="flex items-center gap-1.5 h-8 px-3 rounded-xl border border-[#283456] bg-[#16203A]/70 text-xs font-medium text-[#EDF1FA] hover:bg-[#1E2A48] hover:border-[#FF5500]/50 transition-all cursor-pointer"
+                className="flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-xl border border-[#283456] bg-[#16203A]/70 text-xs font-medium text-[#EDF1FA] hover:bg-[#1E2A48] hover:border-[#FF5500]/50 transition-all cursor-pointer"
                 title="Escolher modelo de IA"
               >
-                <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5500]/20 text-[10px] font-bold text-[#FF5500]">
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#FF5500]/20 text-[10px] font-bold text-[#FF5500]">
                   {effectiveModel ? effectiveModel.creator.charAt(0) : "?"}
                 </span>
-                <span className="font-semibold">
+                <span className="font-semibold max-w-[140px] sm:max-w-none truncate">
                   {effectiveModel ? effectiveModel.name : "Selecionar modelo"}
                 </span>
-                <ChevronDown size={11} className="text-[#97A1BC]" />
+                <ChevronDown size={11} className="shrink-0 text-[#97A1BC]" />
               </button>
 
               {/* Model Dropdown */}
               {showModelMenu && (
-                <div className="absolute bottom-full left-0 mb-2 w-84 sm:w-96 rounded-xl border border-[#283456] bg-[#0F172C] p-2 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 max-h-96 flex flex-col">
+                <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-96 rounded-xl border border-[#283456] bg-[#0F172C] p-2 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 max-h-80 sm:max-h-96 flex flex-col">
                   {/* Dropdown Header */}
                   <div className="px-2 pb-2 text-[11px] font-semibold text-[#66708E] uppercase tracking-wider flex items-center justify-between border-b border-[#1B2540]">
                     <span>Modelos ({mode === "image" ? "Imagem" : "Vídeo"})</span>
@@ -1664,7 +1671,7 @@ export function PromptComposer({
             </div>
 
             {/* Aspect Ratio Selector Pill */}
-            <div className="relative">
+            <div className="sm:relative">
               <button
                 type="button"
                 onClick={() => {
@@ -1683,7 +1690,7 @@ export function PromptComposer({
 
               {/* Aspect Ratio Dropdown */}
               {showAspectMenu && (
-                <div className="absolute bottom-full left-0 mb-2 w-60 rounded-xl border border-[#283456] bg-[#0F172C] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
+                <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-60 rounded-xl border border-[#283456] bg-[#0F172C] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 max-h-72 overflow-y-auto">
                   <div className="px-2 py-1 text-[11px] font-semibold text-[#66708E] uppercase tracking-wider">
                     Proporções
                   </div>
@@ -1721,7 +1728,7 @@ export function PromptComposer({
 
             {/* Quality Selector Pill (Imagem) */}
             {mode === "image" && (
-              <div className="relative">
+              <div className="sm:relative">
                 <button
                   type="button"
                   onClick={() => {
@@ -1739,7 +1746,7 @@ export function PromptComposer({
 
                 {/* Quality Dropdown */}
                 {showQualityMenu && (
-                  <div className="absolute bottom-full left-0 mb-2 w-52 rounded-xl border border-[#283456] bg-[#0F172C] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
+                  <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-52 rounded-xl border border-[#283456] bg-[#0F172C] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
                     <div className="px-2 py-1 text-[11px] font-semibold text-[#66708E] uppercase tracking-wider">
                       Resolução
                     </div>
@@ -1772,7 +1779,7 @@ export function PromptComposer({
 
             {/* Video options (duration / resolution), from the model schema */}
             {mode === "video" && videoSpec && (
-              <div className="relative">
+              <div className="sm:relative">
                 <button
                   type="button"
                   onClick={() => {
@@ -1794,7 +1801,7 @@ export function PromptComposer({
                 </button>
 
                 {showVideoMenu && effectiveModel && (
-                  <div className="absolute bottom-full left-0 mb-2 w-60 rounded-xl border border-[#283456] bg-[#0F172C] p-2.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
+                  <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-60 rounded-xl border border-[#283456] bg-[#0F172C] p-2.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
                     {durationSpec && (
                       <div className="mb-2">
                         <div className="flex items-center justify-between px-0.5 pb-1 text-[11px] font-semibold text-[#66708E] tracking-wider">
@@ -1917,7 +1924,7 @@ export function PromptComposer({
             onClick={() => handleSubmit()}
             disabled={!prompt.trim() || isGenerating || !effectiveModel}
             className={cn(
-              "flex flex-col items-center justify-center h-10 px-4 rounded-xl font-bold text-xs uppercase tracking-wider fire-button disabled:opacity-40 disabled:pointer-events-none select-none cursor-pointer min-w-[170px]"
+              "flex flex-col items-center justify-center h-10 px-4 rounded-xl font-bold text-xs uppercase tracking-wider fire-button disabled:opacity-40 disabled:pointer-events-none select-none cursor-pointer w-full sm:w-auto sm:min-w-[170px]"
             )}
             title={effectiveModel ? `Gera pela ${effectiveModel.creator}` : "Selecione um modelo"}
           >
@@ -1979,6 +1986,7 @@ export function PromptComposer({
             }}
           />
         )}
+      </div>
       </div>
 
       {picker && (

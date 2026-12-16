@@ -240,7 +240,7 @@ export function ReferencePicker({
   // "fixed" overlay relative to the composer instead of the viewport.
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-2 sm:p-4 backdrop-blur-sm"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -249,11 +249,11 @@ export function ReferencePicker({
         role="dialog"
         aria-modal="true"
         aria-label="Escolher referências"
-        className="flex h-[min(720px,88vh)] w-full max-w-260 flex-col overflow-hidden rounded-2xl border border-[#283456] bg-[#0A1022] shadow-2xl"
+        className="flex h-[min(720px,92vh)] sm:h-[min(720px,88vh)] w-full max-w-260 flex-col overflow-hidden rounded-2xl border border-[#283456] bg-[#0A1022] shadow-2xl"
       >
         {/* Tabs + search */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1B2540] px-4 py-3">
-          <div className="flex items-center gap-1" role="tablist">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 border-b border-[#1B2540] px-3 sm:px-4 py-3">
+          <div className="flex items-center gap-1 overflow-x-auto max-w-full" role="tablist">
             {TABS.map((item) => {
               const disabled = imageTabsDisabled && item.id !== "elements";
               return (
@@ -276,14 +276,14 @@ export function ReferencePicker({
               );
             })}
           </div>
-          <div className="flex items-center gap-2">
-            <label className="relative">
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <label className="relative flex-1 min-w-0 sm:flex-initial">
               <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#66708E]" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={tab === "elements" ? "Buscar elemento" : "Buscar"}
-                className="h-8 w-52 rounded-lg border border-[#283456] bg-[#060A16] pl-8 pr-2 text-xs text-white placeholder-[#66708E] focus:border-[#FF5500] focus:outline-none"
+                className="h-8 w-full sm:w-52 rounded-lg border border-[#283456] bg-[#060A16] pl-8 pr-2 text-xs text-white placeholder-[#66708E] focus:border-[#FF5500] focus:outline-none"
               />
             </label>
             <Select
@@ -324,16 +324,16 @@ export function ReferencePicker({
         )}
 
         {/* Body */}
-        <div className="flex min-h-0 flex-1">
+        <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
           {tab === "elements" && (
-            <nav className="w-44 shrink-0 space-y-1 border-r border-[#1B2540] p-3">
+            <nav className="flex w-full sm:w-44 shrink-0 sm:flex-col gap-1 overflow-x-auto border-b sm:border-b-0 sm:border-r border-[#1B2540] p-2 sm:p-3">
               {KIND_FILTERS.map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
                   type="button"
                   onClick={() => setKind(id)}
                   className={cn(
-                    "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm cursor-pointer",
+                    "flex shrink-0 sm:w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs sm:text-sm cursor-pointer",
                     kind === id ? "bg-[#16203A] text-white" : "text-[#97A1BC] hover:bg-[#101A33] hover:text-white",
                   )}
                 >
