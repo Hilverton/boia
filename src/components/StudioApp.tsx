@@ -978,6 +978,23 @@ export function StudioApp() {
         </header>
         )}
 
+        {/* Page-level generation / action error banner */}
+        {generateError && (
+          <div role="alert" className="mb-6">
+            <div className="flex items-start gap-3 rounded-xl border border-red-500/30 bg-[#0F172C] px-4 py-3 text-xs text-red-300 shadow-lg shadow-black/40">
+              <span className="flex-1 break-words">{generateError}</span>
+              <button
+                type="button"
+                onClick={() => setGenerateError(null)}
+                className="rounded-md p-0.5 text-[#97A1BC] hover:text-white transition-colors cursor-pointer"
+                aria-label="Fechar aviso"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Tab Views */}
         {activeTab === "home" && (
           <HomeView
@@ -1101,25 +1118,6 @@ export function StudioApp() {
 
         {activeTab === "help" && (
           <HelpPricingView onOpenConfig={() => setIsConfigModalOpen(true)} />
-        )}
-
-        {generateError && (
-          <div
-            role="alert"
-            className="fixed bottom-32 left-1/2 -translate-x-1/2 z-30 w-full max-w-3xl px-4"
-          >
-            <div className="flex items-start gap-3 rounded-xl border border-red-500/30 bg-[#0F172C] px-4 py-3 text-xs text-red-300 shadow-2xl shadow-black/60">
-              <span className="flex-1 break-words">{generateError}</span>
-              <button
-                type="button"
-                onClick={() => setGenerateError(null)}
-                className="rounded-md p-0.5 text-[#97A1BC] hover:text-white transition-colors cursor-pointer"
-                aria-label="Fechar aviso"
-              >
-                <X size={14} />
-              </button>
-            </div>
-          </div>
         )}
 
         {/* Lightbox Modal */}
