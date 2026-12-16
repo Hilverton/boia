@@ -16,6 +16,14 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ImagePicker, type PickedImage } from "@/components/ImagePicker";
 import {
   SKILL_MATERIALS_MAX,
@@ -50,6 +58,11 @@ export interface SkillFormValues {
   /** Capa: data URL nova, null = remover, undefined = manter. */
   coverDataUrl?: string | null;
 }
+
+const OUTPUT_TYPE_ITEMS = [
+  { value: "image", label: "Imagem" },
+  { value: "video", label: "Vídeo" },
+] as const satisfies ReadonlyArray<{ value: "image" | "video"; label: string }>;
 
 interface CreateSkillModalProps {
   isOpen: boolean;
@@ -240,11 +253,11 @@ export function CreateSkillModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
       onClick={handleClose}
     >
       <div
-        className="relative w-full max-w-270 rounded-2xl border border-[#283456] bg-[#0A1022] shadow-2xl shadow-black/90 overflow-hidden flex flex-col max-h-[90vh]"
+        className="relative w-full max-w-270 rounded-2xl border border-[#283456] bg-[#0A1022] shadow-2xl shadow-black/90 overflow-hidden flex flex-col max-h-[95vh]"
         onClick={(event) => event.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -269,7 +282,7 @@ export function CreateSkillModal({
           className="flex-1 overflow-y-auto p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 min-h-115"
         >
           {/* LEFT COLUMN: identity, preset prompt and sample materials */}
-          <div className="lg:col-span-7 flex flex-col gap-5 lg:min-h-0">
+          <div className="lg:col-span-7 flex flex-col gap-5">
             <div>
               <label className={labelClass} htmlFor="skill-name">
                 Nome
@@ -309,7 +322,7 @@ export function CreateSkillModal({
               </span>
             </div>
 
-            <div className="flex min-h-0 flex-1 flex-col">
+            <div className="flex flex-1 flex-col">
               <label className={labelClass} htmlFor="skill-prompt">
                 Prompt predefinido
               </label>
@@ -496,17 +509,26 @@ export function CreateSkillModal({
               <label className={labelClass} htmlFor="skill-output-type">
                 Tipo de saída
               </label>
-              <select
-                id="skill-output-type"
+              <Select
                 value={form.outputType}
-                onChange={(event) =>
-                  setField("outputType", event.target.value as "image" | "video")
-                }
-                className={fieldClass}
+                onValueChange={(val) => {
+                  if (val) setField("outputType", val as "image" | "video");
+                }}
+                items={OUTPUT_TYPE_ITEMS}
               >
-                <option value="image">Imagem</option>
-                <option value="video">Vídeo</option>
-              </select>
+                <SelectTrigger id="skill-output-type" className="w-full">
+                  <SelectValue placeholder="Selecione o tipo de saída" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {OUTPUT_TYPE_ITEMS.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
             </div>
 
             <div>
