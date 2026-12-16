@@ -37,7 +37,7 @@ test("create: limites de name, summary, when/how/expected e preset", () => {
   assert.equal(createSkillSchema.safeParse(body({ whenToUse: "x".repeat(201) })).success, false);
   assert.equal(createSkillSchema.safeParse(body({ howToUse: "x".repeat(201) })).success, false);
   assert.equal(createSkillSchema.safeParse(body({ expectedOutput: "x".repeat(201) })).success, false);
-  assert.equal(createSkillSchema.safeParse(body({ presetPrompt: "x".repeat(2001) })).success, false);
+  assert.equal(createSkillSchema.safeParse(body({ presetPrompt: "x".repeat(50001) })).success, false);
   assert.equal(createSkillSchema.safeParse(body({ outputType: "audio" })).success, false);
   assert.equal(createSkillSchema.safeParse(body({ name: "x".repeat(40), summary: "x".repeat(120) })).success, true);
 });

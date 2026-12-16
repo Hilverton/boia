@@ -88,7 +88,7 @@ export const createSkillSchema = z
     howToUse: createText(200, "Como usar"),
     expectedOutput: createText(200, "Saída esperada"),
     outputType: z.enum(SKILL_OUTPUT_TYPES).default("image"),
-    presetPrompt: createText(2000, "Prompt predefinido"),
+    presetPrompt: createText(50000, "Prompt predefinido"),
     materials: z.array(materialSchema).max(MAX_SKILL_MATERIALS, MAX_MATERIALS_MSG).default([]),
     coverDataUrl: z.string().min(1, "Imagem de capa inválida.").optional(),
   })
@@ -115,7 +115,7 @@ export const patchSkillSchema = z
     howToUse: patchText(200, "Como usar"),
     expectedOutput: patchText(200, "Saída esperada"),
     outputType: z.enum(SKILL_OUTPUT_TYPES).optional(),
-    presetPrompt: patchText(2000, "Prompt predefinido"),
+    presetPrompt: patchText(50000, "Prompt predefinido"),
     keepMaterialIds: z.array(z.uuid()).optional(),
     materials: z.array(materialSchema).max(MAX_SKILL_MATERIALS, MAX_MATERIALS_MSG).optional(),
     coverDataUrl: z.string().min(1, "Imagem de capa inválida.").nullable().optional(),

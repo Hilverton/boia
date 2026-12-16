@@ -42,7 +42,7 @@ const aspectRatios = Object.keys(STANDARD_SIZES["1K"]) as [AspectRatio, ...Aspec
 const generateSchema = z.object({
   projectId: z.uuid(),
   modelId: z.string().regex(MODEL_ID_PATTERN),
-  prompt: z.string().trim().min(1).max(4000),
+  prompt: z.string().trim().min(1).max(50000),
   negativePrompt: z.string().trim().max(2000).optional(),
   aspectRatio: z.enum(aspectRatios),
   quality: z.enum(["1K", "2K", "4K"]),

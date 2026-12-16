@@ -4,7 +4,7 @@
 export const SKILL_NAME_MAX = 40;
 export const SKILL_SUMMARY_MAX = 120;
 export const SKILL_TEXT_MAX = 200;
-export const SKILL_PROMPT_MAX = 2000;
+export const SKILL_PROMPT_MAX = 50000;
 export const SKILL_MATERIALS_MAX = 9;
 
 export const SKILL_LABEL_RE = /^[A-Za-z][A-Za-z0-9_]{0,19}$/;

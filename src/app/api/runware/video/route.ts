@@ -32,7 +32,7 @@ const aspectRatios = Object.keys(STANDARD_SIZES["1K"]) as [AspectRatio, ...Aspec
 
 const videoSchema = z.object({
   modelId: z.string().regex(MODEL_ID_PATTERN),
-  prompt: z.string().trim().min(1).max(4000),
+  prompt: z.string().trim().min(1).max(50000),
   negativePrompt: z.string().trim().max(2000).optional(),
   projectId: z.uuid(),
   aspectRatio: z.enum(aspectRatios),
