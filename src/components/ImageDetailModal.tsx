@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { GenerationItem, GenerationReference } from "@/types";
 import { downloadName } from "@/lib/download";
+import { formatCreatedAt } from "@/lib/gallery-filters";
 import { cn } from "@/lib/utils";
 
 interface ImageDetailModalProps {
@@ -30,6 +31,8 @@ interface ImageDetailModalProps {
   onClose: () => void;
   onRemix: (prompt: string) => void;
   onToggleFavorite: (id: string) => void;
+  /** Called after the file was saved to the device. */
+  onDownloaded?: (item: GenerationItem) => void;
 }
 
 const REFERENCE_ICONS = {
@@ -97,6 +100,7 @@ function DetailView({
   onClose,
   onRemix,
   onToggleFavorite,
+  onDownloaded,
 }: Omit<ImageDetailModalProps, "item"> & { item: GenerationItem }) {
   const [copied, setCopied] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -155,6 +159,7 @@ function DetailView({
       anchor.click();
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+      onDownloaded?.(item);
     } catch {
       setDownloadError("Não foi possível baixar o arquivo.");
     } finally {
@@ -169,7 +174,7 @@ function DetailView({
     ...(item.dimensions ? ([["Tamanho", item.dimensions.replace("x", "×")]] as Array<[string, string]>) : []),
     ["Custo", `$${item.cost.toFixed(4)} USD`],
     ["Seed", String(item.seed)],
-    ["Criado", item.createdAt],
+    ["Criado", formatCreatedAt(item.createdAt)],
   ];
 
   return (

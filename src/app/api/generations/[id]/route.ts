@@ -19,11 +19,13 @@ import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/safe-log";
 
+import { isActivityPatch, parseActivityPatch, type ActivityPatch } from "../activity";
+
 export const maxDuration = 120;
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 const COLUMNS =
-  "id, prompt, model_key, air, aspect_ratio, quality, image_path, image_url, video_path, video_url, cost_usd, seed, dimensions, negative_prompt, is_favorite, type, project_id, status, created_at, params, task_uuid, media_synced, user_id";
+  "id, prompt, model_key, air, aspect_ratio, quality, image_path, image_url, video_path, video_url, cost_usd, seed, dimensions, negative_prompt, is_favorite, type, project_id, status, created_at, params, downloaded_at, viewed_at, task_uuid, media_synced, user_id";
 const EXPIRY_MS = 30 * 60 * 1000;
 // Same ceiling as the bucket's file_size_limit (50 MB): a bigger file could not be stored anyway.
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
@@ -117,7 +119,8 @@ async function fetchRow(id: string, userId: string): Promise<{ row: Row | null; 
   return { row: (data as Row | null) ?? null, error };
 }
 
-async function respond(row: Row, userId: string, progress?: number) {
+/** The item the panel renders: signed media and reference URLs, plus progress while generating. */
+async function generationItem(row: Row, userId: string, progress?: number) {
   const paths = [row.image_path, row.video_path].filter((path): path is string => !!path);
   const urls = await signPaths(userId, paths);
   // The references live in their own buckets and need their own signed URLs.
@@ -127,6 +130,11 @@ async function respond(row: Row, userId: string, progress?: number) {
   );
   const generation = toGenerationItem(row, urls, referenceUrls);
   if (progress !== undefined) generation.progress = progress;
+  return generation;
+}
+
+async function respond(row: Row, userId: string, progress?: number) {
+  const generation = await generationItem(row, userId, progress);
   return NextResponse.json({ generation }, { headers: NO_STORE });
 }
 
@@ -250,6 +258,47 @@ async function failRow(row: Row, userId: string, message: string) {
   return respond(!refreshed.error && refreshed.row ? refreshed.row : row, userId);
 }
 
+/**
+ * Sets downloaded_at and/or viewed_at to now, each only while it is still null, so the first
+ * download or view keeps its time. Answers with the updated item.
+ */
+async function markActivity(id: string, userId: string, patch: ActivityPatch) {
+  const now = new Date().toISOString();
+  if (patch.downloaded) {
+    const { error } = await createAdminClient()
+      .from("generations")
+      .update({ downloaded_at: now })
+      .eq("id", id)
+      .eq("user_id", userId)
+      .is("downloaded_at", null);
+    if (error) {
+      log("generations: download mark failed", error);
+      return jsonError("Não foi possível atualizar a geração.", 500);
+    }
+  }
+  if (patch.viewed) {
+    const { error } = await createAdminClient()
+      .from("generations")
+      .update({ viewed_at: now })
+      .eq("id", id)
+      .eq("user_id", userId)
+      .is("viewed_at", null);
+    if (error) {
+      log("generations: view mark failed", error);
+      return jsonError("Não foi possível atualizar a geração.", 500);
+    }
+  }
+
+  const { row, error: loadError } = await fetchRow(id, userId);
+  if (loadError) {
+    log("generations: activity reload failed", loadError);
+    return jsonError("Não foi possível atualizar a geração.", 500);
+  }
+  if (!row) return jsonError("Geração não encontrada.", 404);
+  const generation = await generationItem(row, userId);
+  return NextResponse.json({ ok: true, generation }, { headers: NO_STORE });
+}
+
 export async function GET(_request: Request, ctx: RouteContext<"/api/generations/[id]">) {
   const user = await requireUser();
   if (!user) return jsonError("Não autenticado.", 401);
@@ -367,6 +416,12 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/generation
   } catch {
     return jsonError("Dados de geração inválidos.", 400);
   }
+  if (isActivityPatch(body)) {
+    const patch = parseActivityPatch(body);
+    if (!patch) return jsonError("Dados de geração inválidos.", 400);
+    return markActivity(id, user.userId, patch);
+  }
+
   const parsed = patchSchema.safeParse(body);
   if (!parsed.success) return jsonError("Dados de geração inválidos.", 400);
 

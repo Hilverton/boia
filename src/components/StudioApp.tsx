@@ -17,6 +17,7 @@ import { CreateElementModal } from "@/components/CreateElementModal";
 import { useRunwareAccount } from "@/hooks/useRunwareAccount";
 import { type UiModel } from "@/lib/runware/model-adapter";
 import { projectIdFromPath, projectPath, tabFromPath, tabPath } from "@/lib/project-routes";
+import { formatCreatedAt } from "@/lib/gallery-filters";
 import { suggestElementDescription, suggestElementName } from "@/lib/element-seed";
 import {
   AspectRatio,
@@ -33,13 +34,6 @@ import {
 } from "lucide-react";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function formatCreatedAt(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? iso
-    : date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
-}
 
 export function StudioApp() {
   // The section lives in the URL too (/galeria, /elementos, /favoritos, /ajuda).
@@ -111,9 +105,7 @@ export function StudioApp() {
         if (generationsRes.ok) {
           const data = (await generationsRes.json()) as { generations?: GenerationItem[] };
           if (!cancelled && Array.isArray(data.generations)) {
-            setGenerations(
-              data.generations.map((g) => ({ ...g, createdAt: formatCreatedAt(g.createdAt) })),
-            );
+            setGenerations(data.generations);
           }
         }
       } catch {
@@ -292,8 +284,7 @@ export function StudioApp() {
       setGenerations((prev) => {
         const known = new Set(prev.map((item) => item.id));
         const added = payload.generations!
-          .filter((item) => !known.has(item.id))
-          .map((item) => ({ ...item, createdAt: formatCreatedAt(item.createdAt) }));
+          .filter((item) => !known.has(item.id));
         return added.length > 0 ? [...added, ...prev] : prev;
       });
     } catch {
@@ -428,7 +419,7 @@ export function StudioApp() {
         status: "generating",
         pending: true,
         cost: 0,
-        createdAt: "Agora mesmo",
+        createdAt: new Date().toISOString(),
         dimensions: "",
         seed: 0,
         type: "image",
@@ -467,10 +458,7 @@ export function StudioApp() {
       }
 
       // The server saved one "generating" row per image; the polling effect follows them.
-      const created = data.generations.map((g) => ({
-        ...g,
-        createdAt: formatCreatedAt(g.createdAt),
-      }));
+      const created = data.generations;
       setGenerations((prev) => [...created, ...prev]);
       setProjects((prev) =>
         prev.map((p) =>
@@ -533,10 +521,7 @@ export function StudioApp() {
         return;
       }
 
-      const created = {
-        ...data.generation,
-        createdAt: formatCreatedAt(data.generation.createdAt),
-      };
+      const created = data.generation;
       setGenerations((prev) => [created, ...prev]);
       setProjects((prev) =>
         prev.map((p) =>
@@ -600,7 +585,7 @@ export function StudioApp() {
           setGenerations((prev) =>
             prev.map((g) =>
               g.id === id && g.status === "generating"
-                ? { ...next, createdAt: formatCreatedAt(next.createdAt) }
+                ? next
                 : g,
             ),
           );
@@ -614,7 +599,7 @@ export function StudioApp() {
           }
           if (next.status !== "generating") {
             setSelectedItem((prev) =>
-              prev && prev.id === id ? { ...next, createdAt: formatCreatedAt(next.createdAt) } : prev,
+              prev && prev.id === id ? next : prev,
             );
             if (next.status === "ready") account.refresh();
           }
@@ -698,6 +683,40 @@ export function StudioApp() {
 
   };
 
+  // Viewed / downloaded flags: applied at once, saved without waiting. A failed save is not
+  // shown to the user; the flag comes back from the server on the next load.
+  const applyGenerationFlags = (
+    id: string,
+    flags: Partial<Pick<GenerationItem, "isViewed" | "isDownloaded">>,
+  ) => {
+    setGenerations((prev) => prev.map((item) => (item.id === id ? { ...item, ...flags } : item)));
+    setSelectedItem((prev) => (prev && prev.id === id ? { ...prev, ...flags } : prev));
+  };
+
+  const saveGenerationFlag = (id: string, flag: "viewed" | "downloaded") => {
+    // Simulated items are not stored: nothing to persist.
+    if (!UUID_PATTERN.test(id)) return;
+    fetch(`/api/generations/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ [flag]: true }),
+    }).catch(() => {});
+  };
+
+  // Opening an item in the detail view marks it as seen.
+  const handleOpenItem = (item: GenerationItem) => {
+    setSelectedItem(item);
+    if (item.isViewed) return;
+    applyGenerationFlags(item.id, { isViewed: true });
+    saveGenerationFlag(item.id, "viewed");
+  };
+
+  const handleDownloaded = (item: GenerationItem) => {
+    if (item.isDownloaded) return;
+    applyGenerationFlags(item.id, { isDownloaded: true });
+    saveGenerationFlag(item.id, "downloaded");
+  };
+
   const applyFavorite = (id: string, value: boolean) => {
     setGenerations((prev) =>
       prev.map((item) => (item.id === id ? { ...item, isFavorite: value } : item)),
@@ -733,7 +752,7 @@ export function StudioApp() {
         : currentProjectGenerations
   ).filter((g) => !g.pending && g.status === "ready");
 
-  const handleRemix = (promptText: string) => {
+  const handleRemix = () => {
     setActiveTab("studio");
   };
 
@@ -822,7 +841,7 @@ export function StudioApp() {
             generations={generations}
             onSelectProject={handleSelectProject}
             onCreateProject={() => setIsNewProjectModalOpen(true)}
-            onSelectGeneration={(item) => setSelectedItem(item)}
+            onSelectGeneration={handleOpenItem}
           >
             <PromptComposer
               inline
@@ -851,7 +870,7 @@ export function StudioApp() {
           <div className="space-y-6">
             <MediaGallery
               items={currentProjectGenerations}
-              onSelectItem={(item) => setSelectedItem(item)}
+              onSelectItem={handleOpenItem}
               onToggleFavorite={handleToggleFavorite}
               onUseAsReference={handleUseAsReference}
               onCancelGeneration={handleCancelGeneration}
@@ -883,7 +902,7 @@ export function StudioApp() {
         {activeTab === "gallery" && (
           <MediaGallery
             items={generations}
-            onSelectItem={(item) => setSelectedItem(item)}
+            onSelectItem={handleOpenItem}
             onToggleFavorite={handleToggleFavorite}
             onUseAsReference={handleUseAsReference}
             onMakeElement={handleMakeElement}
@@ -903,7 +922,8 @@ export function StudioApp() {
         {activeTab === "favorites" && (
           <MediaGallery
             items={generations.filter((g) => g.isFavorite)}
-            onSelectItem={(item) => setSelectedItem(item)}
+            emptyMessage="Você ainda não favoritou nenhuma geração. Clique na estrela de qualquer imagem para salvá-la aqui."
+            onSelectItem={handleOpenItem}
             onToggleFavorite={handleToggleFavorite}
             onUseAsReference={handleUseAsReference}
             onMakeElement={handleMakeElement}
@@ -937,10 +957,11 @@ export function StudioApp() {
         <ImageDetailModal
           item={selectedItem}
           items={detailItems}
-          onSelectItem={(item) => setSelectedItem(item)}
+          onSelectItem={handleOpenItem}
           onClose={() => setSelectedItem(null)}
           onRemix={handleRemix}
           onToggleFavorite={handleToggleFavorite}
+          onDownloaded={handleDownloaded}
         />
 
         {/* Runware API Config Modal */}
@@ -979,7 +1000,9 @@ export function StudioApp() {
         <DeniedModal
           isOpen={isDeniedModalOpen}
           onClose={() => setIsDeniedModalOpen(false)}
-          failedItems={generations.filter((g) => g.status === "failed")}
+          failedItems={generations
+            .filter((g) => g.status === "failed")
+            .map((g) => ({ ...g, createdAt: formatCreatedAt(g.createdAt) }))}
         />
 
         {/* Element creation prefilled from a generation */}
