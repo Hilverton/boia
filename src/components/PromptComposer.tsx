@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 import { useRunwareCatalog } from "@/hooks/useRunwareCatalog";
 import { useRunwareSchema } from "@/hooks/useRunwareSchema";
 import { type UiModel } from "@/lib/runware/model-adapter";
-import { estimatePrice, formatUsd } from "@/lib/runware/pricing";
+import { estimateConfiguredPrice, formatUsdButton } from "@/lib/runware/pricing";
 import { ReferencePicker, type PickerSelection, type PickerTab } from "@/components/ReferencePicker";
 import {
   Slider,
@@ -961,8 +961,6 @@ export function PromptComposer({
     void addFiles(files);
   };
 
-  const price = estimatePrice(schema?.pricing ?? null);
-
   // Video options come from the model schema (never from constants).
   const videoSpec = mode === "video" ? (schema?.video ?? null) : null;
   const durationSpec = videoSpec?.duration ?? null;
@@ -982,21 +980,30 @@ export function PromptComposer({
         : resolutions[0]
       : undefined;
 
+  // Recomputed on every render: model, quality, ratio, batch, duration and resolution.
+  const estimate = estimateConfiguredPrice(schema?.pricing ?? null, {
+    quality,
+    aspectRatio: effectiveAspectRatio,
+    resolution: videoResolution,
+    durationSeconds: videoDuration,
+    count: mode === "video" ? 1 : batchCount,
+    prompt: [prompt, negativePrompt.trim()].filter(Boolean).join("\n"),
+    references: Math.min(
+      attachmentLimit,
+      attachments.filter((item) => item.kind === "image").length,
+    ),
+    resolutionTier: quality,
+    modelId: effectiveModel?.id,
+  });
+
   let costLabel: string;
-  if (mode === "video" && price.kind === "from" && price.unit === "durationSecond") {
-    // Per-second pricing: use the selected resolution's rate when the schema labels it.
-    const rates = (schema?.pricing?.rates ?? []).filter((r) => r.after === undefined);
-    const exact = videoResolution ? rates.find((r) => r.label === videoResolution) : undefined;
-    costLabel =
-      videoDuration === undefined
-        ? `a partir de ${formatUsd(price.usd)}/s`
-        : exact
-          ? `≈ ${formatUsd(exact.amount * videoDuration)}`
-          : `a partir de ${formatUsd(price.usd * videoDuration)}`;
-  } else if (price.kind === "from") {
-    costLabel = `a partir de ${formatUsd(price.usd * (mode === "video" ? 1 : batchCount))}`;
-  } else {
+  if (estimate.kind === "unknown") {
     costLabel = schemaLoading ? "calculando…" : "Preço sob consulta";
+  } else if (estimate.kind === "from") {
+    const perSecond = estimate.perSecond === true;
+    costLabel = `a partir de ${formatUsdButton(estimate.usd)}${perSecond ? "/s" : ""}`;
+  } else {
+    costLabel = `≈ ${formatUsdButton(estimate.usd)}`;
   }
 
   // Group models by company (creator)
@@ -1939,7 +1946,7 @@ export function PromptComposer({
                   <Sparkles size={13} />
                   <span>GERAR ≈ {costLabel}</span>
                 </div>
-                <span className="text-[9px] font-normal tracking-normal text-[#1C1C1C]/80 lowercase mt-0.5">
+                <span className="text-[9px] font-normal tracking-normal text-[#1C1C1C] lowercase mt-0.5">
                   {effectiveModel ? `pela ${effectiveModel.creator}` : "Selecione um modelo"}
                 </span>
               </>

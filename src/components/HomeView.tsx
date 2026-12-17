@@ -36,7 +36,7 @@ export function HomeView({
     <div className="flex min-w-0 flex-col gap-10">
       {/* Recent strip */}
       {recent.length > 0 && (
-        <div className="flex justify-center">
+        <div className="flex justify-center pt-24 sm:pt-40 md:pt-20">
           {/* The strip clips at the edges instead of pushing the page wide. */}
           <div className="flex max-w-full items-end gap-2 overflow-hidden px-1">
             {recent.map((item, index) => {

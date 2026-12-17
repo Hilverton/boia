@@ -52,6 +52,7 @@ interface RawResult {
   progress?: unknown;
   seed?: unknown;
   cost?: unknown;
+  usage?: unknown;
   message?: unknown;
   errors?: unknown;
 }
@@ -71,6 +72,28 @@ function log(message: string, error: unknown): void {
 
 function finiteNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/** Token usage returned with `includeUsage`, kept in `params` for price calibration. */
+function usageOf(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const usage: Record<string, unknown> = {};
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    const number = finiteNumber(raw);
+    if (number !== null) {
+      usage[key] = number;
+      continue;
+    }
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      const details: Record<string, number> = {};
+      for (const [detailKey, detailValue] of Object.entries(raw as Record<string, unknown>)) {
+        const detailNumber = finiteNumber(detailValue);
+        if (detailNumber !== null) details[detailKey] = detailNumber;
+      }
+      if (Object.keys(details).length > 0) usage[key] = details;
+    }
+  }
+  return Object.keys(usage).length > 0 ? usage : null;
 }
 
 function progressOf(value: unknown): number | undefined {
@@ -356,6 +379,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/generations
         const storedVideo = isImage ? null : await downloadVideo(mediaUrl, user.userId, row.project_id);
         const storedImage = isImage ? await downloadImage(mediaUrl, user.userId, row.project_id) : null;
         const storedPath = storedVideo?.videoPath ?? storedImage?.path;
+        const usage = usageOf(item.usage);
         const { data: updated, error: updateError } = await createAdminClient()
           .from("generations")
           .update({
@@ -366,6 +390,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/generations
             media_synced: (storedVideo?.mediaSynced ?? storedImage?.mediaSynced) ?? false,
             seed: finiteNumber(item.seed),
             cost_usd: finiteNumber(item.cost),
+            ...(usage ? { params: mergeParams(row.params, { usage }) } : {}),
           })
           .eq("id", id)
           .eq("user_id", user.userId)

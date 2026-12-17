@@ -42,6 +42,7 @@ test("buildImageTask: text only has exactly the current base keys", () => {
   assert.deepEqual(Object.keys(result.task).sort(), [
     "height",
     "includeCost",
+    "includeUsage",
     "model",
     "numberResults",
     "outputType",
@@ -60,6 +61,7 @@ test("buildImageTask: text only has exactly the current base keys", () => {
     numberResults: 1,
     outputType: "URL",
     includeCost: true,
+    includeUsage: true,
   });
   assert.equal("inputs" in result.task, false);
   assert.equal("settings" in result.task, false);

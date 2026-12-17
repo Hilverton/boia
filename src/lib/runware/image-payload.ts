@@ -49,6 +49,7 @@ export function buildImageTask(input: ImageTaskInput): ImageTaskResult {
     numberResults: count,
     outputType: "URL",
     includeCost: true,
+    includeUsage: true,
   };
 
   if (referenceUrls.length > 0) {
