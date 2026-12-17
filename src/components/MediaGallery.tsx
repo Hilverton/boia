@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { AlertCircle, Star, Copy, Check, Sparkles, Zap, UserPlus, Play, ImagePlus } from "lucide-react";
 import { GenerationItem } from "@/types";
 import { cn } from "@/lib/utils";
+import { formatUsd } from "@/lib/runware/pricing";
 import {
   DEFAULT_GALLERY_FILTERS,
   activeFilterCount,
@@ -81,7 +82,7 @@ export function MediaGallery({
       {/* Top bar: total cost and the Filtrar menu */}
       <div className="flex items-center justify-end mb-6 flex-wrap gap-3">
         <div className="text-xs text-[#8F8F8F] font-mono">
-          Total gerado: <strong className="text-white">${items.reduce((acc, i) => acc + i.cost, 0).toFixed(4)}</strong>
+          Total gerado: <strong className="text-white">{formatUsd(items.reduce((acc, i) => acc + i.cost, 0))}</strong>
         </div>
 
         <GalleryFilterMenu value={activeFiltersState} onChange={setFilters} models={models} now={now} />
@@ -213,7 +214,7 @@ export function MediaGallery({
 
                 {!item.pending && !isFailed && (
                   <span className="shrink-0 rounded-lg bg-[#1C1C1C]/80 backdrop-blur-md px-2 py-0.5 text-[11px] font-mono font-bold text-[#3ECF8E] border border-white/10">
-                    ${item.cost.toFixed(3)}
+                    {formatUsd(item.cost)}
                   </span>
                 )}
               </div>

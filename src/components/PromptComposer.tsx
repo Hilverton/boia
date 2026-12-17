@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 import { useRunwareCatalog } from "@/hooks/useRunwareCatalog";
 import { useRunwareSchema } from "@/hooks/useRunwareSchema";
 import { type UiModel } from "@/lib/runware/model-adapter";
-import { estimateConfiguredPrice, formatUsdButton } from "@/lib/runware/pricing";
+import { estimateConfiguredPrice, formatUsd } from "@/lib/runware/pricing";
 import { ReferencePicker, type PickerSelection, type PickerTab } from "@/components/ReferencePicker";
 import {
   Slider,
@@ -1001,9 +1001,9 @@ export function PromptComposer({
     costLabel = schemaLoading ? "calculando…" : "Preço sob consulta";
   } else if (estimate.kind === "from") {
     const perSecond = estimate.perSecond === true;
-    costLabel = `a partir de ${formatUsdButton(estimate.usd)}${perSecond ? "/s" : ""}`;
+    costLabel = `a partir de ${formatUsd(estimate.usd)}${perSecond ? "/s" : ""}`;
   } else {
-    costLabel = `≈ ${formatUsdButton(estimate.usd)}`;
+    costLabel = `≈ ${formatUsd(estimate.usd)}`;
   }
 
   // Group models by company (creator)

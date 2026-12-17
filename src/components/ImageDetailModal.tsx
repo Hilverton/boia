@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { GenerationItem, GenerationReference } from "@/types";
 import { downloadName } from "@/lib/download";
+import { formatUsd } from "@/lib/runware/pricing";
 import { formatCreatedAt } from "@/lib/gallery-filters";
 import { cn } from "@/lib/utils";
 
@@ -172,7 +173,7 @@ function DetailView({
     ...(item.quality ? ([["Qualidade", item.quality]] as Array<[string, string]>) : []),
     ["Proporção", item.aspectRatio],
     ...(item.dimensions ? ([["Tamanho", item.dimensions.replace("x", "×")]] as Array<[string, string]>) : []),
-    ["Custo", `$${item.cost.toFixed(4)} USD`],
+    ["Custo", `${formatUsd(item.cost)} USD`],
     ["Seed", String(item.seed)],
     ["Criado", formatCreatedAt(item.createdAt)],
   ];

@@ -71,13 +71,31 @@ export async function GET() {
       imageRows = (images ?? []) as ElementImageRow[];
     }
 
+    let links: Array<{ element_id: string; project_id: string }> = [];
+    if (ids.length > 0) {
+      const { data: linkRows, error: linksError } = await admin
+        .from("project_elements")
+        .select("element_id, project_id")
+        .in("element_id", ids);
+      if (linksError) throw linksError;
+      links = (linkRows ?? []) as Array<{ element_id: string; project_id: string }>;
+    }
+    const projectIdsByElement = new Map<string, string[]>();
+    for (const link of links) {
+      const list = projectIdsByElement.get(link.element_id) ?? [];
+      list.push(link.project_id);
+      projectIdsByElement.set(link.element_id, list);
+    }
+
     // Paths are signed in one batch; the elements were already filtered by owner_id.
     const urls = await signElementPaths(
       user.userId,
       imageRows.map((image) => image.storage_path),
     );
     const grouped = groupImagesByElement(imageRows);
-    const elements = rows.map((row) => toElementTag(row, grouped.get(row.id) ?? [], urls));
+    const elements = rows.map((row) =>
+      toElementTag(row, grouped.get(row.id) ?? [], urls, projectIdsByElement.get(row.id) ?? []),
+    );
 
     return NextResponse.json({ elements }, { headers: NO_STORE });
   } catch (error) {

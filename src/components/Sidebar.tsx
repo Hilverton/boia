@@ -30,6 +30,7 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { formatUsd } from "@/lib/runware/pricing";
 import { UserMenu } from "@/components/auth/UserMenu";
 import {
   AlertDialog,
@@ -134,14 +135,13 @@ export function Sidebar({
 
   const hasBalance = balanceState === "ready" && balance !== null;
   const balanceLabel = hasBalance
-    ? `$${balance.toFixed(4)}`
+    ? formatUsd(balance)
     : balanceState === "loading"
       ? "…"
       : balanceState === "no-key" || balanceState === "invalid"
         ? "Conectar chave"
         : "Indisponível";
-  const collapsedBalanceLabel = hasBalance ? `$${balance.toFixed(2)}` : balanceLabel;
-  const balanceTooltip = hasBalance ? `Saldo: $${balance.toFixed(4)} USD` : balanceLabel;
+  const balanceTooltip = hasBalance ? `Saldo: ${formatUsd(balance)} USD` : balanceLabel;
 
   const handleCopyLink = (projectId: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -711,7 +711,7 @@ export function Sidebar({
             className="flex w-full items-center justify-center py-2 text-xs font-mono font-bold text-[#3ECF8E]"
             title={balanceTooltip}
           >
-            {collapsedBalanceLabel}
+            {balanceLabel}
           </button>
         )}
       </div>

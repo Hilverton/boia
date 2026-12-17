@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Key, CheckCircle, ExternalLink, ShieldAlert, X } from "lucide-react";
+import { formatUsd } from "@/lib/runware/pricing";
 
 interface RunwareConfigModalProps {
   isOpen: boolean;
@@ -62,7 +63,7 @@ export function RunwareConfigModal({
 
   const balanceLabel =
     balanceState === "ready" && balance !== null
-      ? `$${balance.toFixed(4)} USD`
+      ? `${formatUsd(balance)} USD`
       : balanceState === "loading"
         ? "Carregando…"
         : balanceState === "no-key" || balanceState === "invalid"

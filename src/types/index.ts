@@ -129,7 +129,15 @@ export interface ElementTag {
   version?: string;
   handle?: string; // e.g. "Rick01"
   kind: "personagem" | "local" | "adereco";
-  status: "aprovado" | "andamento" | "Sem status" | "";
+  status:
+    | "Sem status"
+    | "andamento"
+    | "aprovado"
+    | "Precisa de revisão"
+    | "Rejeitado"
+    | "";
+  /** Projects this element is linked to; empty when it is not in any project. */
+  projectIds?: string[];
   triggerTag: string; // e.g. "@Rick01"
   avatarUrl?: string;
   images?: ElementImage[];

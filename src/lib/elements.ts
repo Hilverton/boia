@@ -18,7 +18,13 @@ export const ELEMENTS_SIGNED_URL_TTL_S = 3600;
 export const MAX_ELEMENT_IMAGES = 8;
 
 export const ELEMENT_KINDS = ["personagem", "local", "adereco"] as const;
-export const ELEMENT_STATUSES = ["Sem status", "andamento", "aprovado"] as const;
+export const ELEMENT_STATUSES = [
+  "Sem status",
+  "andamento",
+  "aprovado",
+  "Precisa de revisão",
+  "Rejeitado",
+] as const;
 
 export const ELEMENT_COLUMNS =
   "id, owner_id, name, version, handle, trigger_tag, kind, status, description, created_at, updated_at";
@@ -92,6 +98,7 @@ export function toElementTag(
   row: ElementRow,
   images: ElementImageRow[],
   urls: ReadonlyMap<string, string>,
+  projectIds: string[] = [],
 ): ElementTag {
   const mapped: ElementImage[] = [];
   for (const image of images) {
@@ -106,6 +113,7 @@ export function toElementTag(
     handle: row.handle,
     kind: row.kind,
     status: row.status,
+    projectIds,
     triggerTag: row.trigger_tag,
     createdAt: toIso(row.created_at),
     images: mapped,

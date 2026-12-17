@@ -277,13 +277,13 @@ export function ReferencePicker({
             })}
           </div>
           <div className="flex items-center gap-2 w-full sm:w-auto">
-            <label className="relative flex-1 min-w-0 sm:flex-initial">
+            <label className="relative min-w-0 flex-1 sm:w-52 sm:flex-none">
               <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#666666]" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={tab === "elements" ? "Buscar elemento" : "Buscar"}
-                className="h-8 w-full sm:w-52 rounded-lg border border-[#4A4A4A] bg-[#1C1C1C] pl-8 pr-2 text-xs text-white placeholder-[#666666] focus:border-[#3ECF8E] focus:outline-none"
+                className="h-8 w-full rounded-lg border border-[#4A4A4A] bg-[#1C1C1C] pl-8 pr-2 text-xs text-white placeholder-[#666666] focus:border-[#3ECF8E] focus:outline-none"
               />
             </label>
             <Select
@@ -293,7 +293,7 @@ export function ReferencePicker({
               }}
               items={SORT_ITEMS}
             >
-              <SelectTrigger size="sm" aria-label="Ordenar">
+              <SelectTrigger size="sm" aria-label="Ordenar" className="w-36 shrink-0">
                 <SelectValue placeholder="Ordenar" />
               </SelectTrigger>
               <SelectContent align="end">

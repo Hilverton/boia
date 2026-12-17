@@ -1,12 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
-import { ElementTag } from "@/types";
+import { ElementTag, ProjectItem } from "@/types";
 import {
   Plus,
   UploadCloud,
   Search,
-  Filter,
   Tag,
   CheckCircle2,
   Lock,
@@ -15,9 +14,20 @@ import {
   Sparkles,
 } from "lucide-react";
 import { CreateElementModal } from "@/components/CreateElementModal";
+import { ElementFilterMenu } from "@/components/ElementFilterMenu";
+import {
+  applyElementFilters,
+  DEFAULT_ELEMENT_FILTERS,
+  elementStatusColor,
+  elementStatusOf,
+  ELEMENT_KIND_OPTIONS,
+  type ElementFilterState,
+} from "@/lib/element-filters";
 
 interface ElementsViewProps {
   elements: ElementTag[];
+  /** Projects available for the "Projeto" filter. */
+  projects: ProjectItem[];
   onUseElement: (triggerTag: string) => void;
   /** Resolve with an error message, or null on success. */
   onCreateElement: (elem: ElementTag) => Promise<string | null>;
@@ -123,6 +133,14 @@ function ElementCard({
       <h4 className="text-sm font-bold text-[#FFFFFF] truncate mt-0.5 group-hover:text-[#3ECF8E] transition-colors">
         {item.name}
       </h4>
+      <div className="mt-1.5 flex items-center gap-1.5">
+        <span
+          aria-hidden
+          className="size-2 shrink-0 rounded-full"
+          style={{ backgroundColor: elementStatusColor(item.status) }}
+        />
+        <span className="text-[10px] text-[#8F8F8F] truncate">{elementStatusOf(item)}</span>
+      </div>
     </div>
   </div>
   );
@@ -130,33 +148,20 @@ function ElementCard({
 
 export function ElementsView({
   elements,
+  projects,
   onUseElement,
   onCreateElement,
   onUpdateElement,
   onDeleteElement,
 }: ElementsViewProps) {
-  const [activeTab, setActiveTab] = useState<"todos" | "personagens" | "locacoes" | "objetos">("todos");
+  const [filters, setFilters] = useState<ElementFilterState>({
+    ...DEFAULT_ELEMENT_FILTERS,
+  });
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingElement, setEditingElement] = useState<ElementTag | null>(null);
 
-  const filterMap: Record<string, string | null> = {
-    todos: null,
-    personagens: "personagem",
-    locacoes: "local",
-    objetos: "adereco",
-  };
-
-  const targetKind = filterMap[activeTab];
-
-  const filtered = elements.filter((el) => {
-    const matchesKind = targetKind ? el.kind === targetKind : true;
-    const matchesSearch =
-      el.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      el.triggerTag.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (el.description && el.description.toLowerCase().includes(searchQuery.toLowerCase()));
-    return matchesKind && matchesSearch;
-  });
+  const filtered = applyElementFilters(elements, filters, searchQuery);
 
   const handleOpenCreate = () => {
     setEditingElement(null);
@@ -186,24 +191,18 @@ export function ElementsView({
       <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         {/* Chips */}
         <div className="flex flex-wrap items-center gap-1.5 max-w-full p-1 rounded-xl bg-[#242424] border border-[#3A3A3A]">
-          {(
-            [
-              { key: "todos", label: "Todos" },
-              { key: "personagens", label: "Personagens" },
-              { key: "locacoes", label: "Locações" },
-              { key: "objetos", label: "Objetos" },
-            ] as const
-          ).map((tab) => (
+          {ELEMENT_KIND_OPTIONS.map((option) => (
             <button
-              key={tab.key}
-              onClick={() => setActiveTab(tab.key)}
+              key={option.value}
+              type="button"
+              onClick={() => setFilters((prev) => ({ ...prev, kind: option.value }))}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                activeTab === tab.key
+                filters.kind === option.value
                   ? "bg-[#3D3D3D] text-white shadow-sm"
                   : "text-[#8F8F8F] hover:text-white hover:bg-[#333333]/50"
               }`}
             >
-              {tab.label}
+              {option.label}
             </button>
           ))}
         </div>
@@ -224,13 +223,11 @@ export function ElementsView({
             />
           </div>
 
-          <button
-            type="button"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#4A4A4A] bg-[#242424] text-xs font-semibold text-[#B5B5B5] hover:text-white hover:bg-[#333333] transition-colors cursor-pointer"
-          >
-            <Filter size={13} />
-            <span className="hidden sm:inline">Filtrar</span>
-          </button>
+          <ElementFilterMenu
+            value={filters}
+            onChange={setFilters}
+            projects={projects}
+          />
 
           <button
             type="button"

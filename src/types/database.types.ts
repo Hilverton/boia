@@ -688,7 +688,7 @@ export type Database = {
     Enums: {
       credential_status: "active" | "invalid" | "disabled"
       element_kind: "personagem" | "local" | "adereco"
-      element_status: "Sem status" | "andamento" | "aprovado"
+      element_status: "Sem status" | "andamento" | "aprovado" | "Precisa de revisão" | "Rejeitado"
       generation_status: "generating" | "ready" | "failed"
       generation_type: "image" | "video"
       project_role: "owner" | "member"
@@ -822,7 +822,7 @@ export const Constants = {
     Enums: {
       credential_status: ["active", "invalid", "disabled"],
       element_kind: ["personagem", "local", "adereco"],
-      element_status: ["Sem status", "andamento", "aprovado"],
+      element_status: ["Sem status", "andamento", "aprovado", "Precisa de revisão", "Rejeitado"],
       generation_status: ["generating", "ready", "failed"],
       generation_type: ["image", "video"],
       project_role: ["owner", "member"],

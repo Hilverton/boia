@@ -39,7 +39,22 @@ const MAX_IMAGES = 8;
 const MAX_NEW_IMAGES_CHARS = 9_000_000;
 
 type ElementKind = "personagem" | "local" | "adereco";
-type ElementStatus = "Sem status" | "andamento" | "aprovado";
+type ElementStatus =
+  | "Sem status"
+  | "andamento"
+  | "aprovado"
+  | "Precisa de revisão"
+  | "Rejeitado";
+
+function validStatus(status: ElementTag["status"] | undefined): ElementStatus {
+  return status === "Sem status" ||
+    status === "andamento" ||
+    status === "aprovado" ||
+    status === "Precisa de revisão" ||
+    status === "Rejeitado"
+    ? status
+    : "Sem status";
+}
 
 export interface ElementSeed {
   imageUrl: string;
@@ -81,9 +96,7 @@ export function CreateElementModal({
     editingElement?.description || "",
   );
   const [status, setStatus] = useState<ElementStatus>(
-    editingElement?.status === "andamento" || editingElement?.status === "aprovado"
-      ? editingElement.status
-      : "Sem status",
+    validStatus(editingElement?.status),
   );
 
   const [images, setImages] = useState<ElementImage[]>(
@@ -131,12 +144,7 @@ export function CreateElementModal({
       );
       setIsHandleCustom(true);
       setDescription(editingElement.description || "");
-      setStatus(
-        editingElement.status === "andamento" ||
-          editingElement.status === "aprovado"
-          ? editingElement.status
-          : "Sem status",
-      );
+      setStatus(validStatus(editingElement.status));
       setImages(
         editingElement.images ||
           (editingElement.avatarUrl
@@ -336,6 +344,8 @@ export function CreateElementModal({
     { value: "Sem status", label: "Sem status" },
     { value: "andamento", label: "Em andamento" },
     { value: "aprovado", label: "Aprovado" },
+    { value: "Precisa de revisão", label: "Precisa de revisão" },
+    { value: "Rejeitado", label: "Rejeitado" },
   ] as const satisfies ReadonlyArray<{
     value: ElementStatus;
     label: string;

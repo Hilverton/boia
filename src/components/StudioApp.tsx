@@ -20,6 +20,7 @@ import { useRunwareAccount } from "@/hooks/useRunwareAccount";
 import { type UiModel } from "@/lib/runware/model-adapter";
 import { projectIdFromPath, projectPath, tabFromPath, tabPath } from "@/lib/project-routes";
 import { formatCreatedAt } from "@/lib/gallery-filters";
+import { formatUsd } from "@/lib/runware/pricing";
 import { suggestElementDescription, suggestElementName } from "@/lib/element-seed";
 import {
   AspectRatio,
@@ -419,7 +420,13 @@ export function StudioApp() {
   const handleUpdateElement = async (updated: ElementTag): Promise<string | null> => {
     const result = await saveElement(updated, "PATCH");
     if ("error" in result) return result.error;
-    setElements((prev) => prev.map((el) => (el.id === result.element.id ? result.element : el)));
+    setElements((prev) =>
+      prev.map((el) =>
+        el.id === result.element.id
+          ? { ...result.element, projectIds: updated.projectIds ?? el.projectIds }
+          : el,
+      ),
+    );
     return null;
   };
 
@@ -952,7 +959,7 @@ export function StudioApp() {
               <Key size={13} className="text-[#3ECF8E]" />
               <span className="font-mono text-[#3ECF8E] font-bold">
                 {account.state === "ready" && account.balance !== null
-                  ? `$${account.balance.toFixed(4)}`
+                  ? formatUsd(account.balance)
                   : account.state === "loading"
                     ? "Saldo…"
                     : account.state === "no-key" || account.state === "invalid"
@@ -1010,7 +1017,7 @@ export function StudioApp() {
               </span>
               <span className="font-mono text-[#3ECF8E] font-bold ml-1">
                 {account.state === "ready" && account.balance !== null
-                  ? `$${account.balance.toFixed(4)} USD`
+                  ? `${formatUsd(account.balance)} USD`
                   : account.state === "loading"
                     ? "Saldo…"
                     : account.state === "no-key" || account.state === "invalid"
@@ -1122,6 +1129,7 @@ export function StudioApp() {
         {activeTab === "elements" && (
           <ElementsView
             elements={elements}
+            projects={projects}
             onUseElement={handleUseElement}
             onCreateElement={handleCreateElement}
             onUpdateElement={handleUpdateElement}

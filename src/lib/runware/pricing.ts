@@ -149,11 +149,12 @@ export function estimateConfiguredPrice(
   };
 }
 
+/** Two-decimal USD display used everywhere a value is shown. */
 export function formatUsd(n: number): string {
-  return `$${n.toFixed(n < 0.01 ? 5 : 4)}`;
+  return `$${n.toFixed(2)}`;
 }
 
-/** Two-decimal display used on the generate button. */
+/** Kept as an alias so existing callers share the same two-decimal output. */
 export function formatUsdButton(n: number): string {
-  return `$${n.toFixed(2)}`;
+  return formatUsd(n);
 }
