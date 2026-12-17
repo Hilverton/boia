@@ -6,13 +6,11 @@ export type ElementStatusFilter = "all" | Exclude<ElementTag["status"], "">;
 export interface ElementFilterState {
   kind: ElementKindFilter;
   status: ElementStatusFilter;
-  projectId: string | "all";
 }
 
 export const DEFAULT_ELEMENT_FILTERS: ElementFilterState = {
   kind: "all",
   status: "all",
-  projectId: "all",
 };
 
 export const ELEMENT_KIND_OPTIONS = [
@@ -49,11 +47,7 @@ export function elementStatusColor(status: ElementTag["status"]): string {
 }
 
 export function activeElementFilterCount(state: ElementFilterState): number {
-  return (
-    (state.kind !== "all" ? 1 : 0) +
-    (state.status !== "all" ? 1 : 0) +
-    (state.projectId !== "all" ? 1 : 0)
-  );
+  return (state.kind !== "all" ? 1 : 0) + (state.status !== "all" ? 1 : 0);
 }
 
 export function applyElementFilters(
@@ -65,12 +59,6 @@ export function applyElementFilters(
   return elements.filter((element) => {
     if (state.kind !== "all" && element.kind !== state.kind) return false;
     if (state.status !== "all" && elementStatusOf(element) !== state.status) return false;
-    if (
-      state.projectId !== "all" &&
-      !(element.projectIds ?? []).includes(state.projectId)
-    ) {
-      return false;
-    }
     if (!search) return true;
     return (
       element.name.toLowerCase().includes(search) ||

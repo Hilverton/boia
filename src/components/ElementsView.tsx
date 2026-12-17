@@ -1,10 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { ElementTag, ProjectItem } from "@/types";
+import { ElementTag } from "@/types";
 import {
   Plus,
-  UploadCloud,
   Search,
   Tag,
   CheckCircle2,
@@ -26,8 +25,6 @@ import {
 
 interface ElementsViewProps {
   elements: ElementTag[];
-  /** Projects available for the "Projeto" filter. */
-  projects: ProjectItem[];
   onUseElement: (triggerTag: string) => void;
   /** Resolve with an error message, or null on success. */
   onCreateElement: (elem: ElementTag) => Promise<string | null>;
@@ -148,7 +145,6 @@ function ElementCard({
 
 export function ElementsView({
   elements,
-  projects,
   onUseElement,
   onCreateElement,
   onUpdateElement,
@@ -223,20 +219,7 @@ export function ElementsView({
             />
           </div>
 
-          <ElementFilterMenu
-            value={filters}
-            onChange={setFilters}
-            projects={projects}
-          />
-
-          <button
-            type="button"
-            onClick={handleOpenCreate}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] hover:bg-[#333333] text-xs font-semibold text-[#B5B5B5] hover:text-white transition-all cursor-pointer"
-          >
-            <UploadCloud size={14} />
-            <span>Importar</span>
-          </button>
+          <ElementFilterMenu value={filters} onChange={setFilters} />
 
           <button
             type="button"

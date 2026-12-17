@@ -420,13 +420,7 @@ export function StudioApp() {
   const handleUpdateElement = async (updated: ElementTag): Promise<string | null> => {
     const result = await saveElement(updated, "PATCH");
     if ("error" in result) return result.error;
-    setElements((prev) =>
-      prev.map((el) =>
-        el.id === result.element.id
-          ? { ...result.element, projectIds: updated.projectIds ?? el.projectIds }
-          : el,
-      ),
-    );
+    setElements((prev) => prev.map((el) => (el.id === result.element.id ? result.element : el)));
     return null;
   };
 
@@ -1129,7 +1123,6 @@ export function StudioApp() {
         {activeTab === "elements" && (
           <ElementsView
             elements={elements}
-            projects={projects}
             onUseElement={handleUseElement}
             onCreateElement={handleCreateElement}
             onUpdateElement={handleUpdateElement}

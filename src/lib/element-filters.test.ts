@@ -45,30 +45,27 @@ test("status filter includes the new review states and treats empty as Sem statu
   );
 });
 
-test("kind, project and search filters combine", () => {
+test("kind and search filters combine", () => {
   const items = [
-    element({ id: "a", kind: "personagem", projectIds: ["p1"] }),
-    element({ id: "b", kind: "local", projectIds: ["p1"], name: "Casa" }),
-    element({ id: "c", kind: "personagem", projectIds: ["p2"], triggerTag: "@Tintin2" }),
+    element({ id: "a", kind: "personagem" }),
+    element({ id: "b", kind: "local", name: "Casa" }),
+    element({ id: "c", kind: "personagem", triggerTag: "@Tintin2" }),
   ];
   assert.deepEqual(
-    applyElementFilters(items, state({ kind: "personagem", projectId: "p1" }), "").map((item) => item.id),
-    ["a"],
+    applyElementFilters(items, state({ kind: "personagem" }), "").map((item) => item.id),
+    ["a", "c"],
   );
   assert.deepEqual(
     applyElementFilters(items, state({ kind: "personagem" }), "tintin").map((item) => item.id),
     ["a", "c"],
   );
   assert.deepEqual(
-    applyElementFilters(items, state({ projectId: "p2" }), "@tintin2").map((item) => item.id),
-    ["c"],
+    applyElementFilters(items, state({ status: "all" }), "casa").map((item) => item.id),
+    ["b"],
   );
 });
 
 test("active filter count counts each applied facet", () => {
   assert.equal(activeElementFilterCount(DEFAULT_ELEMENT_FILTERS), 0);
-  assert.equal(
-    activeElementFilterCount(state({ kind: "local", status: "aprovado", projectId: "p1" })),
-    3,
-  );
+  assert.equal(activeElementFilterCount(state({ kind: "local", status: "aprovado" })), 2);
 });

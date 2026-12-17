@@ -136,8 +136,6 @@ export interface ElementTag {
     | "Precisa de revisão"
     | "Rejeitado"
     | "";
-  /** Projects this element is linked to; empty when it is not in any project. */
-  projectIds?: string[];
   triggerTag: string; // e.g. "@Rick01"
   avatarUrl?: string;
   images?: ElementImage[];

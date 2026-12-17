@@ -5,9 +5,7 @@ import * as MenuPrimitive from "@radix-ui/react-dropdown-menu";
 import {
   Box,
   Check,
-  ChevronLeft,
   Filter,
-  Folder,
   LayoutGrid,
   MapPin,
   RotateCcw,
@@ -15,8 +13,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import type { ProjectItem } from "@/types";
-import { cn } from "@/lib/utils";
 import {
   activeElementFilterCount,
   DEFAULT_ELEMENT_FILTERS,
@@ -29,7 +25,6 @@ import {
 interface ElementFilterMenuProps {
   value: ElementFilterState;
   onChange: (next: ElementFilterState) => void;
-  projects: ProjectItem[];
 }
 
 const panelClass =
@@ -50,21 +45,19 @@ function RadioOption({
   value,
   label,
   icon: Icon,
-  color,
   onSelect,
 }: {
   value: string;
   label: string;
   icon?: LucideIcon;
-  color?: string;
   onSelect?: (event: Event) => void;
 }) {
   return (
     <MenuPrimitive.RadioItem value={value} onSelect={onSelect} className={itemClass}>
-      {color ? (
-        <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+      {Icon ? (
+        <Icon size={14} aria-hidden className="shrink-0 text-[#8F8F8F]" />
       ) : (
-        Icon && <Icon size={14} aria-hidden className="shrink-0 text-[#8F8F8F]" />
+        <span aria-hidden className="size-3.5 shrink-0" />
       )}
       <span className="flex-1 truncate">{label}</span>
       <MenuPrimitive.ItemIndicator>
@@ -74,13 +67,12 @@ function RadioOption({
   );
 }
 
-export function ElementFilterMenu({ value, onChange, projects }: ElementFilterMenuProps) {
+export function ElementFilterMenu({ value, onChange }: ElementFilterMenuProps) {
   const count = activeElementFilterCount(value);
   const set = (patch: Partial<ElementFilterState>) => onChange({ ...value, ...patch });
-  const selectedProject = projects.find((project) => project.id === value.projectId);
 
   return (
-    <MenuPrimitive.Root dir="rtl">
+    <MenuPrimitive.Root>
       <MenuPrimitive.Trigger asChild>
         <button
           type="button"
@@ -108,51 +100,8 @@ export function ElementFilterMenu({ value, onChange, projects }: ElementFilterMe
           className={panelClass}
         >
           <div dir="ltr">
-            {/* Projeto */}
-            <MenuPrimitive.Sub>
-              <MenuPrimitive.SubTrigger className={itemClass}>
-                <Folder size={14} aria-hidden className="shrink-0 text-[#8F8F8F]" />
-                <span className="flex-1 truncate">
-                  {selectedProject ? selectedProject.name : "Todos os projetos"}
-                </span>
-                <ChevronLeft size={14} aria-hidden className="shrink-0 text-[#8F8F8F]" />
-              </MenuPrimitive.SubTrigger>
-              <MenuPrimitive.Portal>
-                <MenuPrimitive.SubContent
-                  align="start"
-                  sideOffset={6}
-                  collisionPadding={12}
-                  className={cn(panelClass, "w-56")}
-                >
-                  <div dir="ltr">
-                    <div className={sectionClass}>Projeto</div>
-                    <MenuPrimitive.RadioGroup
-                      value={value.projectId}
-                      onValueChange={(next) => set({ projectId: next })}
-                    >
-                      <RadioOption
-                        value="all"
-                        label="Todos os projetos"
-                        icon={LayoutGrid}
-                        onSelect={keepMenuOpen}
-                      />
-                      {projects.map((project) => (
-                        <RadioOption
-                          key={project.id}
-                          value={project.id}
-                          label={project.name}
-                          icon={Folder}
-                          onSelect={keepMenuOpen}
-                        />
-                      ))}
-                    </MenuPrimitive.RadioGroup>
-                  </div>
-                </MenuPrimitive.SubContent>
-              </MenuPrimitive.Portal>
-            </MenuPrimitive.Sub>
-
-            {/* Estado */}
-            <div className={sectionClass}>Estado</div>
+            {/* Status */}
+            <div className={sectionClass}>Status</div>
             <MenuPrimitive.RadioGroup
               value={value.status}
               onValueChange={(next) => set({ status: next as ElementFilterState["status"] })}
@@ -162,7 +111,6 @@ export function ElementFilterMenu({ value, onChange, projects }: ElementFilterMe
                   key={option.value}
                   value={option.value}
                   label={option.label}
-                  color={option.color}
                   onSelect={keepMenuOpen}
                 />
               ))}

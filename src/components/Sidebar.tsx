@@ -314,6 +314,28 @@ export function Sidebar({
             {!effectiveCollapsed && <span>Início</span>}
           </button>
 
+          {/* Skills */}
+          <button
+            onClick={() => {
+              onSelectProject(null);
+              setActiveTab("skills");
+              closeMobile();
+            }}
+            title={effectiveCollapsed ? "Skills" : undefined}
+            className={cn(
+              "w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs md:text-sm transition-all cursor-pointer",
+              activeTab === "skills"
+                ? "bg-[#3ECF8E]/15 text-white border border-[#3ECF8E]/40 shadow-sm"
+                : "text-[#8F8F8F] hover:bg-[#333333]/60 hover:text-[#EDEDED]"
+            )}
+          >
+            <BookOpen
+              size={17}
+              className={activeTab === "skills" ? "text-[#3ECF8E]" : "text-[#8F8F8F]"}
+            />
+            {!effectiveCollapsed && <span>Skills</span>}
+          </button>
+
           {/* Minhas gerações */}
           <button
             onClick={() => {
@@ -360,28 +382,6 @@ export function Sidebar({
               className={activeTab === "elements" ? "text-[#3ECF8E]" : "text-[#8F8F8F]"}
             />
             {!effectiveCollapsed && <span>Meus elementos</span>}
-          </button>
-
-          {/* Skills */}
-          <button
-            onClick={() => {
-              onSelectProject(null);
-              setActiveTab("skills");
-              closeMobile();
-            }}
-            title={effectiveCollapsed ? "Skills" : undefined}
-            className={cn(
-              "w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs md:text-sm transition-all cursor-pointer",
-              activeTab === "skills"
-                ? "bg-[#3ECF8E]/15 text-white border border-[#3ECF8E]/40 shadow-sm"
-                : "text-[#8F8F8F] hover:bg-[#333333]/60 hover:text-[#EDEDED]"
-            )}
-          >
-            <BookOpen
-              size={17}
-              className={activeTab === "skills" ? "text-[#3ECF8E]" : "text-[#8F8F8F]"}
-            />
-            {!effectiveCollapsed && <span>Skills</span>}
           </button>
 
           {/* Meus favoritos */}

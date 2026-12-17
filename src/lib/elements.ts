@@ -98,7 +98,6 @@ export function toElementTag(
   row: ElementRow,
   images: ElementImageRow[],
   urls: ReadonlyMap<string, string>,
-  projectIds: string[] = [],
 ): ElementTag {
   const mapped: ElementImage[] = [];
   for (const image of images) {
@@ -113,7 +112,6 @@ export function toElementTag(
     handle: row.handle,
     kind: row.kind,
     status: row.status,
-    projectIds,
     triggerTag: row.trigger_tag,
     createdAt: toIso(row.created_at),
     images: mapped,
