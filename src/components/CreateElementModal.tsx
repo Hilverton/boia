@@ -347,20 +347,20 @@ export function CreateElementModal({
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-270 rounded-2xl border border-[#283456] bg-[#0A1022] shadow-2xl shadow-black/90 overflow-hidden flex flex-col max-h-[95vh]"
+        className="relative w-full max-w-270 rounded-2xl border border-[#4A4A4A] bg-[#242424] shadow-2xl shadow-black/90 overflow-hidden flex flex-col max-h-[95vh]"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label={editingElement ? "Editar elemento" : "Criar elemento"}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#1B2540] shrink-0">
-          <h2 className="text-base font-bold text-[#F2EDE4] tracking-tight">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[#3A3A3A] shrink-0">
+          <h2 className="text-base font-bold text-[#FFFFFF] tracking-tight">
             {editingElement ? "Editar elemento" : "Criar elemento"}
           </h2>
           <button
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#97A1BC] hover:bg-[#16203A] hover:text-[#EDF1FA] transition-colors cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8F8F8F] hover:bg-[#333333] hover:text-[#EDEDED] transition-colors cursor-pointer"
             aria-label="Fechar"
           >
             <X size={18} />
@@ -370,7 +370,7 @@ export function CreateElementModal({
         {/* Modal Body - 2 Columns */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 lg:min-h-115">
           {/* LEFT COLUMN: Visual Dropzone & Preview (7 cols) */}
-          <div className="lg:col-span-7 flex flex-col rounded-2xl border border-[#1B2540] bg-[#060A16] p-3.5 overflow-hidden">
+          <div className="lg:col-span-7 flex flex-col rounded-2xl border border-[#3A3A3A] bg-[#1C1C1C] p-3.5 overflow-hidden">
             {/* Hidden File Input */}
             <input
               ref={fileInputRef}
@@ -393,8 +393,8 @@ export function CreateElementModal({
               onDrop={handleDrop}
               className={`relative flex-1 min-h-52 sm:min-h-75 lg:min-h-90 rounded-xl flex items-center justify-center overflow-hidden transition-all select-none ${
                 isDragOver
-                  ? "border-2 border-dashed border-[#FF5500] bg-[#FF5500]/10"
-                  : "border border-[#1B2540]/60 bg-[#070D1E]"
+                  ? "border-2 border-dashed border-[#3ECF8E] bg-[#3ECF8E]/10"
+                  : "border border-[#3A3A3A]/60 bg-[#141414]"
               }`}
             >
               {activeImage ? (
@@ -404,19 +404,19 @@ export function CreateElementModal({
                   className="w-full h-full object-contain max-h-90"
                 />
               ) : isLoadingSeedImage ? (
-                <span className="text-xs font-medium text-[#97A1BC]">
+                <span className="text-xs font-medium text-[#8F8F8F]">
                   Carregando imagem…
                 </span>
               ) : (
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="w-full h-full flex flex-col items-center justify-center gap-3 p-6 text-center cursor-pointer hover:bg-[#0B132B]/50 transition-colors"
+                  className="w-full h-full flex flex-col items-center justify-center gap-3 p-6 text-center cursor-pointer hover:bg-[#262626]/50 transition-colors"
                 >
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#16203A]/80 text-[#97A1BC]">
-                    <UploadCloud size={26} className="text-[#97A1BC]" />
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#333333]/80 text-[#8F8F8F]">
+                    <UploadCloud size={26} className="text-[#8F8F8F]" />
                   </div>
-                  <span className="text-xs font-medium text-[#97A1BC]">
+                  <span className="text-xs font-medium text-[#8F8F8F]">
                     Arraste imagens aqui ou clique para escolher
                   </span>
                 </button>
@@ -424,7 +424,7 @@ export function CreateElementModal({
             </div>
 
             {/* Bottom Strip: Thumbnails & Action Controls */}
-            <div className="mt-3 flex items-center gap-2 pt-2 border-t border-[#1B2540]/60">
+            <div className="mt-3 flex items-center gap-2 pt-2 border-t border-[#3A3A3A]/60">
               {/* Thumbnails list */}
               <div className="flex items-center gap-2 overflow-x-auto max-w-[calc(100%-140px)] py-1">
                 {images.map((img, idx) => (
@@ -434,8 +434,8 @@ export function CreateElementModal({
                     onClick={() => setActiveImageIndex(idx)}
                     className={`relative h-11 w-11 shrink-0 rounded-lg overflow-hidden border transition-all cursor-pointer ${
                       activeImageIndex === idx
-                        ? "border-[#FF5500] ring-2 ring-[#FF5500]/40"
-                        : "border-[#283456] opacity-70 hover:opacity-100"
+                        ? "border-[#3ECF8E] ring-2 ring-[#3ECF8E]/40"
+                        : "border-[#4A4A4A] opacity-70 hover:opacity-100"
                     }`}
                   >
                     <img
@@ -444,7 +444,7 @@ export function CreateElementModal({
                       className="h-full w-full object-cover"
                     />
                     {idx === 0 && (
-                      <span className="absolute bottom-0 left-0 right-0 bg-[#FF5500]/90 text-[8px] font-bold text-white text-center leading-tight">
+                      <span className="absolute bottom-0 left-0 right-0 bg-[#3ECF8E]/90 text-[8px] font-bold text-[#1C1C1C] text-center leading-tight">
                         Capa
                       </span>
                     )}
@@ -456,7 +456,7 @@ export function CreateElementModal({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#283456] bg-[#16203A] text-[#97A1BC] hover:text-white hover:border-[#FF5500]/50 transition-all cursor-pointer"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#4A4A4A] bg-[#333333] text-[#8F8F8F] hover:text-white hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
                 title="Do computador"
               >
                 <Plus size={16} />
@@ -465,7 +465,7 @@ export function CreateElementModal({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#283456] bg-[#16203A] text-[#97A1BC] hover:text-white hover:border-[#FF5500]/50 transition-all cursor-pointer"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#4A4A4A] bg-[#333333] text-[#8F8F8F] hover:text-white hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
                 title="Das gerações e uploads"
               >
                 <ImageIcon size={15} />
@@ -477,7 +477,7 @@ export function CreateElementModal({
                   <button
                     type="button"
                     onClick={() => handleSetCover(activeImageIndex)}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#1B2540] text-[#97A1BC] hover:text-[#FF5500] hover:bg-[#16203A] transition-colors cursor-pointer"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#3A3A3A] text-[#8F8F8F] hover:text-[#3ECF8E] hover:bg-[#333333] transition-colors cursor-pointer"
                     title="Usar como capa"
                   >
                     <Star size={15} />
@@ -485,7 +485,7 @@ export function CreateElementModal({
                   <button
                     type="button"
                     onClick={() => handleRemoveImage(activeImageIndex)}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#1B2540] text-[#97A1BC] hover:text-rose-400 hover:bg-[#16203A] transition-colors cursor-pointer"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#3A3A3A] text-[#8F8F8F] hover:text-rose-400 hover:bg-[#333333] transition-colors cursor-pointer"
                     title="Tirar esta imagem"
                   >
                     <Trash2 size={15} />
@@ -503,7 +503,7 @@ export function CreateElementModal({
             <div className="space-y-4">
               {/* Categoria */}
               <div>
-                <label className="block text-xs font-semibold text-[#97A1BC] uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-[#8F8F8F] uppercase tracking-wider mb-1.5">
                   Categoria
                 </label>
                 <Select
@@ -530,7 +530,7 @@ export function CreateElementModal({
 
               {/* Nome */}
               <div>
-                <label className="block text-xs font-semibold text-[#97A1BC] uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-[#8F8F8F] uppercase tracking-wider mb-1.5">
                   Nome
                 </label>
                 <input
@@ -540,14 +540,14 @@ export function CreateElementModal({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Ex.: Rick, Anna, Rua do velho"
-                  className="w-full rounded-xl border border-[#283456] bg-[#060A16] px-3.5 py-2.5 text-xs sm:text-sm text-[#EDF1FA] placeholder-[#66708E] outline-none focus:border-[#FF5500] transition-colors"
+                  className="w-full rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3.5 py-2.5 text-xs sm:text-sm text-[#EDEDED] placeholder-[#666666] outline-none focus:border-[#3ECF8E] transition-colors"
                   required
                 />
               </div>
 
               {/* Versão */}
               <div>
-                <label className="block text-xs font-semibold text-[#97A1BC] uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-[#8F8F8F] uppercase tracking-wider mb-1.5">
                   Versão
                 </label>
                 <input
@@ -555,17 +555,17 @@ export function CreateElementModal({
                   value={version}
                   onChange={(e) => setVersion(e.target.value)}
                   placeholder="Ex.: 01"
-                  className="w-full rounded-xl border border-[#283456] bg-[#060A16] px-3.5 py-2.5 text-xs sm:text-sm text-[#EDF1FA] placeholder-[#66708E] outline-none focus:border-[#FF5500] transition-colors"
+                  className="w-full rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3.5 py-2.5 text-xs sm:text-sm text-[#EDEDED] placeholder-[#666666] outline-none focus:border-[#3ECF8E] transition-colors"
                 />
               </div>
 
               {/* ID do elemento */}
               <div>
-                <label className="block text-xs font-semibold text-[#97A1BC] uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-[#8F8F8F] uppercase tracking-wider mb-1.5">
                   ID do elemento
                 </label>
-                <div className="relative flex items-center rounded-xl border border-[#283456] bg-[#060A16] px-3 py-1.5 focus-within:border-[#FF5500] transition-colors">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#FF5500]/15 text-[#FF5500] font-bold text-xs shrink-0 mr-2">
+                <div className="relative flex items-center rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3 py-1.5 focus-within:border-[#3ECF8E] transition-colors">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#3ECF8E]/15 text-[#3ECF8E] font-bold text-xs shrink-0 mr-2">
                     @
                   </span>
                   <input
@@ -576,22 +576,22 @@ export function CreateElementModal({
                       setIsHandleCustom(true);
                     }}
                     placeholder="Rick01"
-                    className="w-full bg-transparent text-xs sm:text-sm text-[#EDF1FA] placeholder-[#66708E] outline-none font-mono"
+                    className="w-full bg-transparent text-xs sm:text-sm text-[#EDEDED] placeholder-[#666666] outline-none font-mono"
                   />
                   {isHandleCustom && (
                     <button
                       type="button"
                       onClick={() => setIsHandleCustom(false)}
-                      className="p-1 rounded text-[#97A1BC] hover:text-white"
+                      className="p-1 rounded text-[#8F8F8F] hover:text-white"
                       title="Voltar ao automático"
                     >
                       <RotateCcw size={13} />
                     </button>
                   )}
                 </div>
-                <small className="block text-[11px] text-[#66708E] mt-1.5">
+                <small className="block text-[11px] text-[#666666] mt-1.5">
                   É assim que você chama no prompt:{" "}
-                  <strong className="text-[#FF5500] font-mono">
+                  <strong className="text-[#3ECF8E] font-mono">
                     @{handle || "id"}
                   </strong>
                 </small>
@@ -599,7 +599,7 @@ export function CreateElementModal({
 
               {/* Descrição */}
               <div>
-                <label className="block text-xs font-semibold text-[#97A1BC] uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-[#8F8F8F] uppercase tracking-wider mb-1.5">
                   Descrição
                 </label>
                 <textarea
@@ -607,13 +607,13 @@ export function CreateElementModal({
                   onChange={(e) => setDescription(e.target.value)}
                   rows={4}
                   placeholder="Opcional. Ajuda o modelo: idade, roupa, estilo, época..."
-                  className="w-full rounded-xl border border-[#283456] bg-[#060A16] px-3.5 py-2.5 text-xs sm:text-sm text-[#EDF1FA] placeholder-[#66708E] outline-none focus:border-[#FF5500] transition-colors resize-none"
+                  className="w-full rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3.5 py-2.5 text-xs sm:text-sm text-[#EDEDED] placeholder-[#666666] outline-none focus:border-[#3ECF8E] transition-colors resize-none"
                 />
               </div>
 
               {/* Status */}
               <div>
-                <label className="block text-xs font-semibold text-[#97A1BC] uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-[#8F8F8F] uppercase tracking-wider mb-1.5">
                   Status
                 </label>
                 <Select
@@ -640,7 +640,7 @@ export function CreateElementModal({
             </div>
 
             {/* Footer Buttons */}
-            <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 pt-4 border-t border-[#1B2540] shrink-0">
+            <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 pt-4 border-t border-[#3A3A3A] shrink-0">
               {editingElement && onDelete && (
                 <AlertDialog>
                   <AlertDialogTrigger
@@ -687,7 +687,7 @@ export function CreateElementModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-[#BAC3DA] hover:text-white hover:bg-[#16203A] transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-[#B5B5B5] hover:text-white hover:bg-[#333333] transition-colors cursor-pointer"
               >
                 Cancelar
               </button>
@@ -702,7 +702,7 @@ export function CreateElementModal({
               <button
                 type="submit"
                 disabled={saving || isLoadingSeedImage}
-                className="px-6 py-2 rounded-xl text-xs font-bold bg-[#FF5500] hover:bg-[#FF6A1A] text-white shadow-lg shadow-[#FF5500]/25 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+                className="px-6 py-2 rounded-xl text-xs font-bold bg-[#3ECF8E] hover:bg-[#24B47E] text-[#1C1C1C] shadow-lg shadow-[#3ECF8E]/25 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
               >
                 {saving ? "Salvando…" : "Salvar"}
               </button>

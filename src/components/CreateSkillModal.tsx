@@ -233,10 +233,10 @@ export function CreateSkillModal({
   };
 
   const fieldClass =
-    "w-full rounded-xl border border-[#283456] bg-[#060A16] px-3.5 py-2.5 text-xs sm:text-sm text-[#EDF1FA] placeholder-[#66708E] outline-none focus:border-[#FF5500] transition-colors";
+    "w-full rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3.5 py-2.5 text-xs sm:text-sm text-[#EDEDED] placeholder-[#666666] outline-none focus:border-[#3ECF8E] transition-colors";
   const labelClass =
-    "block text-xs font-semibold text-[#97A1BC] uppercase tracking-wider mb-1.5";
-  const counterClass = "text-[11px] text-[#66708E] font-mono";
+    "block text-xs font-semibold text-[#8F8F8F] uppercase tracking-wider mb-1.5";
+  const counterClass = "text-[11px] text-[#666666] font-mono";
 
   const materialPickerImages: PickedImage[] = [
     ...form.keptMaterials.map((material) => ({
@@ -257,20 +257,20 @@ export function CreateSkillModal({
       onClick={handleClose}
     >
       <div
-        className="relative w-full max-w-270 rounded-2xl border border-[#283456] bg-[#0A1022] shadow-2xl shadow-black/90 overflow-hidden flex flex-col max-h-[95vh]"
+        className="relative w-full max-w-270 rounded-2xl border border-[#4A4A4A] bg-[#242424] shadow-2xl shadow-black/90 overflow-hidden flex flex-col max-h-[95vh]"
         onClick={(event) => event.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label={editingSkill ? "Editar skill" : "Criar skill"}
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#1B2540] shrink-0">
-          <h2 className="text-base font-bold text-[#F2EDE4] tracking-tight">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[#3A3A3A] shrink-0">
+          <h2 className="text-base font-bold text-[#FFFFFF] tracking-tight">
             {editingSkill ? "Editar skill" : "Criar skill"}
           </h2>
           <button
             type="button"
             onClick={handleClose}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#97A1BC] hover:bg-[#16203A] hover:text-[#EDF1FA] transition-colors cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8F8F8F] hover:bg-[#333333] hover:text-[#EDEDED] transition-colors cursor-pointer"
             aria-label="Fechar"
           >
             <X size={18} />
@@ -343,7 +343,7 @@ export function CreateSkillModal({
 
             <div>
               <span className={labelClass}>Materiais de exemplo</span>
-              <p className="mb-2 text-[11px] text-[#66708E]">
+              <p className="mb-2 text-[11px] text-[#666666]">
                 Até {SKILL_MATERIALS_MAX} imagens. O rótulo é o nome que o prompt
                 cita (ex.: Image1).
               </p>
@@ -426,7 +426,7 @@ export function CreateSkillModal({
                           isKept ? "kept" : "new",
                         );
                       }}
-                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-[#97A1BC] hover:text-rose-400"
+                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-[#8F8F8F] hover:text-rose-400"
                       title="Remover material"
                       aria-label="Remover material"
                     >
@@ -533,12 +533,12 @@ export function CreateSkillModal({
 
             <div>
               <span className={labelClass}>Capa</span>
-              <p className="mb-2 text-[11px] text-[#66708E]">
+              <p className="mb-2 text-[11px] text-[#666666]">
                 Proporção 16:9, até 10 MB.
               </p>
               {coverPreview || savedCoverUrl ? (
                 // A capa já existe: só a pré-visualização e o botão de remover.
-                <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-[#1B2540] bg-[#070D1E]">
+                <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-[#3A3A3A] bg-[#141414]">
                   <img
                     src={coverPreview ?? savedCoverUrl ?? ""}
                     alt="Capa da skill"
@@ -549,7 +549,7 @@ export function CreateSkillModal({
                   <button
                     type="button"
                     onClick={() => setField("coverDataUrl", null)}
-                    className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-lg bg-black/70 text-[#97A1BC] hover:text-rose-400 backdrop-blur-md"
+                    className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-lg bg-black/70 text-[#8F8F8F] hover:text-rose-400 backdrop-blur-md"
                     title="Remover capa"
                     aria-label="Remover capa"
                   >
@@ -572,7 +572,7 @@ export function CreateSkillModal({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 pt-4 border-t border-[#1B2540] shrink-0 lg:mt-auto">
+            <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 pt-4 border-t border-[#3A3A3A] shrink-0 lg:mt-auto">
               {editingSkill && onDelete && (
                 <AlertDialog>
                   <AlertDialogTrigger
@@ -617,7 +617,7 @@ export function CreateSkillModal({
               <button
                 type="button"
                 onClick={handleClose}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-[#BAC3DA] hover:text-white hover:bg-[#16203A] transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-[#B5B5B5] hover:text-white hover:bg-[#333333] transition-colors cursor-pointer"
               >
                 Cancelar
               </button>
@@ -629,7 +629,7 @@ export function CreateSkillModal({
               <button
                 type="submit"
                 disabled={saving}
-                className="px-6 py-2 rounded-xl text-xs font-bold bg-[#FF5500] hover:bg-[#FF6A1A] text-white shadow-lg shadow-[#FF5500]/25 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+                className="px-6 py-2 rounded-xl text-xs font-bold bg-[#3ECF8E] hover:bg-[#24B47E] text-[#1C1C1C] shadow-lg shadow-[#3ECF8E]/25 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
               >
                 {saving ? "Salvando…" : "Salvar"}
               </button>

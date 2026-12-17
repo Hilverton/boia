@@ -903,7 +903,7 @@ export function StudioApp() {
   };
 
   return (
-    <div className="min-h-screen bg-[#060A16] text-[#EDF1FA] flex">
+    <div className="min-h-screen bg-[#1C1C1C] text-[#EDEDED] flex">
       {/* Sidebar */}
       <Sidebar
         activeTab={activeTab}
@@ -939,18 +939,18 @@ export function StudioApp() {
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(true)}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#283456] bg-[#0F172C] text-[#EDF1FA] hover:bg-[#16203A] cursor-pointer"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] text-[#EDEDED] hover:bg-[#333333] cursor-pointer"
               aria-label="Abrir menu"
             >
               <Menu size={18} />
             </button>
             <button
               onClick={() => setIsConfigModalOpen(true)}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#283456] bg-[#0F172C] hover:bg-[#16203A] text-xs font-medium text-[#EDF1FA] transition-colors cursor-pointer"
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] hover:bg-[#333333] text-xs font-medium text-[#EDEDED] transition-colors cursor-pointer"
               title="Configurar chave da Runware"
             >
-              <Key size={13} className="text-[#FF5500]" />
-              <span className="font-mono text-[#4FD49B] font-bold">
+              <Key size={13} className="text-[#3ECF8E]" />
+              <span className="font-mono text-[#3ECF8E] font-bold">
                 {account.state === "ready" && account.balance !== null
                   ? `$${account.balance.toFixed(4)}`
                   : account.state === "loading"
@@ -965,21 +965,21 @@ export function StudioApp() {
 
         {/* Top bar with breadcrumbs & Runware status */}
         {activeTab !== "home" && (
-        <header className="flex flex-wrap items-center justify-between gap-3 pb-4 sm:pb-6 mb-6 border-b border-[#1B2540]/80">
+        <header className="flex flex-wrap items-center justify-between gap-3 pb-4 sm:pb-6 mb-6 border-b border-[#3A3A3A]/80">
           <div className="flex items-start gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(true)}
-              className="mt-0.5 flex md:hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#283456] bg-[#0F172C] text-[#EDF1FA] hover:bg-[#16203A] cursor-pointer"
+              className="mt-0.5 flex md:hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] text-[#EDEDED] hover:bg-[#333333] cursor-pointer"
               aria-label="Abrir menu"
             >
               <Menu size={18} />
             </button>
             <div className="min-w-0">
-              <h1 className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-[#F2EDE4] flex items-center gap-2">
+              <h1 className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-[#FFFFFF] flex items-center gap-2">
                 {activeTab === "studio" && (
                   <>
-                    <Sparkles size={20} className="shrink-0 text-[#FF5500]" />
+                    <Sparkles size={20} className="shrink-0 text-[#3ECF8E]" />
                     <span className="truncate">
                       {activeProjectId && currentProject
                         ? `Projeto: ${currentProject.name}`
@@ -992,7 +992,7 @@ export function StudioApp() {
                 {activeTab === "favorites" && <span>Meus Favoritos</span>}
                 {activeTab === "help" && <span>Como funciona & Preços Runware</span>}
               </h1>
-              <p className="text-xs text-[#97A1BC] mt-0.5">
+              <p className="text-xs text-[#8F8F8F] mt-0.5">
                 Pague o preço real de cada geração direto na sua conta da Runware, sem margem por cima.
               </p>
             </div>
@@ -1001,14 +1001,14 @@ export function StudioApp() {
           <div className="flex items-center gap-3 shrink-0">
             <button
               onClick={() => setIsConfigModalOpen(true)}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#283456] bg-[#0F172C] hover:bg-[#16203A] text-xs font-medium text-[#EDF1FA] transition-colors cursor-pointer"
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] hover:bg-[#333333] text-xs font-medium text-[#EDEDED] transition-colors cursor-pointer"
               title="Configurar chave da Runware"
             >
-              <Key size={13} className="text-[#FF5500]" />
+              <Key size={13} className="text-[#3ECF8E]" />
               <span className="hidden sm:inline">
                 {account.state === "ready" ? "Chave Runware Conectada" : "Conectar Runware"}
               </span>
-              <span className="font-mono text-[#4FD49B] font-bold ml-1">
+              <span className="font-mono text-[#3ECF8E] font-bold ml-1">
                 {account.state === "ready" && account.balance !== null
                   ? `$${account.balance.toFixed(4)} USD`
                   : account.state === "loading"
@@ -1025,12 +1025,12 @@ export function StudioApp() {
         {/* Page-level generation / action error banner */}
         {generateError && (
           <div role="alert" className="mb-6">
-            <div className="flex items-start gap-3 rounded-xl border border-red-500/30 bg-[#0F172C] px-4 py-3 text-xs text-red-300 shadow-lg shadow-black/40">
+            <div className="flex items-start gap-3 rounded-xl border border-red-500/30 bg-[#2E2E2E] px-4 py-3 text-xs text-red-300 shadow-lg shadow-black/40">
               <span className="flex-1 break-words">{generateError}</span>
               <button
                 type="button"
                 onClick={() => setGenerateError(null)}
-                className="rounded-md p-0.5 text-[#97A1BC] hover:text-white transition-colors cursor-pointer"
+                className="rounded-md p-0.5 text-[#8F8F8F] hover:text-white transition-colors cursor-pointer"
                 aria-label="Fechar aviso"
               >
                 <X size={14} />

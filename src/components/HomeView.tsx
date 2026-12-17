@@ -51,7 +51,7 @@ export function HomeView({
                   onClick={() => onSelectGeneration(item)}
                   title={item.prompt}
                   className={cn(
-                    "group relative shrink-0 overflow-hidden rounded-lg border border-[#1B2540] bg-[#060A16] transition-all hover:border-[#FF5500]/50 cursor-pointer",
+                    "group relative shrink-0 overflow-hidden rounded-lg border border-[#3A3A3A] bg-[#1C1C1C] transition-all hover:border-[#3ECF8E]/50 cursor-pointer",
                     tall ? "h-32 w-28" : "h-28 w-24",
                   )}
                 >
@@ -81,7 +81,7 @@ export function HomeView({
 
       {/* Headline */}
       <div className="-mt-6 text-center">
-        <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-[#F2EDE4]">
+        <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-[#FFFFFF]">
           Dê vida às suas histórias
         </h2>
       </div>
@@ -92,8 +92,8 @@ export function HomeView({
       {/* Project shelf */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-[#EDF1FA]">Meus projetos</h3>
-          <span className="text-[11px] text-[#66708E]">
+          <h3 className="text-sm font-semibold text-[#EDEDED]">Meus projetos</h3>
+          <span className="text-[11px] text-[#666666]">
             {projects.length} {projects.length === 1 ? "projeto" : "projetos"}
           </span>
         </div>

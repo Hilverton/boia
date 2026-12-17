@@ -1,51 +1,53 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #060A16;
-  --bg2: #0A1022;
-  --panel: #0F172C;
-  --panel2: #16203A;
-  --panel3: #1E2A48;
-  --line: #1B2540;
-  --line2: #283456;
-  --text: #EDF1FA;
-  --muted: #97A1BC;
-  --dim: #66708E;
-  
-  --accent: #FF5500;
-  --accent2: #FF6A14;
-  --accent-ink: #FFFFFF;
-  --accent-soft: rgba(255, 85, 0, 0.16);
-  --accent-rgb: 255, 85, 0;
-  --accent-hot: #EC3A22;
-  --accent-ember: #B32C1A;
-  --accent-amber: #FFB01F;
-  
-  --cream: #F2EDE4;
-  --glow: #5B8CFF;
-  --glow-soft: rgba(91, 140, 255, 0.12);
-  --ok: #4FD49B;
-  --bad: #FF5C6C;
-  --bad-soft: rgba(255, 92, 108, 0.16);
+  /* Supabase — escala neutra (charcoal) */
+  --bg: #1C1C1C;
+  --bg2: #242424;
+  --panel: #2E2E2E;
+  --panel2: #333333;
+  --panel3: #3D3D3D;
+  --line: #3A3A3A;
+  --line2: #4A4A4A;
+  --text: #EDEDED;
+  --muted: #8F8F8F;
+  --dim: #666666;
+
+  /* Supabase — verde de marca */
+  --accent: #3ECF8E;
+  --accent2: #24B47E;
+  --accent-ink: #1C1C1C;
+  --accent-soft: rgba(62, 207, 142, 0.16);
+  --accent-rgb: 62, 207, 142;
+  --accent-hot: #1C7A55;
+  --accent-ember: #145C3D;
+  --accent-amber: #F5BA4F;
+
+  --cream: #FFFFFF;
+  --glow: #3ECF8E;
+  --glow-soft: rgba(62, 207, 142, 0.12);
+  --ok: #3ECF8E;
+  --bad: #F97066;
+  --bad-soft: rgba(249, 112, 102, 0.16);
   --warn: #F5BA4F;
 
-  --bx-card: #111A31;
-  --bx-card-line: #222E4E;
-  --bx-hover: #1C2846;
-  --bx-field: #18233D;
-  --bx-field-line: #2A385E;
-  --bx-text: #E3E8F4;
-  --bx-sub: #8590AE;
-  --bx-icon: #B5BFD6;
-  --bx-shadow: rgba(0, 3, 12, 0.6);
+  --bx-card: #242424;
+  --bx-card-line: #3A3A3A;
+  --bx-hover: #2E2E2E;
+  --bx-field: #1C1C1C;
+  --bx-field-line: #4A4A4A;
+  --bx-text: #EDEDED;
+  --bx-sub: #8F8F8F;
+  --bx-icon: #A3A3A3;
+  --bx-shadow: rgba(0, 0, 0, 0.6);
 
-  --fire-simple: radial-gradient(44% 64% at 50% 116%, rgba(255, 214, 64, 1) 0%, rgba(255, 178, 28, 0.8) 32%, rgba(255, 128, 0, 0) 100%), linear-gradient(180deg, #FF6812 0%, #FF5500 46%, #F64B00 100%);
-  --fire-glow: radial-gradient(44% 92% at 50% 52%, rgba(232, 46, 40, 0.88) 0%, rgba(238, 62, 32, 0.6) 40%, rgba(255, 85, 0, 0) 100%), radial-gradient(30% 110% at 100% 50%, rgba(255, 150, 22, 0.5) 0%, rgba(255, 150, 22, 0) 100%), linear-gradient(180deg, #FF7A2C 0%, #FF5C08 50%, #F44D0A 100%);
+  --brand-gradient: radial-gradient(44% 64% at 50% 116%, rgba(167, 243, 208, 1) 0%, rgba(110, 231, 183, 0.8) 32%, rgba(62, 207, 142, 0) 100%), linear-gradient(180deg, #6EE7B7 0%, #3ECF8E 46%, #24B47E 100%);
+  --brand-gradient-hover: radial-gradient(44% 92% at 50% 52%, rgba(28, 122, 85, 0.88) 0%, rgba(36, 180, 126, 0.6) 40%, rgba(62, 207, 142, 0) 100%), radial-gradient(30% 110% at 100% 50%, rgba(110, 231, 183, 0.5) 0%, rgba(110, 231, 183, 0) 100%), linear-gradient(180deg, #6EE7B7 0%, #3ECF8E 50%, #24B47E 100%);
 }
 
 body {
   background-color: var(--bg);
-  background-image: radial-gradient(1100px 520px at 72% -14%, rgba(91, 140, 255, 0.085), transparent 62%);
+  background-image: radial-gradient(1100px 520px at 72% -14%, rgba(62, 207, 142, 0.08), transparent 62%);
   color: var(--text);
   font-family: var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   min-height: 100vh;
@@ -69,14 +71,14 @@ body {
 }
 
 .fire-button {
-  background: var(--fire-simple);
-  color: #FFFFFF;
-  box-shadow: 0 4px 18px rgba(255, 85, 0, 0.35);
+  background: var(--brand-gradient);
+  color: var(--accent-ink);
+  box-shadow: 0 4px 18px rgba(62, 207, 142, 0.28);
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .fire-button:hover {
-  background: var(--fire-glow);
-  box-shadow: 0 6px 24px rgba(255, 85, 0, 0.55), 0 0 12px rgba(255, 110, 20, 0.4);
+  background: var(--brand-gradient-hover);
+  box-shadow: 0 6px 24px rgba(62, 207, 142, 0.4), 0 0 12px rgba(110, 231, 183, 0.3);
   transform: translateY(-1px);
 }
 .fire-button:active {
@@ -84,11 +86,11 @@ body {
 }
 
 .composer-glass {
-  background: rgba(13, 20, 40, 0.92);
+  background: rgba(28, 28, 28, 0.92);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border: 1px solid var(--line2);
-  box-shadow: 0 20px 60px rgba(0, 4, 14, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .card-dark {

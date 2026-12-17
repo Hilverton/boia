@@ -7,7 +7,7 @@ import { login } from "@/actions/auth";
 import type { AuthFormState } from "@/lib/validation";
 
 const inputClass =
-  "w-full rounded-xl border border-[#2A385E] bg-[#18233D] px-3.5 py-2.5 text-sm text-[#EDF1FA] placeholder:text-[#66708E] focus:border-[#FF5500] focus:outline-none";
+  "w-full rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3.5 py-2.5 text-sm text-[#EDEDED] placeholder:text-[#666666] focus:border-[#3ECF8E] focus:outline-none";
 
 export function LoginForm() {
   const [state, formAction, isPending] = useActionState<AuthFormState, FormData>(
@@ -20,15 +20,15 @@ export function LoginForm() {
   const passwordError = state.fieldErrors?.password;
 
   return (
-    <div className="w-full max-w-[420px] rounded-2xl border border-[#283456] bg-[#0A1022] p-6 shadow-2xl">
-      <h1 className="text-lg font-bold text-[#F2EDE4]">Entrar</h1>
-      <p className="mt-1 text-xs text-[#97A1BC]">Acesse seu estúdio.</p>
+    <div className="w-full max-w-[420px] rounded-2xl border border-[#4A4A4A] bg-[#242424] p-6 shadow-2xl">
+      <h1 className="text-lg font-bold text-[#FFFFFF]">Entrar</h1>
+      <p className="mt-1 text-xs text-[#8F8F8F]">Acesse seu estúdio.</p>
 
       <form action={formAction} className="mt-6 space-y-4">
         <div>
           <label
             htmlFor="email"
-            className="mb-1.5 block text-xs font-medium text-[#BAC3DA]"
+            className="mb-1.5 block text-xs font-medium text-[#B5B5B5]"
           >
             E-mail
           </label>
@@ -45,7 +45,7 @@ export function LoginForm() {
             className={inputClass}
           />
           {emailError && (
-            <p id="email-error" className="mt-1.5 text-xs text-[#FF5C6C]">
+            <p id="email-error" className="mt-1.5 text-xs text-[#F97066]">
               {emailError}
             </p>
           )}
@@ -54,7 +54,7 @@ export function LoginForm() {
         <div>
           <label
             htmlFor="password"
-            className="mb-1.5 block text-xs font-medium text-[#BAC3DA]"
+            className="mb-1.5 block text-xs font-medium text-[#B5B5B5]"
           >
             Senha
           </label>
@@ -74,13 +74,13 @@ export function LoginForm() {
               type="button"
               onClick={() => setShowPassword((visible) => !visible)}
               aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#97A1BC] hover:text-[#EDF1FA] focus:outline-none"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#8F8F8F] hover:text-[#EDEDED] focus:outline-none"
             >
               {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
           </div>
           {passwordError && (
-            <p id="password-error" className="mt-1.5 text-xs text-[#FF5C6C]">
+            <p id="password-error" className="mt-1.5 text-xs text-[#F97066]">
               {passwordError}
             </p>
           )}
@@ -89,7 +89,7 @@ export function LoginForm() {
         {state.error && (
           <div
             role="alert"
-            className="rounded-xl border border-[#FF5C6C]/40 bg-[#FF5C6C]/10 px-3.5 py-2.5 text-xs text-[#FF5C6C]"
+            className="rounded-xl border border-[#F97066]/40 bg-[#F97066]/10 px-3.5 py-2.5 text-xs text-[#F97066]"
           >
             {state.error}
           </div>
@@ -98,15 +98,15 @@ export function LoginForm() {
         <button
           type="submit"
           disabled={isPending}
-          className="w-full rounded-xl bg-[#FF5500] hover:bg-[#FF6A14] text-white font-semibold py-2.5 disabled:opacity-60 transition-colors"
+          className="w-full rounded-xl bg-[#3ECF8E] hover:bg-[#24B47E] text-[#1C1C1C] font-semibold py-2.5 disabled:opacity-60 transition-colors"
         >
           {isPending ? "Entrando…" : "Entrar"}
         </button>
       </form>
 
-      <p className="mt-6 text-center text-xs text-[#97A1BC]">
+      <p className="mt-6 text-center text-xs text-[#8F8F8F]">
         Não tem conta?{" "}
-        <Link href="/signup" className="text-[#FF6A14] hover:underline">
+        <Link href="/signup" className="text-[#24B47E] hover:underline">
           Criar conta
         </Link>
       </p>

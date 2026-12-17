@@ -51,15 +51,15 @@ export function SkillPickerMenu({
     <div
       role="listbox"
       aria-label="Skills"
-      className="absolute bottom-full left-0 mb-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-[#1B2540] bg-[#0A1022] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150"
+      className="absolute bottom-full left-0 mb-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-[#3A3A3A] bg-[#242424] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150"
     >
-      <div className="flex items-center justify-between px-2 pb-1.5 pt-1 text-[11px] font-semibold uppercase tracking-wider text-[#66708E]">
+      <div className="flex items-center justify-between px-2 pb-1.5 pt-1 text-[11px] font-semibold uppercase tracking-wider text-[#666666]">
         <span>Skills{skills.length > 0 ? ` (${skills.length})` : ""}</span>
         <button
           type="button"
           onClick={onClose}
           aria-label="Fechar lista de skills"
-          className="flex h-5 w-5 items-center justify-center rounded hover:bg-[#16203A] hover:text-white cursor-pointer"
+          className="flex h-5 w-5 items-center justify-center rounded hover:bg-[#333333] hover:text-white cursor-pointer"
         >
           <X size={12} />
         </button>
@@ -67,7 +67,7 @@ export function SkillPickerMenu({
 
       {showSearch && (
         <div className="relative flex items-center px-0.5 pb-1.5">
-          <Search size={13} className="absolute left-2.5 text-[#66708E]" />
+          <Search size={13} className="absolute left-2.5 text-[#666666]" />
           <input
             type="text"
             value={query}
@@ -78,14 +78,14 @@ export function SkillPickerMenu({
             onKeyDown={onSearchKeyDown}
             placeholder="Buscar skill por nome..."
             aria-label="Buscar skill por nome"
-            className="h-7 w-full pl-8 pr-7 rounded-lg border border-[#283456] bg-[#060A16] text-xs text-white placeholder-[#66708E] focus:outline-none focus:border-[#FF5500]"
+            className="h-7 w-full pl-8 pr-7 rounded-lg border border-[#4A4A4A] bg-[#1C1C1C] text-xs text-white placeholder-[#666666] focus:outline-none focus:border-[#3ECF8E]"
           />
           {query && (
             <button
               type="button"
               onClick={() => onQueryChange("")}
               aria-label="Limpar busca de skills"
-              className="absolute right-2 text-[#66708E] hover:text-white cursor-pointer"
+              className="absolute right-2 text-[#666666] hover:text-white cursor-pointer"
             >
               <X size={12} />
             </button>
@@ -95,33 +95,33 @@ export function SkillPickerMenu({
 
       <div className="max-h-64 overflow-y-auto pr-0.5">
         {loading && skills.length === 0 ? (
-          <div className="flex items-center justify-center gap-2 py-6 text-xs text-[#97A1BC]">
+          <div className="flex items-center justify-center gap-2 py-6 text-xs text-[#8F8F8F]">
             <Loader2 size={13} className="animate-spin" />
             Carregando skills…
           </div>
         ) : error ? (
-          <div className="px-2 py-5 text-center text-xs text-[#97A1BC]">
+          <div className="px-2 py-5 text-center text-xs text-[#8F8F8F]">
             <p>Não foi possível carregar as skills.</p>
             <button
               type="button"
               onClick={onRetry}
-              className="mt-2 rounded-lg border border-[#283456] px-2.5 py-1 font-semibold text-[#EDF1FA] hover:border-[#FF5500]/50 hover:bg-[#16203A] cursor-pointer"
+              className="mt-2 rounded-lg border border-[#4A4A4A] px-2.5 py-1 font-semibold text-[#EDEDED] hover:border-[#3ECF8E]/50 hover:bg-[#333333] cursor-pointer"
             >
               Tentar novamente
             </button>
           </div>
         ) : skills.length === 0 ? (
-          <div className="px-2 py-5 text-center text-xs text-[#97A1BC]">
+          <div className="px-2 py-5 text-center text-xs text-[#8F8F8F]">
             <p>Você ainda não tem skills</p>
             <Link
               href="/skills"
-              className="mt-1 inline-block font-semibold text-[#FF5500] hover:underline"
+              className="mt-1 inline-block font-semibold text-[#3ECF8E] hover:underline"
             >
               Criar uma skill
             </Link>
           </div>
         ) : filtered.length === 0 ? (
-          <div className="px-2 py-5 text-center text-xs text-[#97A1BC]">
+          <div className="px-2 py-5 text-center text-xs text-[#8F8F8F]">
             Nenhuma skill encontrada para “{query.trim()}”.
           </div>
         ) : (
@@ -139,8 +139,8 @@ export function SkillPickerMenu({
                 className={cn(
                   "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors cursor-pointer",
                   index === highlighted
-                    ? "bg-[#FF5500]/15 text-white"
-                    : "hover:bg-[#16203A] text-[#EDF1FA]",
+                    ? "bg-[#3ECF8E]/15 text-white"
+                    : "hover:bg-[#333333] text-[#EDEDED]",
                 )}
               >
                 {skill.coverUrl ? (
@@ -151,13 +151,13 @@ export function SkillPickerMenu({
                     className="h-8 w-12 shrink-0 rounded object-cover"
                   />
                 ) : (
-                  <span className="flex h-8 w-12 shrink-0 items-center justify-center rounded bg-[#16203A] text-[#97A1BC]">
+                  <span className="flex h-8 w-12 shrink-0 items-center justify-center rounded bg-[#333333] text-[#8F8F8F]">
                     {video ? <Film size={14} /> : <ImageIcon size={14} />}
                   </span>
                 )}
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate text-xs font-semibold">{skill.name}</span>
-                  <span className="truncate text-[10px] text-[#97A1BC]">
+                  <span className="truncate text-[10px] text-[#8F8F8F]">
                     {video ? "Vídeo" : "Imagem"}
                     {skill.materials.length > 0
                       ? ` · ${skill.materials.length} ${

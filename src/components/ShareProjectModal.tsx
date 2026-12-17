@@ -131,20 +131,20 @@ function ShareProjectDialog({
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-[440px] rounded-2xl border border-[#283456] bg-[#0A1022] p-6 shadow-2xl shadow-black/80"
+        className="relative w-full max-w-[440px] rounded-2xl border border-[#4A4A4A] bg-[#242424] p-6 shadow-2xl shadow-black/80"
         role="dialog"
         aria-modal="true"
         aria-label={`Compartilhar ${projectName}`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between pb-4 border-b border-[#1B2540]">
-          <h3 className="flex items-center gap-2 text-lg font-bold text-[#F2EDE4] tracking-tight">
-            <Users size={18} className="text-[#FF5500]" />
+        <div className="flex items-center justify-between pb-4 border-b border-[#3A3A3A]">
+          <h3 className="flex items-center gap-2 text-lg font-bold text-[#FFFFFF] tracking-tight">
+            <Users size={18} className="text-[#3ECF8E]" />
             Compartilhar
           </h3>
           <button
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#97A1BC] hover:bg-[#16203A] hover:text-[#EDF1FA] transition-colors"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8F8F8F] hover:bg-[#333333] hover:text-[#EDEDED] transition-colors"
             aria-label="Fechar"
           >
             <X size={18} />
@@ -152,8 +152,8 @@ function ShareProjectDialog({
         </div>
 
         <div className="mt-5 space-y-4">
-          <p className="text-xs text-[#97A1BC]">
-            Convide alguém para o projeto <strong className="text-[#EDF1FA]">{projectName}</strong>.
+          <p className="text-xs text-[#8F8F8F]">
+            Convide alguém para o projeto <strong className="text-[#EDEDED]">{projectName}</strong>.
           </p>
 
           {canManage && (
@@ -164,12 +164,12 @@ function ShareProjectDialog({
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="e-mail da pessoa"
                 autoFocus
-                className="flex-1 rounded-xl border border-[#283456] bg-[#060A16] px-3.5 py-2 text-sm text-[#EDF1FA] placeholder-[#66708E] outline-none focus:border-[#FF5500] transition-colors"
+                className="flex-1 rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3.5 py-2 text-sm text-[#EDEDED] placeholder-[#666666] outline-none focus:border-[#3ECF8E] transition-colors"
               />
               <button
                 type="submit"
                 disabled={busy || !email.trim()}
-                className="flex items-center gap-1.5 rounded-xl bg-[#FF5500] px-3.5 py-2 text-xs font-bold text-white transition-all hover:bg-[#FF6A1A] disabled:opacity-60 disabled:cursor-wait"
+                className="flex items-center gap-1.5 rounded-xl bg-[#3ECF8E] px-3.5 py-2 text-xs font-bold text-[#1C1C1C] transition-all hover:bg-[#24B47E] disabled:opacity-60 disabled:cursor-wait"
               >
                 {busy ? (
                   <Loader2 size={14} className="animate-spin" />
@@ -189,17 +189,17 @@ function ShareProjectDialog({
 
           <div className="max-h-64 space-y-1.5 overflow-y-auto">
             {loading ? (
-              <p className="flex items-center gap-2 py-4 text-xs text-[#97A1BC]">
+              <p className="flex items-center gap-2 py-4 text-xs text-[#8F8F8F]">
                 <Loader2 size={14} className="animate-spin" />
                 Carregando participantes…
               </p>
             ) : members.length === 0 ? (
-              <p className="py-4 text-xs text-[#97A1BC]">Ninguém participa ainda.</p>
+              <p className="py-4 text-xs text-[#8F8F8F]">Ninguém participa ainda.</p>
             ) : (
               members.map((member) => (
                 <div
                   key={member.userId}
-                  className="flex items-center gap-2.5 rounded-xl border border-[#1B2540] bg-[#0F172C] p-2.5"
+                  className="flex items-center gap-2.5 rounded-xl border border-[#3A3A3A] bg-[#2E2E2E] p-2.5"
                 >
                   {member.avatarUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -207,19 +207,19 @@ function ShareProjectDialog({
                       src={member.avatarUrl}
                       alt=""
                       aria-hidden
-                      className="h-8 w-8 shrink-0 rounded-full border border-[#283456] bg-[#060A16] object-cover"
+                      className="h-8 w-8 shrink-0 rounded-full border border-[#4A4A4A] bg-[#1C1C1C] object-cover"
                     />
                   ) : (
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#283456] bg-[#16203A] text-[11px] font-bold text-[#97A1BC]">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#4A4A4A] bg-[#333333] text-[11px] font-bold text-[#8F8F8F]">
                       {(member.name || "?").slice(0, 1).toUpperCase()}
                     </span>
                   )}
 
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-xs font-semibold text-[#EDF1FA]">
+                    <span className="block truncate text-xs font-semibold text-[#EDEDED]">
                       {member.name}
                     </span>
-                    <span className="block text-[10px] text-[#97A1BC]">
+                    <span className="block text-[10px] text-[#8F8F8F]">
                       {member.role === "owner" ? "Dono" : "Participante"}
                     </span>
                   </span>
@@ -229,7 +229,7 @@ function ShareProjectDialog({
                       type="button"
                       onClick={() => void handleRemove(member)}
                       disabled={busy}
-                      className="rounded-lg p-1.5 text-[#97A1BC] transition-colors hover:bg-rose-500/10 hover:text-rose-400 disabled:opacity-50"
+                      className="rounded-lg p-1.5 text-[#8F8F8F] transition-colors hover:bg-rose-500/10 hover:text-rose-400 disabled:opacity-50"
                       aria-label={`Remover ${member.name}`}
                       title="Remover do projeto"
                     >
@@ -242,13 +242,13 @@ function ShareProjectDialog({
           </div>
         </div>
 
-        <div className="mt-5 flex justify-end pt-4 border-t border-[#1B2540]">
+        <div className="mt-5 flex justify-end pt-4 border-t border-[#3A3A3A]">
           <button
             type="button"
             onClick={onClose}
             className={cn(
-              "px-4 py-2 rounded-xl text-xs font-semibold text-[#97A1BC] transition-colors",
-              "hover:bg-[#16203A] hover:text-[#EDF1FA]",
+              "px-4 py-2 rounded-xl text-xs font-semibold text-[#8F8F8F] transition-colors",
+              "hover:bg-[#333333] hover:text-[#EDEDED]",
             )}
           >
             Fechar

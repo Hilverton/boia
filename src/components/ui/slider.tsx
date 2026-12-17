@@ -45,7 +45,7 @@ function SliderTrack({ className, ...props }: SliderPrimitive.Track.Props) {
     <SliderPrimitive.Track
       data-slot="slider-track"
       className={cn(
-        "relative h-1.5 w-full grow overflow-hidden rounded-full bg-[#283456] data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1.5",
+        "relative h-1.5 w-full grow overflow-hidden rounded-full bg-[#4A4A4A] data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1.5",
         className
       )}
       {...props}
@@ -58,7 +58,7 @@ function SliderIndicator({ className, ...props }: SliderPrimitive.Indicator.Prop
     <SliderPrimitive.Indicator
       data-slot="slider-indicator"
       className={cn(
-        "h-full rounded-full bg-[#FF5500] data-[orientation=vertical]:w-full",
+        "h-full rounded-full bg-[#3ECF8E] data-[orientation=vertical]:w-full",
         className
       )}
       {...props}
@@ -71,7 +71,7 @@ function SliderThumb({ className, ...props }: SliderPrimitive.Thumb.Props) {
     <SliderPrimitive.Thumb
       data-slot="slider-thumb"
       className={cn(
-        "block size-4 shrink-0 select-none rounded-full border-2 border-[#FF5500] bg-[#0A1022] shadow-md shadow-black/50 outline-none transition-[color,box-shadow] hover:ring-2 hover:ring-[#FF5500]/40 focus-visible:ring-2 focus-visible:ring-[#FF5500]/60 disabled:pointer-events-none disabled:opacity-50 data-[orientation=vertical]:h-4 data-[orientation=vertical]:w-1.5",
+        "block size-4 shrink-0 select-none rounded-full border-2 border-[#3ECF8E] bg-[#242424] shadow-md shadow-black/50 outline-none transition-[color,box-shadow] hover:ring-2 hover:ring-[#3ECF8E]/40 focus-visible:ring-2 focus-visible:ring-[#3ECF8E]/60 disabled:pointer-events-none disabled:opacity-50 data-[orientation=vertical]:h-4 data-[orientation=vertical]:w-1.5",
         className
       )}
       {...props}
@@ -83,7 +83,7 @@ function SliderValue({ className, ...props }: SliderPrimitive.Value.Props) {
   return (
     <SliderPrimitive.Value
       data-slot="slider-value"
-      className={cn("font-mono text-[#FF5500]", className)}
+      className={cn("font-mono text-[#3ECF8E]", className)}
       {...props}
     />
   );

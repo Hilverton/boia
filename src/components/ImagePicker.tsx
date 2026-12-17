@@ -121,14 +121,14 @@ export function ImagePicker({
         onDrop={handleDrop}
         className={`relative flex min-h-40 flex-col items-center justify-center gap-3 rounded-xl p-6 text-center transition-all select-none ${
           isDragOver
-            ? "border-2 border-dashed border-[#FF5500] bg-[#FF5500]/10"
-            : "border border-[#1B2540]/60 bg-[#070D1E]"
+            ? "border-2 border-dashed border-[#3ECF8E] bg-[#3ECF8E]/10"
+            : "border border-[#3A3A3A]/60 bg-[#141414]"
         }`}
       >
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#16203A]/80 text-[#97A1BC]">
-          <UploadCloud size={26} className="text-[#97A1BC]" />
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#333333]/80 text-[#8F8F8F]">
+          <UploadCloud size={26} className="text-[#8F8F8F]" />
         </div>
-        <span className="text-xs font-medium text-[#97A1BC]">{emptyLabel}</span>
+        <span className="text-xs font-medium text-[#8F8F8F]">{emptyLabel}</span>
       </div>
 
       {images.length > 0 && (
@@ -136,14 +136,14 @@ export function ImagePicker({
           {images.map((image, index) => (
             <div
               key={image.id ?? `${image.url}-${index}`}
-              className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-[#283456]"
+              className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-[#4A4A4A]"
             >
               <img src={image.url} alt={alt} className="h-full w-full object-cover" />
               {!hideCornerRemove && (
                 <button
                   type="button"
                   onClick={() => removeAt(index)}
-                  className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-md bg-black/70 text-[#97A1BC] backdrop-blur-md hover:text-rose-400 transition-colors cursor-pointer"
+                  className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-md bg-black/70 text-[#8F8F8F] backdrop-blur-md hover:text-rose-400 transition-colors cursor-pointer"
                   title="Remover imagem"
                   aria-label="Remover imagem"
                 >
@@ -164,17 +164,17 @@ export function ImagePicker({
         type="button"
         onClick={() => fileInputRef.current?.click()}
         disabled={images.length >= maxImages}
-        className="flex w-fit items-center gap-2 rounded-xl border border-[#283456] bg-[#16203A] px-3 py-2 text-xs font-semibold text-[#97A1BC] hover:text-white hover:border-[#FF5500]/50 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        className="flex w-fit items-center gap-2 rounded-xl border border-[#4A4A4A] bg-[#333333] px-3 py-2 text-xs font-semibold text-[#8F8F8F] hover:text-white hover:border-[#3ECF8E]/50 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
       >
         <Plus size={14} />
         <span>{addLabel}</span>
-        <span className="text-[#66708E]">
+        <span className="text-[#666666]">
           {images.length}/{maxImages}
         </span>
       </button>
 
       {images.length > 0 && (
-        <p className="flex items-center gap-1.5 text-[11px] text-[#66708E]">
+        <p className="flex items-center gap-1.5 text-[11px] text-[#666666]">
           <ImageIcon size={12} />
           As imagens são enviadas ao servidor quando você salva.
         </p>

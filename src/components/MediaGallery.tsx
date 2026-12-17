@@ -80,7 +80,7 @@ export function MediaGallery({
     <div className="w-full pb-52 sm:pb-40">
       {/* Top bar: total cost and the Filtrar menu */}
       <div className="flex items-center justify-end mb-6 flex-wrap gap-3">
-        <div className="text-xs text-[#97A1BC] font-mono">
+        <div className="text-xs text-[#8F8F8F] font-mono">
           Total gerado: <strong className="text-white">${items.reduce((acc, i) => acc + i.cost, 0).toFixed(4)}</strong>
         </div>
 
@@ -89,14 +89,14 @@ export function MediaGallery({
 
       {/* Empty State */}
       {filteredItems.length === 0 && (
-        <div className="py-20 text-center rounded-2xl border border-dashed border-[#1B2540] bg-[#0A1022]/40 p-8 my-6">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#16203A] text-[#97A1BC] mb-3">
-            <Sparkles size={22} className="text-[#FF5500]" />
+        <div className="py-20 text-center rounded-2xl border border-dashed border-[#3A3A3A] bg-[#242424]/40 p-8 my-6">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#333333] text-[#8F8F8F] mb-3">
+            <Sparkles size={22} className="text-[#3ECF8E]" />
           </div>
-          <h3 className="text-sm font-bold text-[#F2EDE4]">
+          <h3 className="text-sm font-bold text-[#FFFFFF]">
             {filtersActive ? "Nenhuma geração neste filtro" : "Nenhuma geração encontrada"}
           </h3>
-          <p className="text-xs text-[#97A1BC] mt-1 max-w-sm mx-auto">
+          <p className="text-xs text-[#8F8F8F] mt-1 max-w-sm mx-auto">
             {filtersActive
               ? "Ajuste ou limpe os filtros para ver as outras gerações."
               : (emptyMessage ?? "Nenhuma geração encontrada neste filtro ou projeto. Digite um prompt no Estúdio para gerar.")}
@@ -135,21 +135,21 @@ export function MediaGallery({
               if (!item.pending && item.status === "ready") onSelectItem(item);
             }}
             className={cn(
-              "group relative min-w-0 overflow-hidden rounded-2xl border border-[#1B2540] bg-[#0F172C] shadow-lg transition-all duration-300",
+              "group relative min-w-0 overflow-hidden rounded-2xl border border-[#3A3A3A] bg-[#2E2E2E] shadow-lg transition-all duration-300",
               isFailed
                 ? "cursor-default"
-                : "cursor-pointer hover:-translate-y-1 hover:border-[#283456] hover:shadow-2xl hover:shadow-black/70",
+                : "cursor-pointer hover:-translate-y-1 hover:border-[#4A4A4A] hover:shadow-2xl hover:shadow-black/70",
             )}
           >
             {/* Image Container */}
-            <div className="relative h-full w-full overflow-hidden bg-[#060A16]">
+            <div className="relative h-full w-full overflow-hidden bg-[#1C1C1C]">
               {item.status !== "ready" || (item.type === "image" && !item.imageUrl) ? (
                 <div
-                  className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#0A1022] px-4 text-center"
+                  className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#242424] px-4 text-center"
                 >
                   {item.status === "generating" ? (
                     <>
-                      <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#283456] border-t-[#FF5500]" />
+                      <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#4A4A4A] border-t-[#3ECF8E]" />
                       <span className="text-xs font-semibold text-white">
                         Gerando {item.type === "video" ? "vídeo" : "imagem"}…{typeof item.progress === "number" ? ` ${Math.round(item.progress)}%` : ""}
                       </span>
@@ -161,7 +161,7 @@ export function MediaGallery({
                             onCancelGeneration(item.id);
                           }}
                           title="A Runware pode cobrar mesmo assim pelo vídeo já iniciado."
-                          className="rounded-lg border border-[#283456] px-2.5 py-1 text-[11px] font-semibold text-[#97A1BC] hover:bg-[#16203A] hover:text-white transition-colors cursor-pointer"
+                          className="rounded-lg border border-[#4A4A4A] px-2.5 py-1 text-[11px] font-semibold text-[#8F8F8F] hover:bg-[#333333] hover:text-white transition-colors cursor-pointer"
                         >
                           Cancelar
                         </button>
@@ -169,7 +169,7 @@ export function MediaGallery({
                     </>
                   ) : (
                     // Failed: the same muted red as the denied list, with the error and no actions.
-                    <div className="flex flex-col items-center gap-1.5 border border-dashed border-[#283456] bg-[#060A16] rounded-xl px-3 py-3 max-w-full">
+                    <div className="flex flex-col items-center gap-1.5 border border-dashed border-[#4A4A4A] bg-[#1C1C1C] rounded-xl px-3 py-3 max-w-full">
                       <AlertCircle size={18} aria-hidden className="shrink-0 text-rose-400" />
                       <span className="text-[11px] font-semibold uppercase tracking-wide text-rose-300">Falhou</span>
                       <span className="line-clamp-4 break-words text-[11px] text-rose-300">
@@ -206,13 +206,13 @@ export function MediaGallery({
 
               {/* Top badges */}
               <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 pointer-events-none">
-                <span className="flex min-w-0 items-center gap-1 rounded-lg bg-[#060A16]/80 backdrop-blur-md px-2 py-0.5 text-[11px] font-semibold text-white border border-white/10">
-                  <Zap size={11} className="shrink-0 text-[#FF5500]" />
+                <span className="flex min-w-0 items-center gap-1 rounded-lg bg-[#1C1C1C]/80 backdrop-blur-md px-2 py-0.5 text-[11px] font-semibold text-white border border-white/10">
+                  <Zap size={11} className="shrink-0 text-[#3ECF8E]" />
                   <span className="truncate">{item.model}</span>
                 </span>
 
                 {!item.pending && !isFailed && (
-                  <span className="shrink-0 rounded-lg bg-[#060A16]/80 backdrop-blur-md px-2 py-0.5 text-[11px] font-mono font-bold text-[#4FD49B] border border-white/10">
+                  <span className="shrink-0 rounded-lg bg-[#1C1C1C]/80 backdrop-blur-md px-2 py-0.5 text-[11px] font-mono font-bold text-[#3ECF8E] border border-white/10">
                     ${item.cost.toFixed(3)}
                   </span>
                 )}
@@ -221,7 +221,7 @@ export function MediaGallery({
               {/* Hover Overlay: actions need a ready generation */}
               {!item.pending && item.status === "ready" && (
               <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex flex-col justify-end p-4">
-                <p className="text-xs text-[#EDF1FA] line-clamp-2 mb-3 leading-relaxed drop-shadow-md">
+                <p className="text-xs text-[#EDEDED] line-clamp-2 mb-3 leading-relaxed drop-shadow-md">
                   {item.prompt}
                 </p>
 
@@ -243,7 +243,7 @@ export function MediaGallery({
                       className={cn(
                         "p-1.5 rounded-lg transition-colors",
                         item.isFavorite
-                          ? "bg-[#FFB01F]/30 text-[#FFB01F]"
+                          ? "bg-[#F5BA4F]/30 text-[#F5BA4F]"
                           : "bg-white/10 hover:bg-white/20 text-white"
                       )}
                       title="Favoritar"
@@ -257,7 +257,7 @@ export function MediaGallery({
                           e.stopPropagation();
                           onUseAsReference(item);
                         }}
-                        className="p-1.5 rounded-lg bg-white/10 hover:bg-[#FF5500] text-white transition-colors"
+                        className="p-1.5 rounded-lg bg-white/10 hover:bg-[#3ECF8E] text-white hover:text-[#1C1C1C] transition-colors"
                         title={
                           item.type === "video"
                             ? "Usar o vídeo como referência (ou um quadro dele)"
@@ -275,7 +275,7 @@ export function MediaGallery({
                           e.stopPropagation();
                           onMakeElement(item);
                         }}
-                        className="p-1.5 rounded-lg bg-white/10 hover:bg-[#FF5500] text-white transition-colors"
+                        className="p-1.5 rounded-lg bg-white/10 hover:bg-[#3ECF8E] text-white hover:text-[#1C1C1C] transition-colors"
                         title="Tornar elemento"
                         aria-label="Tornar elemento"
                       >
@@ -284,7 +284,7 @@ export function MediaGallery({
                     )}
                   </div>
 
-                  <span className="text-[10px] text-[#97A1BC]">
+                  <span className="text-[10px] text-[#8F8F8F]">
                     {item.aspectRatio} · {formatCreatedAt(item.createdAt)}
                   </span>
                 </div>

@@ -104,24 +104,24 @@ function Tile({
       disabled={disabled}
       aria-pressed={selected}
       className={cn(
-        "group relative flex flex-col overflow-hidden rounded-xl border bg-[#0F172C] text-left transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-40",
-        selected ? "border-[#FF5500] ring-1 ring-[#FF5500]" : "border-[#1B2540] hover:border-[#283456]",
+        "group relative flex flex-col overflow-hidden rounded-xl border bg-[#2E2E2E] text-left transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-40",
+        selected ? "border-[#3ECF8E] ring-1 ring-[#3ECF8E]" : "border-[#3A3A3A] hover:border-[#4A4A4A]",
       )}
     >
-      <div className="relative aspect-square w-full bg-[#060A16]">
+      <div className="relative aspect-square w-full bg-[#1C1C1C]">
         {children}
         <span
           className={cn(
             "absolute left-2 top-2 flex h-5 w-5 items-center justify-center rounded-full border text-white",
             selected
-              ? "border-[#FF5500] bg-[#FF5500]"
+              ? "border-[#3ECF8E] bg-[#3ECF8E]"
               : "border-white/40 bg-black/40 opacity-0 group-hover:opacity-100",
           )}
         >
           {selected && <Check size={12} />}
         </span>
       </div>
-      <div className="min-h-9.5 px-2 py-1.5 text-[11px] leading-tight text-[#97A1BC]">{label}</div>
+      <div className="min-h-9.5 px-2 py-1.5 text-[11px] leading-tight text-[#8F8F8F]">{label}</div>
     </button>
   );
 }
@@ -249,10 +249,10 @@ export function ReferencePicker({
         role="dialog"
         aria-modal="true"
         aria-label="Escolher referências"
-        className="flex h-[min(720px,92vh)] sm:h-[min(720px,88vh)] w-full max-w-260 flex-col overflow-hidden rounded-2xl border border-[#283456] bg-[#0A1022] shadow-2xl"
+        className="flex h-[min(720px,92vh)] sm:h-[min(720px,88vh)] w-full max-w-260 flex-col overflow-hidden rounded-2xl border border-[#4A4A4A] bg-[#242424] shadow-2xl"
       >
         {/* Tabs + search */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 border-b border-[#1B2540] px-3 sm:px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 border-b border-[#3A3A3A] px-3 sm:px-4 py-3">
           <div className="flex items-center gap-1 overflow-x-auto max-w-full" role="tablist">
             {TABS.map((item) => {
               const disabled = imageTabsDisabled && item.id !== "elements";
@@ -267,8 +267,8 @@ export function ReferencePicker({
                   className={cn(
                     "rounded-full px-4 py-1.5 text-sm font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40",
                     tab === item.id
-                      ? "bg-[#EDF1FA] text-[#060A16]"
-                      : "text-[#97A1BC] hover:text-white",
+                      ? "bg-[#EDEDED] text-[#1C1C1C]"
+                      : "text-[#8F8F8F] hover:text-white",
                   )}
                 >
                   {item.label}
@@ -278,12 +278,12 @@ export function ReferencePicker({
           </div>
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <label className="relative flex-1 min-w-0 sm:flex-initial">
-              <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#66708E]" />
+              <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#666666]" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={tab === "elements" ? "Buscar elemento" : "Buscar"}
-                className="h-8 w-full sm:w-52 rounded-lg border border-[#283456] bg-[#060A16] pl-8 pr-2 text-xs text-white placeholder-[#66708E] focus:border-[#FF5500] focus:outline-none"
+                className="h-8 w-full sm:w-52 rounded-lg border border-[#4A4A4A] bg-[#1C1C1C] pl-8 pr-2 text-xs text-white placeholder-[#666666] focus:border-[#3ECF8E] focus:outline-none"
               />
             </label>
             <Select
@@ -309,7 +309,7 @@ export function ReferencePicker({
             <button
               type="button"
               onClick={onClose}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-[#97A1BC] hover:bg-[#16203A] hover:text-white cursor-pointer"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8F8F8F] hover:bg-[#333333] hover:text-white cursor-pointer"
               aria-label="Fechar"
             >
               <X size={16} />
@@ -318,7 +318,7 @@ export function ReferencePicker({
         </div>
 
         {!canAttach && (
-          <p className="border-b border-[#1B2540] bg-[#FF5500]/10 px-4 py-2 text-xs text-[#FFB38A]">
+          <p className="border-b border-[#3A3A3A] bg-[#3ECF8E]/10 px-4 py-2 text-xs text-[#A7F3D0]">
             Este modelo não aceita imagens de referência: só dá para citar elementos como texto.
           </p>
         )}
@@ -326,7 +326,7 @@ export function ReferencePicker({
         {/* Body */}
         <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
           {tab === "elements" && (
-            <nav className="flex w-full sm:w-44 shrink-0 sm:flex-col gap-1 overflow-x-auto border-b sm:border-b-0 sm:border-r border-[#1B2540] p-2 sm:p-3">
+            <nav className="flex w-full sm:w-44 shrink-0 sm:flex-col gap-1 overflow-x-auto border-b sm:border-b-0 sm:border-r border-[#3A3A3A] p-2 sm:p-3">
               {KIND_FILTERS.map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
@@ -334,7 +334,7 @@ export function ReferencePicker({
                   onClick={() => setKind(id)}
                   className={cn(
                     "flex shrink-0 sm:w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs sm:text-sm cursor-pointer",
-                    kind === id ? "bg-[#16203A] text-white" : "text-[#97A1BC] hover:bg-[#101A33] hover:text-white",
+                    kind === id ? "bg-[#333333] text-white" : "text-[#8F8F8F] hover:bg-[#2A2A2A] hover:text-white",
                   )}
                 >
                   <Icon size={14} />
@@ -345,7 +345,7 @@ export function ReferencePicker({
           )}
 
           <div
-            className={cn("min-w-0 flex-1 overflow-y-auto p-4", dragging && "bg-[#FF5500]/5")}
+            className={cn("min-w-0 flex-1 overflow-y-auto p-4", dragging && "bg-[#3ECF8E]/5")}
             onDragOver={(e) => {
               if (tab === "uploads" && canAttach && Array.from(e.dataTransfer.types).includes("Files")) {
                 e.preventDefault();
@@ -377,11 +377,11 @@ export function ReferencePicker({
                   <button
                     type="button"
                     onClick={() => fileRef.current?.click()}
-                    className="flex aspect-square min-h-[150px] flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#283456] text-[#97A1BC] hover:border-[#FF5500]/60 hover:text-white cursor-pointer"
+                    className="flex aspect-square min-h-[150px] flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#4A4A4A] text-[#8F8F8F] hover:border-[#3ECF8E]/60 hover:text-white cursor-pointer"
                   >
                     <Upload size={20} />
                     <span className="text-sm font-medium">{uploading ? "Carregando…" : "Carregar mídia"}</span>
-                    <span className="text-[11px] text-[#66708E]">ou arraste aqui</span>
+                    <span className="text-[11px] text-[#666666]">ou arraste aqui</span>
                   </button>
                   {visibleUploads.map((item) => (
                     <Tile
@@ -411,7 +411,7 @@ export function ReferencePicker({
                           <span className="block truncate">
                             {KIND_LABEL[el.kind]} · {el.name}
                           </span>
-                          <span className="block truncate text-sm font-semibold text-[#EDF1FA]">@{handle}</span>
+                          <span className="block truncate text-sm font-semibold text-[#EDEDED]">@{handle}</span>
                         </>
                       }
                     >
@@ -438,15 +438,15 @@ export function ReferencePicker({
             </div>
 
             {tab === "elements" && visibleElements.length === 0 && (
-              <p className="py-10 text-center text-sm text-[#66708E]">
+              <p className="py-10 text-center text-sm text-[#666666]">
                 {elements.length === 0 ? "Você ainda não criou elementos." : "Nenhum elemento encontrado."}
               </p>
             )}
             {(tab === "generations" || tab === "liked") && generationList.length === 0 && (
-              <p className="py-10 text-center text-sm text-[#66708E]">Nada aqui ainda.</p>
+              <p className="py-10 text-center text-sm text-[#666666]">Nada aqui ainda.</p>
             )}
             {tab === "uploads" && canAttach && visibleUploads.length === 0 && (
-              <p className="pt-4 text-center text-xs text-[#66708E]">
+              <p className="pt-4 text-center text-xs text-[#666666]">
                 As imagens carregadas ficam disponíveis só nesta sessão.
               </p>
             )}
@@ -454,8 +454,8 @@ export function ReferencePicker({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1B2540] px-4 py-3">
-          <p className="text-xs text-[#97A1BC]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#3A3A3A] px-4 py-3">
+          <p className="text-xs text-[#8F8F8F]">
             <strong className="text-white">{total} selecionados</strong>
             <span className="ml-2">
               {notice ?? "Selecione os recursos e confirme. Fechar mantém as referências atuais."}
@@ -465,7 +465,7 @@ export function ReferencePicker({
             <button
               type="button"
               onClick={onClose}
-              className="h-9 rounded-lg border border-[#283456] px-4 text-sm font-medium text-[#EDF1FA] hover:bg-[#16203A] cursor-pointer"
+              className="h-9 rounded-lg border border-[#4A4A4A] px-4 text-sm font-medium text-[#EDEDED] hover:bg-[#333333] cursor-pointer"
             >
               Cancelar
             </button>
@@ -478,7 +478,7 @@ export function ReferencePicker({
                   handles: [...selHandles],
                 })
               }
-              className="h-9 rounded-lg bg-[#FF5500] px-4 text-sm font-semibold text-white hover:bg-[#FF6A1F] cursor-pointer"
+              className="h-9 rounded-lg bg-[#3ECF8E] px-4 text-sm font-semibold text-[#1C1C1C] hover:bg-[#24B47E] cursor-pointer"
             >
               Adicionar selecionados ({total})
             </button>

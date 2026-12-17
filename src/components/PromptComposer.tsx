@@ -1196,17 +1196,17 @@ export function PromptComposer({
         }}
         onDrop={handleDrop}
         className={cn(
-          "relative rounded-2xl composer-glass p-3 shadow-2xl transition-all border backdrop-blur-xl bg-[#090E1F]/90",
+          "relative rounded-2xl composer-glass p-3 shadow-2xl transition-all border backdrop-blur-xl bg-[#181818]/90",
           // The compact layout puts the mode rail in a column beside the prompt.
           compact && "flex gap-2",
-          dragging ? "border-[#FF5500]" : "border-[#283456]/60",
+          dragging ? "border-[#3ECF8E]" : "border-[#4A4A4A]/60",
         )}
         suppressHydrationWarning
         data-dashlane-ignore="true"
       >
         {/* Top bar: Mode Switcher (Imagem vs Vídeo) */}
         {compact ? null : (
-        <div className="flex items-center justify-between mb-2 pb-2 border-b border-[#1B2540]/60">
+        <div className="flex items-center justify-between mb-2 pb-2 border-b border-[#3A3A3A]/60">
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -1214,8 +1214,8 @@ export function PromptComposer({
               className={cn(
                 "flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer",
                 mode === "image"
-                  ? "bg-[#FF5500]/15 text-[#FF5500] border border-[#FF5500]/30 shadow-sm"
-                  : "text-[#97A1BC] hover:text-white hover:bg-[#16203A]"
+                  ? "bg-[#3ECF8E]/15 text-[#3ECF8E] border border-[#3ECF8E]/30 shadow-sm"
+                  : "text-[#8F8F8F] hover:text-white hover:bg-[#333333]"
               )}
             >
               <ImageIcon size={13} />
@@ -1227,8 +1227,8 @@ export function PromptComposer({
               className={cn(
                 "flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer",
                 mode === "video"
-                  ? "bg-[#FF5500]/15 text-[#FF5500] border border-[#FF5500]/30 shadow-sm"
-                  : "text-[#97A1BC] hover:text-white hover:bg-[#16203A]"
+                  ? "bg-[#3ECF8E]/15 text-[#3ECF8E] border border-[#3ECF8E]/30 shadow-sm"
+                  : "text-[#8F8F8F] hover:text-white hover:bg-[#333333]"
               )}
             >
               <Film size={13} />
@@ -1236,16 +1236,16 @@ export function PromptComposer({
             </button>
           </div>
 
-          <div className="text-[11px] text-[#66708E] font-medium hidden sm:flex items-center gap-1">
+          <div className="text-[11px] text-[#666666] font-medium hidden sm:flex items-center gap-1">
             <span>Preço direto da tabela</span>
-            <span className="text-[#FF5500]">sem margem</span>
+            <span className="text-[#3ECF8E]">sem margem</span>
           </div>
         </div>
         )}
 
         {/* Compact mode rail: image/video side by side, as on the home page */}
         {compact && (
-          <div className="flex shrink-0 flex-col gap-1 self-start rounded-xl border border-[#283456] bg-[#0A1022]/80 p-1">
+          <div className="flex shrink-0 flex-col gap-1 self-start rounded-xl border border-[#4A4A4A] bg-[#242424]/80 p-1">
             <button
               type="button"
               onClick={() => handleModeChange("image")}
@@ -1254,8 +1254,8 @@ export function PromptComposer({
               className={cn(
                 "flex h-8 w-8 items-center justify-center rounded-lg transition-all cursor-pointer",
                 mode === "image"
-                  ? "bg-[#FF5500]/15 text-[#FF5500] border border-[#FF5500]/30"
-                  : "text-[#97A1BC] hover:text-white hover:bg-[#16203A]"
+                  ? "bg-[#3ECF8E]/15 text-[#3ECF8E] border border-[#3ECF8E]/30"
+                  : "text-[#8F8F8F] hover:text-white hover:bg-[#333333]"
               )}
             >
               <ImageIcon size={14} />
@@ -1268,8 +1268,8 @@ export function PromptComposer({
               className={cn(
                 "flex h-8 w-8 items-center justify-center rounded-lg transition-all cursor-pointer",
                 mode === "video"
-                  ? "bg-[#FF5500]/15 text-[#FF5500] border border-[#FF5500]/30"
-                  : "text-[#97A1BC] hover:text-white hover:bg-[#16203A]"
+                  ? "bg-[#3ECF8E]/15 text-[#3ECF8E] border border-[#3ECF8E]/30"
+                  : "text-[#8F8F8F] hover:text-white hover:bg-[#333333]"
               )}
             >
               <Film size={14} />
@@ -1293,7 +1293,7 @@ export function PromptComposer({
                   className={cn(
                     "flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium",
                     element
-                      ? "border-[#283456] bg-[#060A16] text-[#EDF1FA]"
+                      ? "border-[#4A4A4A] bg-[#1C1C1C] text-[#EDEDED]"
                       : "border-red-500/40 bg-red-500/10 text-red-300",
                   )}
                 >
@@ -1306,7 +1306,7 @@ export function PromptComposer({
                   ) : null}
                   <span>@{handle}</span>
                   {element ? (
-                    <span className="text-[#97A1BC]">
+                    <span className="text-[#8F8F8F]">
                       · {imageCount} {imageCount === 1 ? "imagem" : "imagens"}
                     </span>
                   ) : (
@@ -1321,14 +1321,14 @@ export function PromptComposer({
         {/* Applied skill: undoing restores prompt, mode and the skill's attachments */}
         {appliedSkill && (
           <div className="mb-2 flex flex-wrap items-center gap-1.5">
-            <span className="flex items-center gap-1.5 rounded-lg border border-[#FF5500]/40 bg-[#FF5500]/10 px-2 py-1 text-[11px] font-medium text-[#FF5500]">
+            <span className="flex items-center gap-1.5 rounded-lg border border-[#3ECF8E]/40 bg-[#3ECF8E]/10 px-2 py-1 text-[11px] font-medium text-[#3ECF8E]">
               Skill: {appliedSkill.name}
               <button
                 type="button"
                 onClick={undoSkill}
                 aria-label={`Desfazer skill ${appliedSkill.name}`}
                 title="Desfazer skill"
-                className="flex h-4 w-4 items-center justify-center rounded hover:bg-[#FF5500]/20 cursor-pointer"
+                className="flex h-4 w-4 items-center justify-center rounded hover:bg-[#3ECF8E]/20 cursor-pointer"
               >
                 <X size={11} />
               </button>
@@ -1342,7 +1342,7 @@ export function PromptComposer({
             {attachments.map((item, index) => (
               <div
                 key={item.id}
-                className="group relative h-14 w-14 overflow-hidden rounded-lg border border-[#283456] bg-[#060A16]"
+                className="group relative h-14 w-14 overflow-hidden rounded-lg border border-[#4A4A4A] bg-[#1C1C1C]"
               >
                 {item.kind === "video" && item.videoUrl ? (
                   <video
@@ -1374,7 +1374,7 @@ export function PromptComposer({
             {Array.from({ length: attaching }).map((_, i) => (
               <div
                 key={`loading-${i}`}
-                className="flex h-14 w-14 items-center justify-center rounded-lg border border-dashed border-[#283456] text-[#97A1BC]"
+                className="flex h-14 w-14 items-center justify-center rounded-lg border border-dashed border-[#4A4A4A] text-[#8F8F8F]"
               >
                 <Loader2 size={14} className="animate-spin" />
               </div>
@@ -1417,7 +1417,7 @@ export function PromptComposer({
             data-form-type="other"
             data-lpignore="true"
             className={cn(
-              "w-full resize-none bg-transparent px-3 py-1.5 text-sm text-[#EDF1FA] placeholder-[#66708E] focus:outline-none min-h-[46px] max-h-[180px] leading-relaxed font-sans",
+              "w-full resize-none bg-transparent px-3 py-1.5 text-sm text-[#EDEDED] placeholder-[#666666] focus:outline-none min-h-[46px] max-h-[180px] leading-relaxed font-sans",
             )}
           />
 
@@ -1425,7 +1425,7 @@ export function PromptComposer({
             <div
               role="listbox"
               aria-label="Elementos para citar"
-              className="absolute bottom-full left-0 mb-2 w-72 max-w-[calc(100vw-2.5rem)] max-h-64 overflow-y-auto rounded-xl border border-[#1B2540] bg-[#0A1022] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150"
+              className="absolute bottom-full left-0 mb-2 w-72 max-w-[calc(100vw-2.5rem)] max-h-64 overflow-y-auto rounded-xl border border-[#3A3A3A] bg-[#242424] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150"
             >
               {mentionCandidates.map((candidate, index) => {
                 const thumb =
@@ -1446,8 +1446,8 @@ export function PromptComposer({
                     className={cn(
                       "w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors cursor-pointer",
                       index === highlighted
-                        ? "bg-[#FF5500]/15 text-white"
-                        : "hover:bg-[#16203A] text-[#EDF1FA]",
+                        ? "bg-[#3ECF8E]/15 text-white"
+                        : "hover:bg-[#333333] text-[#EDEDED]",
                     )}
                   >
                     {thumb ? (
@@ -1457,13 +1457,13 @@ export function PromptComposer({
                         className="h-7 w-7 rounded object-contain"
                       />
                     ) : (
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-[#16203A] text-[11px] font-bold text-[#97A1BC]">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-[#333333] text-[11px] font-bold text-[#8F8F8F]">
                         {candidate.name.charAt(0).toUpperCase()}
                       </span>
                     )}
                     <span className="flex flex-col">
                       <span className="text-xs font-semibold">{candidate.name}</span>
-                      <span className="text-[10px] text-[#97A1BC]">
+                      <span className="text-[10px] text-[#8F8F8F]">
                         @{candidate.handle} · {imageCount}{" "}
                         {imageCount === 1 ? "imagem" : "imagens"}
                       </span>
@@ -1477,8 +1477,8 @@ export function PromptComposer({
 
         {/* Advanced Negative Prompt — only for models that declare it in their schema */}
         {showAdvanced && supportsNegativePrompt && (
-          <div className="mt-2 pt-2 border-t border-[#1B2540] px-3 animate-in fade-in duration-200">
-            <label className="text-[11px] font-semibold text-[#97A1BC] block mb-1">
+          <div className="mt-2 pt-2 border-t border-[#3A3A3A] px-3 animate-in fade-in duration-200">
+            <label className="text-[11px] font-semibold text-[#8F8F8F] block mb-1">
               Prompt Negativo (o que evitar)
             </label>
             <input
@@ -1488,7 +1488,7 @@ export function PromptComposer({
               placeholder="Ex: blurry, bad anatomy, deformed, watermark, low quality, artifacts"
               autoComplete="off"
               spellCheck={false}
-              className="w-full h-8 px-2.5 rounded-lg border border-[#283456] bg-[#060A16] text-xs text-white placeholder-[#66708E] focus:outline-none focus:border-[#FF5500]"
+              className="w-full h-8 px-2.5 rounded-lg border border-[#4A4A4A] bg-[#1C1C1C] text-xs text-white placeholder-[#666666] focus:outline-none focus:border-[#3ECF8E]"
             />
           </div>
         )}
@@ -1496,7 +1496,7 @@ export function PromptComposer({
         {/* Action Controls Bar */}
         <div
           className={cn(
-            "mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#1B2540]/80 pt-2.5 px-1",
+            "mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#3A3A3A]/80 pt-2.5 px-1",
             // The compact layout keeps everything on one line under the prompt.
             compact && "mt-1.5 pt-1.5",
           )}
@@ -1506,7 +1506,7 @@ export function PromptComposer({
             <button
               type="button"
               onClick={() => setPicker(canAttach ? "uploads" : "elements")}
-              className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#283456] bg-[#16203A]/70 text-xs font-medium text-[#97A1BC] hover:text-white hover:bg-[#1E2A48] hover:border-[#FF5500]/40 transition-all cursor-pointer"
+              className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#8F8F8F] hover:text-white hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/40 transition-all cursor-pointer"
               title="Escolher imagens de referência (ou cole com Ctrl+V)"
             >
               <Paperclip size={13} />
@@ -1517,7 +1517,7 @@ export function PromptComposer({
             <button
               type="button"
               onClick={() => setPicker("elements")}
-              className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#283456] bg-[#16203A]/70 text-xs font-medium text-[#97A1BC] hover:text-white hover:bg-[#1E2A48] hover:border-[#FF5500]/40 transition-all cursor-pointer"
+              className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#8F8F8F] hover:text-white hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/40 transition-all cursor-pointer"
               title="Citar personagem, local ou objeto"
             >
               <AtSign size={13} />
@@ -1543,7 +1543,7 @@ export function PromptComposer({
                 }
               }}
               disabled={applyingSkill}
-              className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#283456] bg-[#16203A]/70 text-xs font-medium text-[#97A1BC] hover:text-white hover:bg-[#1E2A48] hover:border-[#FF5500]/40 transition-all cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+              className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#8F8F8F] hover:text-white hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/40 transition-all cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
               title={applyingSkill ? "Aplicando a skill…" : "Aplicar uma skill"}
               aria-expanded={showSkillMenu}
             >
@@ -1561,43 +1561,43 @@ export function PromptComposer({
                   setShowQualityMenu(false);
                   setShowSkillMenu(false);
                 }}
-                className="flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-xl border border-[#283456] bg-[#16203A]/70 text-xs font-medium text-[#EDF1FA] hover:bg-[#1E2A48] hover:border-[#FF5500]/50 transition-all cursor-pointer"
+                className="flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
                 title="Escolher modelo de IA"
               >
-                <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#FF5500]/20 text-[10px] font-bold text-[#FF5500]">
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#3ECF8E]/20 text-[10px] font-bold text-[#3ECF8E]">
                   {effectiveModel ? effectiveModel.creator.charAt(0) : "?"}
                 </span>
                 <span className="font-semibold max-w-[140px] sm:max-w-none truncate">
                   {effectiveModel ? effectiveModel.name : "Selecionar modelo"}
                 </span>
-                <ChevronDown size={11} className="shrink-0 text-[#97A1BC]" />
+                <ChevronDown size={11} className="shrink-0 text-[#8F8F8F]" />
               </button>
 
               {/* Model Dropdown */}
               {showModelMenu && (
-                <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-96 rounded-xl border border-[#283456] bg-[#0F172C] p-2 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 max-h-80 sm:max-h-96 flex flex-col">
+                <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-96 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] p-2 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 max-h-80 sm:max-h-96 flex flex-col">
                   {/* Dropdown Header */}
-                  <div className="px-2 pb-2 text-[11px] font-semibold text-[#66708E] uppercase tracking-wider flex items-center justify-between border-b border-[#1B2540]">
+                  <div className="px-2 pb-2 text-[11px] font-semibold text-[#666666] uppercase tracking-wider flex items-center justify-between border-b border-[#3A3A3A]">
                     <span>Modelos ({mode === "image" ? "Imagem" : "Vídeo"})</span>
-                    <span className="font-mono text-[#FF5500]">Agrupados por empresa</span>
+                    <span className="font-mono text-[#3ECF8E]">Agrupados por empresa</span>
                   </div>
 
                   {/* Search Input */}
                   <div className="pt-2 pb-1.5 px-0.5">
                     <div className="relative flex items-center">
-                      <Search size={13} className="absolute left-2.5 text-[#66708E]" />
+                      <Search size={13} className="absolute left-2.5 text-[#666666]" />
                       <input
                         type="text"
                         value={modelSearch}
                         onChange={(e) => setModelSearch(e.target.value)}
                         placeholder="Buscar por nome..."
-                        className="w-full h-7 pl-8 pr-7 rounded-lg border border-[#283456] bg-[#060A16] text-xs text-white placeholder-[#66708E] focus:outline-none focus:border-[#FF5500]"
+                        className="w-full h-7 pl-8 pr-7 rounded-lg border border-[#4A4A4A] bg-[#1C1C1C] text-xs text-white placeholder-[#666666] focus:outline-none focus:border-[#3ECF8E]"
                       />
                       {modelSearch && (
                         <button
                           type="button"
                           onClick={() => setModelSearch("")}
-                          className="absolute right-2 text-[#66708E] hover:text-white"
+                          className="absolute right-2 text-[#666666] hover:text-white"
                         >
                           <X size={12} />
                         </button>
@@ -1608,32 +1608,32 @@ export function PromptComposer({
                   {/* Grouped Models List */}
                   <div className="overflow-y-auto flex-1 pr-1 space-y-3 mt-1">
                     {loading && models.length === 0 ? (
-                      <div className="py-6 text-center text-xs text-[#97A1BC] flex items-center justify-center gap-2">
+                      <div className="py-6 text-center text-xs text-[#8F8F8F] flex items-center justify-center gap-2">
                         <Loader2 size={13} className="animate-spin" />
                         Carregando modelos…
                       </div>
                     ) : error === "unauthenticated" ? (
-                      <div className="py-6 text-center text-xs text-[#97A1BC]">
+                      <div className="py-6 text-center text-xs text-[#8F8F8F]">
                         Sessão expirada. Entre novamente.
                       </div>
                     ) : error === "unavailable" ? (
-                      <div className="py-6 text-center text-xs text-[#97A1BC]">
+                      <div className="py-6 text-center text-xs text-[#8F8F8F]">
                         Catálogo indisponível no momento.
                       </div>
                     ) : models.length === 0 ? (
-                      <div className="py-6 text-center text-xs text-[#97A1BC]">
+                      <div className="py-6 text-center text-xs text-[#8F8F8F]">
                         Nenhum modelo encontrado.
                       </div>
                     ) : (
                       Object.entries(modelsByCreator).map(([creator, group]) => (
                         <div key={creator} className="space-y-1">
                           {/* Company Section Header */}
-                          <div className="flex items-center justify-between px-2 py-1 text-[11px] font-bold text-[#FF5500] uppercase tracking-wider bg-[#16203A]/70 rounded-md sticky top-0 backdrop-blur-sm border border-[#283456]/50">
+                          <div className="flex items-center justify-between px-2 py-1 text-[11px] font-bold text-[#3ECF8E] uppercase tracking-wider bg-[#333333]/70 rounded-md sticky top-0 backdrop-blur-sm border border-[#4A4A4A]/50">
                             <span className="flex items-center gap-1.5">
-                              <span className="h-1.5 w-1.5 rounded-full bg-[#FF5500]" />
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#3ECF8E]" />
                               {creator}
                             </span>
-                            <span className="text-[10px] text-[#97A1BC] lowercase font-normal">
+                            <span className="text-[10px] text-[#8F8F8F] lowercase font-normal">
                               {group.length} {group.length === 1 ? "modelo" : "modelos"}
                             </span>
                           </div>
@@ -1652,8 +1652,8 @@ export function PromptComposer({
                                 className={cn(
                                   "w-full flex flex-col items-start px-2.5 py-1.5 rounded-lg text-left transition-all cursor-pointer",
                                   effectiveModel?.id === m.id
-                                    ? "bg-[#FF5500]/15 text-white border border-[#FF5500]/40 shadow-sm"
-                                    : "hover:bg-[#16203A] text-[#EDF1FA] border border-transparent"
+                                    ? "bg-[#3ECF8E]/15 text-white border border-[#3ECF8E]/40 shadow-sm"
+                                    : "hover:bg-[#333333] text-[#EDEDED] border border-transparent"
                                 )}
                               >
                                 <div className="flex w-full items-center justify-between text-xs font-semibold">
@@ -1680,18 +1680,18 @@ export function PromptComposer({
                   setShowQualityMenu(false);
                   setShowSkillMenu(false);
                 }}
-                className="flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-[#283456] bg-[#16203A]/70 text-xs font-medium text-[#EDF1FA] hover:bg-[#1E2A48] hover:border-[#FF5500]/50 transition-all cursor-pointer"
+                className="flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
                 title="Proporção da tela"
               >
-                <Ratio size={13} className="text-[#97A1BC]" />
+                <Ratio size={13} className="text-[#8F8F8F]" />
                 <span className="font-mono">{effectiveAspectRatio}</span>
-                <ChevronDown size={11} className="text-[#97A1BC]" />
+                <ChevronDown size={11} className="text-[#8F8F8F]" />
               </button>
 
               {/* Aspect Ratio Dropdown */}
               {showAspectMenu && (
-                <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-60 rounded-xl border border-[#283456] bg-[#0F172C] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 max-h-72 overflow-y-auto">
-                  <div className="px-2 py-1 text-[11px] font-semibold text-[#66708E] uppercase tracking-wider">
+                <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-60 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 max-h-72 overflow-y-auto">
+                  <div className="px-2 py-1 text-[11px] font-semibold text-[#666666] uppercase tracking-wider">
                     Proporções
                   </div>
                   {offeredAspectRatios.map((ar) => (
@@ -1705,20 +1705,20 @@ export function PromptComposer({
                       className={cn(
                         "w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer",
                         effectiveAspectRatio === ar.value
-                          ? "bg-[#FF5500]/15 text-white"
-                          : "hover:bg-[#16203A] text-[#EDF1FA]"
+                          ? "bg-[#3ECF8E]/15 text-white"
+                          : "hover:bg-[#333333] text-[#EDEDED]"
                       )}
                     >
                       <span className="flex flex-col text-left">
                         <span>{ar.label}</span>
                         {ar.titles.length > 0 && (
-                          <span className="text-[10px] font-normal text-[#66708E]">
+                          <span className="text-[10px] font-normal text-[#666666]">
                             {ar.titles.join(", ")}
                           </span>
                         )}
                       </span>
                       {effectiveAspectRatio === ar.value && (
-                        <Check size={13} className="text-[#FF5500]" />
+                        <Check size={13} className="text-[#3ECF8E]" />
                       )}
                     </button>
                   ))}
@@ -1737,17 +1737,17 @@ export function PromptComposer({
                     setShowAspectMenu(false);
                     setShowSkillMenu(false);
                   }}
-                  className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#283456] bg-[#16203A]/70 text-xs font-medium text-[#EDF1FA] hover:bg-[#1E2A48] hover:border-[#FF5500]/50 transition-all cursor-pointer"
+                  className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
                   title="Resolução / Qualidade"
                 >
-                  <span className="font-bold text-[#FF5500] font-mono">{quality}</span>
-                  <ChevronDown size={11} className="text-[#97A1BC]" />
+                  <span className="font-bold text-[#3ECF8E] font-mono">{quality}</span>
+                  <ChevronDown size={11} className="text-[#8F8F8F]" />
                 </button>
 
                 {/* Quality Dropdown */}
                 {showQualityMenu && (
-                  <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-52 rounded-xl border border-[#283456] bg-[#0F172C] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
-                    <div className="px-2 py-1 text-[11px] font-semibold text-[#66708E] uppercase tracking-wider">
+                  <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-52 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
+                    <div className="px-2 py-1 text-[11px] font-semibold text-[#666666] uppercase tracking-wider">
                       Resolução
                     </div>
                     {QUALITIES.map((q) => (
@@ -1761,15 +1761,15 @@ export function PromptComposer({
                         className={cn(
                           "w-full flex flex-col items-start px-2 py-1.5 rounded-lg text-left transition-colors cursor-pointer",
                           quality === q.value
-                            ? "bg-[#FF5500]/15 text-white"
-                            : "hover:bg-[#16203A] text-[#EDF1FA]"
+                            ? "bg-[#3ECF8E]/15 text-white"
+                            : "hover:bg-[#333333] text-[#EDEDED]"
                         )}
                       >
                         <div className="flex w-full items-center justify-between text-xs font-bold">
                           <span>{q.label}</span>
-                          {quality === q.value && <Check size={12} className="text-[#FF5500]" />}
+                          {quality === q.value && <Check size={12} className="text-[#3ECF8E]" />}
                         </div>
-                        <span className="text-[10px] text-[#97A1BC]">{q.desc}</span>
+                        <span className="text-[10px] text-[#8F8F8F]">{q.desc}</span>
                       </button>
                     ))}
                   </div>
@@ -1789,24 +1789,24 @@ export function PromptComposer({
                     setShowAspectMenu(false);
                     setShowSkillMenu(false);
                   }}
-                  className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#283456] bg-[#16203A]/70 text-xs font-medium text-[#EDF1FA] hover:bg-[#1E2A48] hover:border-[#FF5500]/50 transition-all cursor-pointer"
+                  className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
                   title="Duração e resolução"
                 >
-                  <span className="font-bold text-[#FF5500] font-mono">
+                  <span className="font-bold text-[#3ECF8E] font-mono">
                     {[videoDuration !== undefined ? `${videoDuration}s` : null, videoResolution]
                       .filter(Boolean)
                       .join(" · ") || "Padrão"}
                   </span>
-                  <ChevronDown size={11} className="text-[#97A1BC]" />
+                  <ChevronDown size={11} className="text-[#8F8F8F]" />
                 </button>
 
                 {showVideoMenu && effectiveModel && (
-                  <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-60 rounded-xl border border-[#283456] bg-[#0F172C] p-2.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
+                  <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-60 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] p-2.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
                     {durationSpec && (
                       <div className="mb-2">
-                        <div className="flex items-center justify-between px-0.5 pb-1 text-[11px] font-semibold text-[#66708E] tracking-wider">
+                        <div className="flex items-center justify-between px-0.5 pb-1 text-[11px] font-semibold text-[#666666] tracking-wider">
                           <span className="uppercase">Duração</span>
-                          <span className="font-mono text-[#FF5500] ">{videoDuration}s</span>
+                          <span className="font-mono text-[#3ECF8E] ">{videoDuration}s</span>
                         </div>
                         <Slider
                           value={videoDuration ?? durationSpec.min}
@@ -1831,7 +1831,7 @@ export function PromptComposer({
                             />
                           </SliderControl>
                         </Slider>
-                        <div className="flex justify-between text-[10px] text-[#97A1BC] font-mono">
+                        <div className="flex justify-between text-[10px] text-[#8F8F8F] font-mono">
                           <span>{durationSpec.min}s</span>
                           <span>{durationSpec.max}s</span>
                         </div>
@@ -1839,7 +1839,7 @@ export function PromptComposer({
                     )}
                     {resolutions.length > 0 && (
                       <div>
-                        <div className="px-0.5 pb-1 text-[11px] font-semibold text-[#66708E] uppercase tracking-wider">
+                        <div className="px-0.5 pb-1 text-[11px] font-semibold text-[#666666] uppercase tracking-wider">
                           Resolução
                         </div>
                         <div className="flex flex-wrap gap-1">
@@ -1857,8 +1857,8 @@ export function PromptComposer({
                               className={cn(
                                 "px-2 py-1 rounded-lg text-xs font-bold font-mono cursor-pointer transition-colors",
                                 videoResolution === r
-                                  ? "bg-[#FF5500]/15 text-white border border-[#FF5500]/50"
-                                  : "border border-[#283456] text-[#EDF1FA] hover:bg-[#16203A]",
+                                  ? "bg-[#3ECF8E]/15 text-white border border-[#3ECF8E]/50"
+                                  : "border border-[#4A4A4A] text-[#EDEDED] hover:bg-[#333333]",
                               )}
                             >
                               {r}
@@ -1875,26 +1875,26 @@ export function PromptComposer({
             {/* Batch Count Stepper (Menos / Mais) */}
             {mode === "image" && (
             <div
-              className="flex items-center h-8 rounded-xl border border-[#283456] bg-[#16203A]/70 px-1 text-xs text-[#EDF1FA]"
+              className="flex items-center h-8 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 px-1 text-xs text-[#EDEDED]"
               title="Quantas gerações de uma vez"
             >
               <button
                 type="button"
                 onClick={() => setBatchCount(Math.max(1, batchCount - 1))}
                 disabled={batchCount <= 1}
-                className="h-6 w-6 flex items-center justify-center rounded-lg hover:bg-[#1E2A48] disabled:opacity-30 disabled:pointer-events-none text-[#97A1BC] hover:text-white transition-colors cursor-pointer"
+                className="h-6 w-6 flex items-center justify-center rounded-lg hover:bg-[#3D3D3D] disabled:opacity-30 disabled:pointer-events-none text-[#8F8F8F] hover:text-white transition-colors cursor-pointer"
                 aria-label="Menos"
               >
                 <Minus size={11} />
               </button>
               <span className="px-1.5 font-mono text-[11px] font-semibold text-white">
-                {batchCount} <span className="text-[#66708E]">/</span> 4
+                {batchCount} <span className="text-[#666666]">/</span> 4
               </span>
               <button
                 type="button"
                 onClick={() => setBatchCount(Math.min(4, batchCount + 1))}
                 disabled={batchCount >= 4}
-                className="h-6 w-6 flex items-center justify-center rounded-lg hover:bg-[#1E2A48] disabled:opacity-30 disabled:pointer-events-none text-[#97A1BC] hover:text-white transition-colors cursor-pointer"
+                className="h-6 w-6 flex items-center justify-center rounded-lg hover:bg-[#3D3D3D] disabled:opacity-30 disabled:pointer-events-none text-[#8F8F8F] hover:text-white transition-colors cursor-pointer"
                 aria-label="Mais"
               >
                 <Plus size={11} />
@@ -1908,8 +1908,8 @@ export function PromptComposer({
                 type="button"
                 onClick={() => setShowAdvanced(!showAdvanced)}
                 className={cn(
-                  "flex items-center justify-center h-8 w-8 rounded-xl border border-[#283456] text-[#97A1BC] hover:bg-[#16203A] hover:text-white transition-colors cursor-pointer",
-                  showAdvanced && "bg-[#16203A] text-[#FF5500] border-[#FF5500]/40"
+                  "flex items-center justify-center h-8 w-8 rounded-xl border border-[#4A4A4A] text-[#8F8F8F] hover:bg-[#333333] hover:text-white transition-colors cursor-pointer",
+                  showAdvanced && "bg-[#333333] text-[#3ECF8E] border-[#3ECF8E]/40"
                 )}
                 title="Configurações avançadas / Prompt negativo"
               >
@@ -1939,7 +1939,7 @@ export function PromptComposer({
                   <Sparkles size={13} />
                   <span>GERAR ≈ {costLabel}</span>
                 </div>
-                <span className="text-[9px] font-normal tracking-normal text-white/80 lowercase mt-0.5">
+                <span className="text-[9px] font-normal tracking-normal text-[#1C1C1C]/80 lowercase mt-0.5">
                   {effectiveModel ? `pela ${effectiveModel.creator}` : "Selecione um modelo"}
                 </span>
               </>

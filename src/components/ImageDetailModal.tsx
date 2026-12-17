@@ -59,10 +59,10 @@ function ReferenceRow({ reference }: { reference: GenerationReference }) {
           src={reference.url}
           alt=""
           aria-hidden
-          className="h-9 w-9 shrink-0 rounded-lg border border-[#283456] bg-[#060A16] object-cover"
+          className="h-9 w-9 shrink-0 rounded-lg border border-[#4A4A4A] bg-[#1C1C1C] object-cover"
         />
       ) : (
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#283456] bg-[#060A16] text-[#66708E]">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#4A4A4A] bg-[#1C1C1C] text-[#666666]">
           <Icon size={14} />
         </span>
       )}
@@ -71,10 +71,10 @@ function ReferenceRow({ reference }: { reference: GenerationReference }) {
         <span className="block truncate text-xs font-medium text-white">
           {reference.label}
         </span>
-        <span className="flex items-center gap-1.5 text-[10px] text-[#97A1BC]">
+        <span className="flex items-center gap-1.5 text-[10px] text-[#8F8F8F]">
           <Icon size={10} />
           {REFERENCE_KIND_LABELS[reference.kind]}
-          <span className="text-[#66708E]">·</span>
+          <span className="text-[#666666]">·</span>
           {isElement ? (
             <User size={10} />
           ) : (
@@ -179,7 +179,7 @@ function DetailView({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col lg:flex-row bg-[#060A16] animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex flex-col lg:flex-row bg-[#1C1C1C] animate-in fade-in duration-200"
       role="dialog"
       aria-modal="true"
       aria-label="Detalhes da geração"
@@ -187,7 +187,7 @@ function DetailView({
       {/* Media area: fills the page, blurred copy of the image as backdrop */}
       <div
         ref={mediaRef}
-        className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden bg-[#060A16] p-3 sm:p-6 lg:p-10"
+        className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden bg-[#1C1C1C] p-3 sm:p-6 lg:p-10"
       >
         {item.type === "image" && item.imageUrl && (
           // eslint-disable-next-line @next/next/no-img-element
@@ -198,7 +198,7 @@ function DetailView({
             className="absolute inset-0 h-full w-full scale-125 object-cover opacity-40 blur-3xl"
           />
         )}
-        <div className="absolute inset-0 bg-[#060A16]/50" />
+        <div className="absolute inset-0 bg-[#1C1C1C]/50" />
 
         <div className="relative flex h-full w-full items-center justify-center">
           {item.type === "video" && item.videoUrl ? (
@@ -211,7 +211,7 @@ function DetailView({
               className="max-h-full max-w-full rounded-lg object-contain shadow-2xl shadow-black/60"
             />
           ) : item.type === "video" || !item.imageUrl ? (
-            <p className="text-sm text-[#97A1BC]">
+            <p className="text-sm text-[#8F8F8F]">
               {item.status === "failed"
                 ? (item.error ?? "A geração falhou.")
                 : item.type === "video"
@@ -261,13 +261,13 @@ function DetailView({
       </div>
 
       {/* Info panel */}
-      <aside className="flex w-full lg:w-[360px] shrink-0 max-h-[48vh] lg:max-h-none flex-col gap-3 overflow-y-auto border-t lg:border-t-0 lg:border-l border-[#1B2540] bg-[#0A1022] p-4">
+      <aside className="flex w-full lg:w-[360px] shrink-0 max-h-[48vh] lg:max-h-none flex-col gap-3 overflow-y-auto border-t lg:border-t-0 lg:border-l border-[#3A3A3A] bg-[#242424] p-4">
         <div className="flex items-center justify-between">
           <h2 className="truncate text-sm font-bold text-white">{item.model}</h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-[#97A1BC] hover:bg-[#16203A] hover:text-white transition-colors cursor-pointer"
+            className="rounded-lg p-1.5 text-[#8F8F8F] hover:bg-[#333333] hover:text-white transition-colors cursor-pointer"
             aria-label="Fechar"
           >
             <X size={18} />
@@ -275,15 +275,15 @@ function DetailView({
         </div>
 
         {/* Prompt */}
-        <section className="rounded-xl border border-[#1B2540] bg-[#0F172C] p-3.5">
+        <section className="rounded-xl border border-[#3A3A3A] bg-[#2E2E2E] p-3.5">
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#97A1BC]">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8F8F8F]">
               Prompt
             </span>
             <button
               type="button"
               onClick={handleCopyPrompt}
-              className="flex items-center gap-1 text-xs text-[#97A1BC] hover:text-white transition-colors cursor-pointer"
+              className="flex items-center gap-1 text-xs text-[#8F8F8F] hover:text-white transition-colors cursor-pointer"
             >
               {copied ? <Check size={12} /> : <Copy size={12} />}
               <span>{copied ? "Copiado!" : "Copiar"}</span>
@@ -291,7 +291,7 @@ function DetailView({
           </div>
           <p
             className={cn(
-              "whitespace-pre-wrap break-words text-sm font-medium leading-relaxed text-[#EDF1FA]",
+              "whitespace-pre-wrap break-words text-sm font-medium leading-relaxed text-[#EDEDED]",
               !expanded && "line-clamp-6",
             )}
           >
@@ -301,7 +301,7 @@ function DetailView({
             <button
               type="button"
               onClick={() => setExpanded((value) => !value)}
-              className="mt-2 flex items-center gap-1 text-xs font-semibold text-[#FF5500] hover:text-[#FF7A2C] transition-colors cursor-pointer"
+              className="mt-2 flex items-center gap-1 text-xs font-semibold text-[#3ECF8E] hover:text-[#6EE7B7] transition-colors cursor-pointer"
             >
               {expanded ? "Ver menos" : "Ver tudo"}
               <ChevronDown size={12} className={cn(expanded && "rotate-180")} />
@@ -311,8 +311,8 @@ function DetailView({
 
         {/* References: the media the prompt was built from */}
         {item.references && item.references.length > 0 && (
-          <section className="rounded-xl border border-[#1B2540] bg-[#0F172C] p-3.5">
-            <span className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-[#97A1BC]">
+          <section className="rounded-xl border border-[#3A3A3A] bg-[#2E2E2E] p-3.5">
+            <span className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-[#8F8F8F]">
               Referências ({item.references.length})
             </span>
             <ul className="space-y-2">
@@ -327,14 +327,14 @@ function DetailView({
         )}
 
         {/* Details */}
-        <section className="rounded-xl border border-[#1B2540] bg-[#0F172C] p-3.5">
-          <span className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-[#97A1BC]">
+        <section className="rounded-xl border border-[#3A3A3A] bg-[#2E2E2E] p-3.5">
+          <span className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-[#8F8F8F]">
             Detalhes
           </span>
           <dl className="space-y-1.5 text-xs">
             {details.map(([label, value]) => (
               <div key={label} className="flex items-baseline justify-between gap-4">
-                <dt className="text-[#97A1BC]">{label}</dt>
+                <dt className="text-[#8F8F8F]">{label}</dt>
                 <dd className="text-right font-medium text-white break-all">{value}</dd>
               </div>
             ))}
@@ -349,7 +349,7 @@ function DetailView({
               onRemix(item.prompt);
               onClose();
             }}
-            className="col-span-3 flex h-10 items-center justify-center gap-2 rounded-xl border border-[#283456] bg-[#16203A] text-xs font-bold text-white hover:bg-[#1E2A48] transition-colors cursor-pointer"
+            className="col-span-3 flex h-10 items-center justify-center gap-2 rounded-xl border border-[#4A4A4A] bg-[#333333] text-xs font-bold text-white hover:bg-[#3D3D3D] transition-colors cursor-pointer"
           >
             <RefreshCw size={14} />
             Recriar
@@ -366,13 +366,13 @@ function DetailView({
               type="button"
               onClick={() => void handleDownload()}
               disabled={downloading}
-              className="flex h-10 items-center justify-center gap-2 rounded-xl border border-[#283456] bg-[#16203A] text-xs font-bold text-white hover:bg-[#1E2A48] transition-colors disabled:opacity-60 disabled:cursor-wait"
+              className="flex h-10 items-center justify-center gap-2 rounded-xl border border-[#4A4A4A] bg-[#333333] text-xs font-bold text-white hover:bg-[#3D3D3D] transition-colors disabled:opacity-60 disabled:cursor-wait"
             >
               <Download size={14} />
               {downloading ? "Baixando…" : "Baixar"}
             </button>
           ) : (
-            <span className="flex h-10 items-center justify-center gap-2 rounded-xl border border-[#1B2540] text-xs font-bold text-[#66708E]">
+            <span className="flex h-10 items-center justify-center gap-2 rounded-xl border border-[#3A3A3A] text-xs font-bold text-[#666666]">
               <Download size={14} />
               Baixar
             </span>
@@ -384,8 +384,8 @@ function DetailView({
             className={cn(
               "flex h-10 w-10 items-center justify-center rounded-xl border transition-colors cursor-pointer",
               item.isFavorite
-                ? "border-[#FFB01F]/40 bg-[#FFB01F]/20 text-[#FFB01F]"
-                : "border-[#283456] bg-[#16203A] text-[#97A1BC] hover:text-white",
+                ? "border-[#F5BA4F]/40 bg-[#F5BA4F]/20 text-[#F5BA4F]"
+                : "border-[#4A4A4A] bg-[#333333] text-[#8F8F8F] hover:text-white",
             )}
             aria-label={item.isFavorite ? "Remover dos favoritos" : "Favoritar"}
             title="Favoritar"

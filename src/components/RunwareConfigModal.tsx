@@ -135,39 +135,39 @@ export function RunwareConfigModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="relative w-full max-w-md rounded-2xl border border-[#283456] bg-[#0F172C] p-6 shadow-2xl shadow-black/80 text-[#EDF1FA]">
+      <div className="relative w-full max-w-md rounded-2xl border border-[#4A4A4A] bg-[#2E2E2E] p-6 shadow-2xl shadow-black/80 text-[#EDEDED]">
         <button
           onClick={onClose}
-          className="absolute right-4 top-4 rounded-lg p-1 text-[#97A1BC] hover:bg-[#16203A] hover:text-white transition-colors"
+          className="absolute right-4 top-4 rounded-lg p-1 text-[#8F8F8F] hover:bg-[#333333] hover:text-white transition-colors"
         >
           <X size={18} />
         </button>
 
         <div className="flex items-center gap-3 mb-4">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FF5500]/15 text-[#FF5500] border border-[#FF5500]/30">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#3ECF8E]/15 text-[#3ECF8E] border border-[#3ECF8E]/30">
             <Key size={20} />
           </div>
           <div>
             <h2 className="text-lg font-bold text-white">Chave de API Runware</h2>
-            <p className="text-xs text-[#97A1BC]">Pague apenas o preço real de custo de cada IA</p>
+            <p className="text-xs text-[#8F8F8F]">Pague apenas o preço real de custo de cada IA</p>
           </div>
         </div>
 
         <div className="space-y-4">
-          <div className="rounded-xl border border-[#1B2540] bg-[#060A16] p-3 text-xs leading-relaxed text-[#97A1BC]">
+          <div className="rounded-xl border border-[#3A3A3A] bg-[#1C1C1C] p-3 text-xs leading-relaxed text-[#8F8F8F]">
             <p>
-              O <strong className="text-white">Boia</strong> não cobra margem ou pacotes de crédito. Todas as gerações ocorrem diretamente através da sua conta na <strong className="text-[#FF5500]">Runware</strong>.
+              O <strong className="text-white">Boia</strong> não cobra margem ou pacotes de crédito. Todas as gerações ocorrem diretamente através da sua conta na <strong className="text-[#3ECF8E]">Runware</strong>.
             </p>
           </div>
 
           {keyHint !== null && (
-            <div className="flex items-center justify-between rounded-xl border border-[#1B2540] bg-[#16203A]/50 px-4 py-2.5">
-              <span className="text-xs text-[#97A1BC]">{connected ? "Chave salva" : "Chave salva (inválida)"}: ••••{keyHint}</span>
+            <div className="flex items-center justify-between rounded-xl border border-[#3A3A3A] bg-[#333333]/50 px-4 py-2.5">
+              <span className="text-xs text-[#8F8F8F]">{connected ? "Chave salva" : "Chave salva (inválida)"}: ••••{keyHint}</span>
               <button
                 type="button"
                 onClick={handleRemove}
                 disabled={removing}
-                className="text-xs font-semibold text-[#FF5500] hover:underline transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                className="text-xs font-semibold text-[#3ECF8E] hover:underline transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
               >
                 Remover chave
               </button>
@@ -175,7 +175,7 @@ export function RunwareConfigModal({
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-[#97A1BC] mb-1.5">
+            <label className="block text-xs font-semibold text-[#8F8F8F] mb-1.5">
               Sua Chave de API (Runware API Key)
             </label>
             <input
@@ -188,20 +188,20 @@ export function RunwareConfigModal({
               suppressHydrationWarning
               data-dashlane-ignore="true"
               data-form-type="other"
-              className="w-full h-11 px-3.5 rounded-xl border border-[#283456] bg-[#16203A] text-sm text-white placeholder-[#66708E] focus:outline-none focus:border-[#FF5500] focus:ring-1 focus:ring-[#FF5500] transition-all font-mono"
+              className="w-full h-11 px-3.5 rounded-xl border border-[#4A4A4A] bg-[#333333] text-sm text-white placeholder-[#666666] focus:outline-none focus:border-[#3ECF8E] focus:ring-1 focus:ring-[#3ECF8E] transition-all font-mono"
             />
           </div>
 
           {/* Saldo real da conta Runware */}
-          <div className="flex items-center justify-between rounded-xl border border-[#1B2540] bg-[#16203A]/50 px-4 py-2.5">
-            <span className="text-xs text-[#97A1BC]">Saldo estimado na Runware</span>
-            <span className="font-mono text-sm font-bold text-[#4FD49B]">
+          <div className="flex items-center justify-between rounded-xl border border-[#3A3A3A] bg-[#333333]/50 px-4 py-2.5">
+            <span className="text-xs text-[#8F8F8F]">Saldo estimado na Runware</span>
+            <span className="font-mono text-sm font-bold text-[#3ECF8E]">
               {balanceLabel}
             </span>
           </div>
 
           {error && (
-            <p className="flex items-center gap-1.5 text-xs text-[#FF5500]">
+            <p className="flex items-center gap-1.5 text-xs text-[#3ECF8E]">
               <ShieldAlert size={13} />
               <span>{error}</span>
             </p>
@@ -212,7 +212,7 @@ export function RunwareConfigModal({
               href="https://runware.ai/"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 text-xs text-[#97A1BC] hover:text-[#FF5500] transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs text-[#8F8F8F] hover:text-[#3ECF8E] transition-colors"
             >
               <span>Pegar chave na Runware</span>
               <ExternalLink size={12} />

@@ -16,7 +16,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pt-BR" className="dark" suppressHydrationWarning>
-      <body className="antialiased selection:bg-[#FF5500]/30 selection:text-white" suppressHydrationWarning>
+      <body className="antialiased selection:bg-[#3ECF8E]/30 selection:text-white" suppressHydrationWarning>
         {children}
       </body>
     </html>

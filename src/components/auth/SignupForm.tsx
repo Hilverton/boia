@@ -7,7 +7,7 @@ import { signup } from "@/actions/auth";
 import type { AuthFormState } from "@/lib/validation";
 
 const inputClass =
-  "w-full rounded-xl border border-[#2A385E] bg-[#18233D] px-3.5 py-2.5 text-sm text-[#EDF1FA] placeholder:text-[#66708E] focus:border-[#FF5500] focus:outline-none";
+  "w-full rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3.5 py-2.5 text-sm text-[#EDEDED] placeholder:text-[#666666] focus:border-[#3ECF8E] focus:outline-none";
 
 export function SignupForm() {
   const [state, formAction, isPending] = useActionState<AuthFormState, FormData>(
@@ -21,9 +21,9 @@ export function SignupForm() {
   const passwordError = state.fieldErrors?.password;
 
   return (
-    <div className="w-full max-w-[420px] rounded-2xl border border-[#283456] bg-[#0A1022] p-6 shadow-2xl">
-      <h1 className="text-lg font-bold text-[#F2EDE4]">Criar conta</h1>
-      <p className="mt-1 text-xs text-[#97A1BC]">
+    <div className="w-full max-w-[420px] rounded-2xl border border-[#4A4A4A] bg-[#242424] p-6 shadow-2xl">
+      <h1 className="text-lg font-bold text-[#FFFFFF]">Criar conta</h1>
+      <p className="mt-1 text-xs text-[#8F8F8F]">
         Use sua própria chave Runware e pague o preço real de cada geração.
       </p>
 
@@ -31,7 +31,7 @@ export function SignupForm() {
         <div>
           <label
             htmlFor="name"
-            className="mb-1.5 block text-xs font-medium text-[#BAC3DA]"
+            className="mb-1.5 block text-xs font-medium text-[#B5B5B5]"
           >
             Nome
           </label>
@@ -48,7 +48,7 @@ export function SignupForm() {
             className={inputClass}
           />
           {nameError && (
-            <p id="name-error" className="mt-1.5 text-xs text-[#FF5C6C]">
+            <p id="name-error" className="mt-1.5 text-xs text-[#F97066]">
               {nameError}
             </p>
           )}
@@ -57,7 +57,7 @@ export function SignupForm() {
         <div>
           <label
             htmlFor="email"
-            className="mb-1.5 block text-xs font-medium text-[#BAC3DA]"
+            className="mb-1.5 block text-xs font-medium text-[#B5B5B5]"
           >
             E-mail
           </label>
@@ -74,7 +74,7 @@ export function SignupForm() {
             className={inputClass}
           />
           {emailError && (
-            <p id="email-error" className="mt-1.5 text-xs text-[#FF5C6C]">
+            <p id="email-error" className="mt-1.5 text-xs text-[#F97066]">
               {emailError}
             </p>
           )}
@@ -83,7 +83,7 @@ export function SignupForm() {
         <div>
           <label
             htmlFor="password"
-            className="mb-1.5 block text-xs font-medium text-[#BAC3DA]"
+            className="mb-1.5 block text-xs font-medium text-[#B5B5B5]"
           >
             Senha
           </label>
@@ -103,17 +103,17 @@ export function SignupForm() {
               type="button"
               onClick={() => setShowPassword((visible) => !visible)}
               aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#97A1BC] hover:text-[#EDF1FA] focus:outline-none"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#8F8F8F] hover:text-[#EDEDED] focus:outline-none"
             >
               {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
           </div>
           {passwordError && (
-            <p id="password-error" className="mt-1.5 text-xs text-[#FF5C6C]">
+            <p id="password-error" className="mt-1.5 text-xs text-[#F97066]">
               {passwordError}
             </p>
           )}
-          <p className="mt-1.5 text-xs text-[#97A1BC]">
+          <p className="mt-1.5 text-xs text-[#8F8F8F]">
             Mínimo de 8 caracteres, com letra, número e caractere especial.
           </p>
         </div>
@@ -121,7 +121,7 @@ export function SignupForm() {
         {state.error && (
           <div
             role="alert"
-            className="rounded-xl border border-[#FF5C6C]/40 bg-[#FF5C6C]/10 px-3.5 py-2.5 text-xs text-[#FF5C6C]"
+            className="rounded-xl border border-[#F97066]/40 bg-[#F97066]/10 px-3.5 py-2.5 text-xs text-[#F97066]"
           >
             {state.error}
           </div>
@@ -130,15 +130,15 @@ export function SignupForm() {
         <button
           type="submit"
           disabled={isPending}
-          className="w-full rounded-xl bg-[#FF5500] hover:bg-[#FF6A14] text-white font-semibold py-2.5 disabled:opacity-60 transition-colors"
+          className="w-full rounded-xl bg-[#3ECF8E] hover:bg-[#24B47E] text-[#1C1C1C] font-semibold py-2.5 disabled:opacity-60 transition-colors"
         >
           {isPending ? "Criando conta…" : "Criar conta"}
         </button>
       </form>
 
-      <p className="mt-6 text-center text-xs text-[#97A1BC]">
+      <p className="mt-6 text-center text-xs text-[#8F8F8F]">
         Já tem conta?{" "}
-        <Link href="/login" className="text-[#FF6A14] hover:underline">
+        <Link href="/login" className="text-[#24B47E] hover:underline">
           Entrar
         </Link>
       </p>

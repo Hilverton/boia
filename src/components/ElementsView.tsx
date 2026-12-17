@@ -55,10 +55,10 @@ function ElementCard({
   return (
   <div
     onClick={onOpen}
-    className="group relative cursor-pointer overflow-hidden rounded-2xl border border-[#1B2540] bg-[#0A1022] shadow-md transition-all duration-300 hover:-translate-y-1 hover:border-[#283456] hover:shadow-2xl hover:shadow-black/70 flex flex-col justify-between"
+    className="group relative cursor-pointer overflow-hidden rounded-2xl border border-[#3A3A3A] bg-[#242424] shadow-md transition-all duration-300 hover:-translate-y-1 hover:border-[#4A4A4A] hover:shadow-2xl hover:shadow-black/70 flex flex-col justify-between"
   >
     {/* Card Thumbnail Area */}
-    <div className="relative aspect-square w-full overflow-hidden bg-[#060A16]">
+    <div className="relative aspect-square w-full overflow-hidden bg-[#1C1C1C]">
       {cardImages.length > 0 ? (
         <img
           src={cardImages[safeIndex]}
@@ -66,7 +66,7 @@ function ElementCard({
           className="h-full w-full object-contain"
         />
       ) : (
-        <div className="flex h-full w-full items-center justify-center bg-[#070D1E] text-2xl font-bold text-[#FF5500]">
+        <div className="flex h-full w-full items-center justify-center bg-[#141414] text-2xl font-bold text-[#3ECF8E]">
           {item.name.charAt(0)}
         </div>
       )}
@@ -78,7 +78,7 @@ function ElementCard({
           e.stopPropagation();
           onUseElement(item.triggerTag);
         }}
-        className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 p-1.5 rounded-lg bg-black/70 backdrop-blur-md text-[#FF5500] hover:text-white hover:bg-[#FF5500] transition-all cursor-pointer"
+        className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 p-1.5 rounded-lg bg-black/70 backdrop-blur-md text-[#3ECF8E] hover:text-[#1C1C1C] hover:bg-[#3ECF8E] transition-all cursor-pointer"
         title="Inserir tag no prompt"
       >
         <Tag size={12} />
@@ -92,7 +92,7 @@ function ElementCard({
               e.stopPropagation();
               setIndex((safeIndex - 1 + cardImages.length) % cardImages.length);
             }}
-            className="absolute left-2 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 p-1.5 rounded-full bg-black/70 backdrop-blur-md text-white hover:bg-[#FF5500] transition-all cursor-pointer"
+            className="absolute left-2 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 p-1.5 rounded-full bg-black/70 backdrop-blur-md text-white hover:bg-[#3ECF8E] transition-all cursor-pointer"
             aria-label="Imagem anterior"
           >
             <ChevronLeft size={14} />
@@ -103,7 +103,7 @@ function ElementCard({
               e.stopPropagation();
               setIndex((safeIndex + 1) % cardImages.length);
             }}
-            className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 p-1.5 rounded-full bg-black/70 backdrop-blur-md text-white hover:bg-[#FF5500] transition-all cursor-pointer"
+            className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 p-1.5 rounded-full bg-black/70 backdrop-blur-md text-white hover:bg-[#3ECF8E] transition-all cursor-pointer"
             aria-label="Próxima imagem"
           >
             <ChevronRight size={14} />
@@ -117,10 +117,10 @@ function ElementCard({
 
     {/* Card Footer Info (Exactly matching Boia screenshot) */}
     <div className="p-3">
-      <span className="text-[11px] text-[#8490B0] font-medium block truncate">
+      <span className="text-[11px] text-[#8F8F8F] font-medium block truncate">
         {getKindLabel(item.kind)} • {item.triggerTag}
       </span>
-      <h4 className="text-sm font-bold text-[#F2EDE4] truncate mt-0.5 group-hover:text-[#FF5500] transition-colors">
+      <h4 className="text-sm font-bold text-[#FFFFFF] truncate mt-0.5 group-hover:text-[#3ECF8E] transition-colors">
         {item.name}
       </h4>
     </div>
@@ -185,7 +185,7 @@ export function ElementsView({
       {/* Filter Chips & Action Controls Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         {/* Chips */}
-        <div className="flex flex-wrap items-center gap-1.5 max-w-full p-1 rounded-xl bg-[#0A1022] border border-[#1B2540]">
+        <div className="flex flex-wrap items-center gap-1.5 max-w-full p-1 rounded-xl bg-[#242424] border border-[#3A3A3A]">
           {(
             [
               { key: "todos", label: "Todos" },
@@ -199,8 +199,8 @@ export function ElementsView({
               onClick={() => setActiveTab(tab.key)}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === tab.key
-                  ? "bg-[#1E2A48] text-white shadow-sm"
-                  : "text-[#97A1BC] hover:text-white hover:bg-[#16203A]/50"
+                  ? "bg-[#3D3D3D] text-white shadow-sm"
+                  : "text-[#8F8F8F] hover:text-white hover:bg-[#333333]/50"
               }`}
             >
               {tab.label}
@@ -213,20 +213,20 @@ export function ElementsView({
           <div className="relative flex-1 min-w-0 sm:flex-initial">
             <Search
               size={13}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-[#66708E]"
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-[#666666]"
             />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar..."
-              className="w-full sm:w-56 pl-8 pr-3 py-1.5 rounded-xl border border-[#283456] bg-[#0A1022] text-xs text-[#EDF1FA] placeholder-[#66708E] outline-none focus:border-[#FF5500]/70 transition-colors"
+              className="w-full sm:w-56 pl-8 pr-3 py-1.5 rounded-xl border border-[#4A4A4A] bg-[#242424] text-xs text-[#EDEDED] placeholder-[#666666] outline-none focus:border-[#3ECF8E]/70 transition-colors"
             />
           </div>
 
           <button
             type="button"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#283456] bg-[#0A1022] text-xs font-semibold text-[#BAC3DA] hover:text-white hover:bg-[#16203A] transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#4A4A4A] bg-[#242424] text-xs font-semibold text-[#B5B5B5] hover:text-white hover:bg-[#333333] transition-colors cursor-pointer"
           >
             <Filter size={13} />
             <span className="hidden sm:inline">Filtrar</span>
@@ -235,7 +235,7 @@ export function ElementsView({
           <button
             type="button"
             onClick={handleOpenCreate}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-[#283456] bg-[#0F172C] hover:bg-[#16203A] text-xs font-semibold text-[#BAC3DA] hover:text-white transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] hover:bg-[#333333] text-xs font-semibold text-[#B5B5B5] hover:text-white transition-all cursor-pointer"
           >
             <UploadCloud size={14} />
             <span>Importar</span>
@@ -244,7 +244,7 @@ export function ElementsView({
           <button
             type="button"
             onClick={handleOpenCreate}
-            className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#FF5500] hover:bg-[#FF6A1A] text-xs font-bold text-white shadow-lg shadow-[#FF5500]/25 transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#3ECF8E] hover:bg-[#24B47E] text-xs font-bold text-[#1C1C1C] shadow-lg shadow-[#3ECF8E]/25 transition-all cursor-pointer"
           >
             <Plus size={15} />
             <span>Adicionar novo</span>
@@ -265,12 +265,12 @@ export function ElementsView({
       </div>
 
       {filtered.length === 0 && (
-        <div className="py-20 text-center rounded-2xl border border-dashed border-[#1B2540] bg-[#0A1022]/40 p-8 my-6">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#16203A] text-[#97A1BC] mb-3">
-            <Sparkles size={22} className="text-[#FF5500]" />
+        <div className="py-20 text-center rounded-2xl border border-dashed border-[#3A3A3A] bg-[#242424]/40 p-8 my-6">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#333333] text-[#8F8F8F] mb-3">
+            <Sparkles size={22} className="text-[#3ECF8E]" />
           </div>
-          <h3 className="text-sm font-bold text-[#F2EDE4]">Nenhum elemento encontrado</h3>
-          <p className="text-xs text-[#97A1BC] mt-1 max-w-sm mx-auto">
+          <h3 className="text-sm font-bold text-[#FFFFFF]">Nenhum elemento encontrado</h3>
+          <p className="text-xs text-[#8F8F8F] mt-1 max-w-sm mx-auto">
             Clique em &quot;Adicionar novo&quot; para cadastrar personagens, cenários ou objetos de referência consistente.
           </p>
         </div>

@@ -11,7 +11,7 @@ export function UserMenu({ collapsed }: { collapsed: boolean }) {
 
   const avatar = (
     <div
-      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FF5500]/16 text-xs font-bold text-[#FF6A14]"
+      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#3ECF8E]/16 text-xs font-bold text-[#24B47E]"
       title={collapsed ? `${name} (${email})` : undefined}
       aria-hidden={!collapsed}
     >
@@ -24,14 +24,14 @@ export function UserMenu({ collapsed }: { collapsed: boolean }) {
       type="submit"
       aria-label="Sair"
       title="Sair"
-      className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#97A1BC] transition-colors hover:bg-[#16203A] hover:text-white"
+      className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#8F8F8F] transition-colors hover:bg-[#333333] hover:text-white"
     >
       <LogOut size={15} />
     </button>
   );
 
   return (
-    <div className="shrink-0 border-t border-[#1B2540] bg-[#0A1022] p-3">
+    <div className="shrink-0 border-t border-[#3A3A3A] bg-[#242424] p-3">
       <form action={logout}>
         {collapsed ? (
           <div className="flex flex-col items-center gap-2">
@@ -42,8 +42,8 @@ export function UserMenu({ collapsed }: { collapsed: boolean }) {
           <div className="flex items-center gap-2.5">
             {avatar}
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-[#EDF1FA]">{name}</p>
-              <p className="truncate text-[10px] text-[#66708E]">{email}</p>
+              <p className="truncate text-xs font-semibold text-[#EDEDED]">{name}</p>
+              <p className="truncate text-[10px] text-[#666666]">{email}</p>
             </div>
             {logoutButton}
           </div>
