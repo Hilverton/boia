@@ -187,7 +187,7 @@ function DetailView({
       {/* Media area: fills the page, blurred copy of the image as backdrop */}
       <div
         ref={mediaRef}
-        className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden bg-[#060A16] p-6 lg:p-10"
+        className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden bg-[#060A16] p-3 sm:p-6 lg:p-10"
       >
         {item.type === "image" && item.imageUrl && (
           // eslint-disable-next-line @next/next/no-img-element
@@ -232,7 +232,7 @@ function DetailView({
           <button
             type="button"
             onClick={() => onSelectItem?.(previous)}
-            className="absolute left-3 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors cursor-pointer"
+            className="absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors cursor-pointer"
             aria-label="Anterior"
           >
             <ChevronLeft size={20} />
@@ -242,7 +242,7 @@ function DetailView({
           <button
             type="button"
             onClick={() => onSelectItem?.(next)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors cursor-pointer"
+            className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors cursor-pointer"
             aria-label="Próxima"
           >
             <ChevronRight size={20} />

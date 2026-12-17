@@ -420,6 +420,96 @@ export type Database = {
           },
         ]
       }
+      skill_materials: {
+        Row: {
+          created_at: string
+          id: string
+          label: string
+          skill_id: string
+          sort_order: number
+          storage_path: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          label: string
+          skill_id: string
+          sort_order?: number
+          storage_path: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          label?: string
+          skill_id?: string
+          sort_order?: number
+          storage_path?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "skill_materials_skill_id_fkey"
+            columns: ["skill_id"]
+            isOneToOne: false
+            referencedRelation: "skills"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      skills: {
+        Row: {
+          cover_path: string | null
+          created_at: string
+          expected_output: string | null
+          how_to_use: string | null
+          id: string
+          name: string
+          output_type: Database["public"]["Enums"]["skill_output_type"]
+          owner_id: string
+          preset_prompt: string | null
+          summary: string
+          updated_at: string
+          when_to_use: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          cover_path?: string | null
+          created_at?: string
+          expected_output?: string | null
+          how_to_use?: string | null
+          id?: string
+          name: string
+          output_type?: Database["public"]["Enums"]["skill_output_type"]
+          owner_id: string
+          preset_prompt?: string | null
+          summary: string
+          updated_at?: string
+          when_to_use?: string | null
+        }
+        Update: {
+          cover_path?: string | null
+          created_at?: string
+          expected_output?: string | null
+          how_to_use?: string | null
+          id?: string
+          name?: string
+          output_type?: Database["public"]["Enums"]["skill_output_type"]
+          owner_id?: string
+          preset_prompt?: string | null
+          summary?: string
+          updated_at?: string
+          when_to_use?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "skills_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       users: {
         Row: {
           avatar_url: string | null
@@ -587,6 +677,7 @@ export type Database = {
       is_project_owner: { Args: { p_project_id: string }; Returns: boolean }
       is_project_public: { Args: { p_project_id: string }; Returns: boolean }
       owns_element: { Args: { p_element_id: string }; Returns: boolean }
+      owns_skill: { Args: { p_skill_id: string }; Returns: boolean }
       read_runware_key: { Args: { p_user_id: string }; Returns: string }
       save_runware_key: {
         Args: { p_key: string; p_key_hint?: string; p_user_id: string }
@@ -601,6 +692,7 @@ export type Database = {
       generation_status: "generating" | "ready" | "failed"
       generation_type: "image" | "video"
       project_role: "owner" | "member"
+      skill_output_type: "image" | "video"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -734,6 +826,7 @@ export const Constants = {
       generation_status: ["generating", "ready", "failed"],
       generation_type: ["image", "video"],
       project_role: ["owner", "member"],
+      skill_output_type: ["image", "video"],
     },
   },
 } as const

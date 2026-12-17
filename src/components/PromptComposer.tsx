@@ -17,8 +17,9 @@ import {
   Loader2,
   Search,
   Paperclip,
+  WandSparkles,
 } from "lucide-react";
-import { AspectRatio, ElementTag, GenerationItem, ModelMode, ModelQuality } from "@/types";
+import { AspectRatio, ElementTag, GenerationItem, ModelMode, ModelQuality, Skill } from "@/types";
 import { cn } from "@/lib/utils";
 import { useRunwareCatalog } from "@/hooks/useRunwareCatalog";
 import { useRunwareSchema } from "@/hooks/useRunwareSchema";
@@ -43,11 +44,26 @@ import { validateInputImages } from "@/lib/runware/constraints";
 import { extractHandles } from "@/lib/runware/prompt-refs";
 import { nearestAspectRatio, reachableAspectRatios } from "@/lib/runware/dimensions";
 import {
+  applySkillPlan,
+  attachmentOverflow,
+  baseAttachmentIds,
+  buildLabelIndex,
+  isCurrentApply,
+  nextUndoState,
+  removeAddedIds,
+  rewriteMaterialRefs,
+  shouldAttachMaterials,
+  shouldConsumeSkill,
+} from "@/lib/skill-apply";
+import { SkillPickerMenu } from "@/components/SkillPickerMenu";
+import {
   addHandles,
   applyMention,
+  applySlash,
   removeHandle,
   filterMentionCandidates,
   findMentionQuery,
+  findSlashQuery,
 } from "@/lib/mentions";
 
 interface PoolItem {
@@ -86,6 +102,9 @@ interface PromptComposerProps {
   generations: GenerationItem[];
   pendingMention: string | null;
   onMentionConsumed: () => void;
+  /** A skill picked in the `/skills` screen, waiting to be applied to the composer. */
+  pendingSkill?: Skill | null;
+  onPendingSkillConsumed?: () => void;
   /** A finished generation the user picked in the gallery to attach as a reference. */
   pendingReference: GenerationItem | null;
   onReferenceConsumed: () => void;
@@ -93,6 +112,8 @@ interface PromptComposerProps {
   inline?: boolean;
   /** One-row layout with the mode rail on the left, as on the home page. */
   compact?: boolean;
+  /** Left offset class on desktop when floating beside the sidebar. */
+  floatingOffsetClass?: string;
 }
 
 /** First frame of the video as a PNG file: the models take images as references. */
@@ -226,10 +247,13 @@ export function PromptComposer({
   generations,
   pendingMention,
   onMentionConsumed,
+  pendingSkill = null,
+  onPendingSkillConsumed,
   pendingReference,
   onReferenceConsumed,
   inline = false,
   compact = false,
+  floatingOffsetClass,
 }: PromptComposerProps) {
   const [mounted, setMounted] = useState(false);
   const [prompt, setPrompt] = useState("");
@@ -266,6 +290,29 @@ export function PromptComposer({
   const [attaching, setAttaching] = useState(0);
   const [attachError, setAttachError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+
+  // Skills: loaded on demand and cached in memory for 60 s per mount.
+  const [showSkillMenu, setShowSkillMenu] = useState(false);
+  const [skillSearch, setSkillSearch] = useState("");
+  const [skillHighlighted, setSkillHighlighted] = useState(0);
+  const [slashDismissed, setSlashDismissed] = useState(false);
+  const [skills, setSkills] = useState<Skill[]>([]);
+  const [skillsLoading, setSkillsLoading] = useState(false);
+  const [skillsError, setSkillsError] = useState<string | null>(null);
+  const skillsCacheRef = useRef<{ items: Skill[]; loadedAt: number } | null>(null);
+  const skillsRequestRef = useRef(0);
+  // The applied skill is the one shown in the undo chip.
+  const [appliedSkill, setAppliedSkill] = useState<Skill | null>(null);
+  const [skillUndo, setSkillUndo] = useState<{
+    prompt: string;
+    mode: ModelMode;
+    /** Only the attachments this skill added: undo removes them and nothing else. */
+    addedIds: string[];
+  } | null>(null);
+  // A skill is being applied: the menu and the submit wait for the download.
+  const [applyingSkill, setApplyingSkill] = useState(false);
+  // The last apply wins: an apply whose id changed is discarded.
+  const applyIdRef = useRef(0);
 
   useEffect(() => {
     // Deferred by one microtask: the composer only renders on the client, after hydration.
@@ -321,7 +368,62 @@ export function PromptComposer({
   const mentionText = mentionQuery?.query;
   const mentionCandidates =
     mentionText === undefined ? [] : filterMentionCandidates(elements, mentionText, 6);
-  const showMentionMenu = mentionQuery !== null && mentionCandidates.length > 0;
+  // `/` is the sibling of `@`: at the start of a word it opens the skills menu.
+  const slashQuery = !slashDismissed ? findSlashQuery(prompt, caret) : null;
+  const slashActive = slashQuery !== null;
+  const showMentionMenu =
+    mentionQuery !== null && mentionCandidates.length > 0 && !slashActive;
+  const skillMenuOpen = showSkillMenu || slashActive;
+  const skillQuery = slashActive ? slashQuery.query : skillSearch;
+  const skillNeedle = skillQuery.trim().toLowerCase();
+  const filteredSkills = skillNeedle
+    ? skills.filter((skill) => skill.name.toLowerCase().includes(skillNeedle))
+    : skills;
+
+  /** Fetches `/api/skills` once per mount; `force` refreshes a stale cache. */
+  const loadSkills = useCallback(async (force = false) => {
+    const cached = skillsCacheRef.current;
+    if (!force && cached && Date.now() - cached.loadedAt < 60_000) {
+      setSkills(cached.items);
+      setSkillsError(null);
+      return;
+    }
+    const requestId = ++skillsRequestRef.current;
+    setSkillsLoading(true);
+    setSkillsError(null);
+    try {
+      const response = await fetch("/api/skills", { cache: "no-store" });
+      if (!response.ok) throw new Error("skills request failed");
+      const payload = (await response.json()) as { skills?: Skill[] };
+      const items = Array.isArray(payload.skills) ? payload.skills : [];
+      if (requestId !== skillsRequestRef.current) return;
+      skillsCacheRef.current = { items, loadedAt: Date.now() };
+      setSkills(items);
+    } catch {
+      if (requestId !== skillsRequestRef.current) return;
+      setSkillsError("Não foi possível carregar as skills.");
+    } finally {
+      if (requestId === skillsRequestRef.current) setSkillsLoading(false);
+    }
+  }, []);
+
+  /** Reuses the in-memory cache until it is 60 s old, then reloads on open. */
+  const ensureSkillsLoaded = useCallback(
+    (force = false) => {
+      const cached = skillsCacheRef.current;
+      if (!force && cached && Date.now() - cached.loadedAt < 60_000) {
+        setSkills(cached.items);
+        setSkillsError(null);
+        return;
+      }
+      void loadSkills(force);
+    },
+    [loadSkills],
+  );
+
+  useEffect(() => {
+    if (slashActive) ensureSkillsLoaded();
+  }, [slashActive, ensureSkillsLoaded]);
 
   const mentionedHandles = React.useMemo(
     () => extractHandles(prompt),
@@ -352,6 +454,11 @@ export function PromptComposer({
     (pickedModel && pickedModel.type === mode ? pickedModel : null) ?? models[0] ?? null;
 
   const { schema, loading: schemaLoading } = useRunwareSchema(effectiveModel?.id ?? null);
+  // The schema of the effective model is the one that says whether it takes
+  // reference images. While it is not loaded there is no answer yet: a freshly
+  // mounted composer has no catalog, so `canAttach` would be `false` for lack
+  // of information, not because the model refuses references.
+  const schemaLoaded = schema !== null;
 
   // When the model publishes sizes, offer only the ratios the server can actually resolve.
   // Derived in render (no setState in an effect): switching model narrows the list and the
@@ -384,6 +491,13 @@ export function PromptComposer({
 
   const addToPool = useCallback((items: PoolItem[]) => {
     poolRef.current = [...poolRef.current, ...items];
+    setPool(poolRef.current);
+  }, []);
+  /** Drops pool items that a discarded apply had already downloaded. */
+  const discardPoolItems = useCallback((ids: readonly string[]) => {
+    if (ids.length === 0) return;
+    const dropped = new Set(ids);
+    poolRef.current = poolRef.current.filter((item) => !dropped.has(item.id));
     setPool(poolRef.current);
   }, []);
   const setAttached = (ids: string[]) => {
@@ -619,6 +733,218 @@ export function PromptComposer({
     }
   };
 
+  /**
+   * Removes what the applied skill added. The attachments that were already
+   * there stay, and the ones the user added afterwards stay too: only the
+   * skill's own materials are removed.
+   */
+  const undoAppliedSkill = useCallback(() => {
+    setAttached(removeAddedIds(attachedRef.current, skillUndo?.addedIds ?? []));
+    setAppliedSkill(null);
+    setSkillUndo(null);
+  }, [skillUndo]);
+
+  /** Applies a skill: preset prompt, output mode and its materials as attachments. */
+  const applySkill = useCallback(
+    async (skill: Skill, basePrompt: string = prompt) => {
+      // The last apply wins: a newer apply invalidates this one.
+      const applyId = ++applyIdRef.current;
+
+      // A skill applied over another one undoes the previous one FIRST, so the
+      // snapshot below does not count the materials of the previous skill as
+      // pre-existing attachments (they would shift every image number).
+      const previousUndo = skillUndo;
+      if (previousUndo) {
+        undoAppliedSkill();
+      }
+
+      const snapshot = {
+        prompt: basePrompt,
+        mode,
+        attachedIds: [...attachedRef.current],
+      };
+      const plan = applySkillPlan(skill);
+
+      // Close the trigger before the first await: the menu must not stay open
+      // while the materials download, or a second Enter would apply again.
+      // The `/query` typed to open the menu leaves the textarea right away.
+      setPrompt(basePrompt);
+      setShowSkillMenu(false);
+      setSlashDismissed(true);
+      setSkillSearch("");
+      setSkillHighlighted(0);
+      setApplyingSkill(true);
+
+      const warnings: string[] = [];
+      const downloaded: { id: string; label: string }[] = [];
+      for (const material of plan.materials) {
+        try {
+          const response = await fetch(material.url, { credentials: "omit" });
+          if (!response.ok) throw new Error("download failed");
+          const blob = await response.blob();
+          if (!isImageType(blob.type)) throw new Error("unsupported media type");
+          const file = new File([blob], material.label, {
+            type: blob.type || "image/png",
+          });
+          const dataUrl = await shrinkImage(file);
+          const violation = attachmentConstraintError(dataUrl);
+          if (violation) {
+            warnings.push(`${material.label}: ${violation}`);
+            continue;
+          }
+          const id = crypto.randomUUID();
+          addToPool([{ id, kind: "image", dataUrl, label: material.label }]);
+          downloaded.push({ id, label: material.label });
+        } catch {
+          warnings.push(`${material.label}: não foi possível carregar o material.`);
+        }
+        // A newer apply started: this one is discarded, with what it downloaded.
+        if (!isCurrentApply(applyId, applyIdRef.current)) {
+          discardPoolItems(downloaded.map((item) => item.id));
+          return;
+        }
+      }
+
+      if (!isCurrentApply(applyId, applyIdRef.current)) {
+        discardPoolItems(downloaded.map((item) => item.id));
+        return;
+      }
+
+      // The mode of the skill comes first: the attachment limits of the target
+      // model apply to its materials, not to the model of the previous mode.
+      setMode(plan.mode);
+
+      // A model that takes no reference image gets no attachment: the prompt
+      // still applies, but the user is told the materials were left out.
+      // The decision is only taken when the mode does not change: the schema
+      // in hand belongs to the model of the current mode, and says nothing
+      // about the model of the destination. Without a schema there is no
+      // answer yet (a freshly mounted composer has no catalog): the
+      // materials are kept and `handleSubmit` is the one that warns.
+      if (
+        !shouldAttachMaterials({
+          schemaLoaded,
+          canAttach,
+          modeChanges: plan.mode !== mode,
+        })
+      ) {
+        if (downloaded.length > 0) {
+          warnings.push("Este modelo não aceita imagens de referência: os materiais não foram anexados.");
+        }
+        discardPoolItems(downloaded.map((item) => item.id));
+        setPrompt(rewriteMaterialRefs(plan.prompt, {}));
+        setCaret(plan.prompt.length);
+        setAppliedSkill(skill);
+        setSkillUndo(nextUndoState({ previous: previousUndo, snapshot }));
+        setAttachError(warnings.length > 0 ? warnings.join(" ") : null);
+        setApplyingSkill(false);
+        return;
+      }
+
+      // Appends to the current attachments and applies the model's own limits.
+      const attachError =
+        downloaded.length > 0 ? attachIds(downloaded.map((item) => item.id)) : null;
+      if (attachError) warnings.push(attachError);
+
+      // A material dropped by the attachment limit has no reference to rewrite.
+      // The pre-existing attachments are the ones without the previous skill's
+      // materials: those were undone above and must not shift the numbering.
+      const beforeIds = baseAttachmentIds({
+        snapshotIds: snapshot.attachedIds,
+        previousAddedIds: previousUndo?.addedIds ?? [],
+      });
+      const labelToAttachmentIndex = buildLabelIndex({
+        beforeIds,
+        afterIds: attachedRef.current,
+        downloaded,
+      });
+      const addedIds = Object.keys(labelToAttachmentIndex).length > 0
+        ? attachedRef.current.filter((id) => !beforeIds.includes(id))
+        : [];
+
+      // A material the target model refused has no image behind its reference:
+      // the user is told instead of generating a prompt with a missing image.
+      const droppedLabels = downloaded
+        .filter((item) => !(item.label in labelToAttachmentIndex))
+        .map((item) => item.label);
+      if (droppedLabels.length > 0) {
+        warnings.push(
+          `O modelo deste modo aceitou menos imagens: ${droppedLabels.join(", ")} não foi anexado.`,
+        );
+      }
+
+      setPrompt(rewriteMaterialRefs(plan.prompt, labelToAttachmentIndex));
+      setCaret(plan.prompt.length);
+      setAppliedSkill(skill);
+      setSkillUndo({ ...nextUndoState({ previous: previousUndo, snapshot }), addedIds });
+      setAttachError(warnings.length > 0 ? warnings.join(" ") : null);
+      setApplyingSkill(false);
+      setTimeout(() => {
+        if (textareaRef.current) {
+          textareaRef.current.focus();
+          const end = textareaRef.current.value.length;
+          textareaRef.current.setSelectionRange(end, end);
+        }
+      }, 0);
+    },
+    [
+      addToPool,
+      applyIdRef,
+      attachIds,
+      attachmentConstraintError,
+      canAttach,
+      discardPoolItems,
+      mode,
+      prompt,
+      schemaLoaded,
+      skillUndo,
+      setAppliedSkill,
+      setAttachError,
+      setApplyingSkill,
+      setCaret,
+      setMode,
+      setPrompt,
+      setShowSkillMenu,
+      setSkillHighlighted,
+      setSkillSearch,
+      setSkillUndo,
+      setSlashDismissed,
+      undoAppliedSkill,
+    ],
+  );
+
+  const selectSkill = (skill: Skill) => {
+    // The `/query` typed to open the menu is a trigger, not part of the undo state.
+    const basePrompt = slashQuery ? applySlash(prompt, slashQuery, caret).text : prompt;
+    void applySkill(skill, basePrompt);
+  };
+
+  const undoSkill = () => {
+    if (!skillUndo) return;
+    setPrompt(skillUndo.prompt);
+    setCaret(skillUndo.prompt.length);
+    setMode(skillUndo.mode);
+    setAttached(removeAddedIds(attachedRef.current, skillUndo.addedIds));
+    setAppliedSkill(null);
+    setSkillUndo(null);
+    setAttachError(null);
+  };  // A skill coming from the `/skills` screen is applied like one picked in the
+  // menu. It is consumed once per value: the parent clears it afterwards, so the
+  // next arrival of the same skill is a new request.
+  const consumedSkillRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!pendingSkill) {
+      consumedSkillRef.current = null;
+      return;
+    }
+    if (!shouldConsumeSkill({ pending: pendingSkill, consumed: consumedSkillRef.current })) {
+      return;
+    }
+    consumedSkillRef.current = pendingSkill.id;
+    void applySkill(pendingSkill);
+    onPendingSkillConsumed?.();
+  }, [pendingSkill, onPendingSkillConsumed, applySkill]);
+
   const handlePaste = (e: React.ClipboardEvent) => {
     const files = Array.from(e.clipboardData.files).filter((file) => isImageType(file.type));
     if (files.length === 0) return;
@@ -712,6 +1038,8 @@ export function PromptComposer({
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!prompt.trim() || isGenerating || !effectiveModel || attaching > 0) return;
+    // A skill still downloading its materials: the prompt is not ready yet.
+    if (applyingSkill) return;
     // Video needs the schema first: duration and resolution depend on the model.
     if (mode === "video" && !videoSpec) return;
     const imageAttachments = attachments.filter((item) => item.kind === "image");
@@ -723,6 +1051,16 @@ export function PromptComposer({
     }
     if (videoAttachments.length > 0 && !canAttachVideo) {
       setAttachError("Este modelo não aceita vídeos de referência.");
+      return;
+    }
+    // More images than the model takes: the extra ones would be cut in
+    // silence, leaving the prompt citing images that are not sent.
+    const overflow = attachmentOverflow({
+      count: imageAttachments.length,
+      limit: attachmentLimit,
+    });
+    if (overflow) {
+      setAttachError(overflow);
       return;
     }
     onGenerate(
@@ -750,9 +1088,50 @@ export function PromptComposer({
     setPrompt("");
     setAttached([]);
     setAttachError(null);
+    // The skill was consumed by the generation: no chip, no stale undo.
+    setAppliedSkill(null);
+    setSkillUndo(null);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // The skills menu only takes the key when it can act on it: the `/` trigger
+    // is active, there is a skill to pick and the user did not press Ctrl/Cmd.
+    // Otherwise the key belongs to the mention menu or to the submit.
+    const skillPicksKey =
+      skillMenuOpen &&
+      slashActive &&
+      filteredSkills.length > 0 &&
+      !e.ctrlKey &&
+      !e.metaKey;
+
+    if (skillMenuOpen && !applyingSkill) {
+      if (e.key === "ArrowDown" && !showMentionMenu) {
+        if (filteredSkills.length === 0) return;
+        e.preventDefault();
+        setSkillHighlighted((prev) => (prev + 1) % filteredSkills.length);
+        return;
+      }
+      if (e.key === "ArrowUp" && !showMentionMenu) {
+        if (filteredSkills.length === 0) return;
+        e.preventDefault();
+        setSkillHighlighted(
+          (prev) => (prev - 1 + filteredSkills.length) % filteredSkills.length,
+        );
+        return;
+      }
+      if ((e.key === "Enter" || e.key === "Tab") && skillPicksKey) {
+        e.preventDefault();
+        const skill = filteredSkills[skillHighlighted];
+        if (skill) selectSkill(skill);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setShowSkillMenu(false);
+        setSlashDismissed(true);
+        return;
+      }
+    }
     if (showMentionMenu) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -793,7 +1172,10 @@ export function PromptComposer({
       className={
         inline
           ? "w-full max-w-[980px]"
-          : "fixed bottom-6 left-1/2 -translate-x-1/2 z-30 w-full max-w-[980px] px-4"
+          : cn(
+              "fixed bottom-3 sm:bottom-6 left-0 right-0 z-30 px-3 sm:px-4 pointer-events-none transition-all duration-300",
+              floatingOffsetClass,
+            )
       }
       suppressHydrationWarning
       data-dashlane-ignore="true"
@@ -801,6 +1183,7 @@ export function PromptComposer({
       data-lpignore="true"
       data-1p-ignore="true"
     >
+      <div className={inline ? undefined : "mx-auto w-full max-w-[980px] pointer-events-auto"}>
       <div
         onDragOver={(e) => {
           if (canAttach && Array.from(e.dataTransfer.types).includes("Files")) {
@@ -935,6 +1318,24 @@ export function PromptComposer({
           </div>
         )}
 
+        {/* Applied skill: undoing restores prompt, mode and the skill's attachments */}
+        {appliedSkill && (
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            <span className="flex items-center gap-1.5 rounded-lg border border-[#FF5500]/40 bg-[#FF5500]/10 px-2 py-1 text-[11px] font-medium text-[#FF5500]">
+              Skill: {appliedSkill.name}
+              <button
+                type="button"
+                onClick={undoSkill}
+                aria-label={`Desfazer skill ${appliedSkill.name}`}
+                title="Desfazer skill"
+                className="flex h-4 w-4 items-center justify-center rounded hover:bg-[#FF5500]/20 cursor-pointer"
+              >
+                <X size={11} />
+              </button>
+            </span>
+          </div>
+        )}
+
         {/* Attached images */}
         {(attachments.length > 0 || attaching > 0) && (
           <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -993,6 +1394,7 @@ export function PromptComposer({
               setCaret(e.target.selectionStart);
               setHighlighted(0);
               setMentionDismissed(false);
+              setSlashDismissed(false);
             }}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
@@ -1000,12 +1402,13 @@ export function PromptComposer({
             onClick={(e) => {
               setCaret(e.currentTarget.selectionStart);
               setMentionDismissed(false);
+              setSlashDismissed(false);
             }}
             onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
             placeholder={
               mode === "image"
-                ? "Descreva a imagem que você quer criar… (use @ para citar elementos)"
-                : "Descreva a cena e o movimento do vídeo que você quer gerar… (use @ para citar elementos)"
+                ? "Descreva a imagem que você quer criar… (@ elementos · / skills)"
+                : "Descreva a cena e o movimento do vídeo que você quer gerar… (@ elementos · / skills)"
             }
             autoComplete="off"
             spellCheck={false}
@@ -1022,7 +1425,7 @@ export function PromptComposer({
             <div
               role="listbox"
               aria-label="Elementos para citar"
-              className="absolute bottom-full left-0 mb-2 w-72 max-h-64 overflow-y-auto rounded-xl border border-[#1B2540] bg-[#0A1022] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150"
+              className="absolute bottom-full left-0 mb-2 w-72 max-w-[calc(100vw-2.5rem)] max-h-64 overflow-y-auto rounded-xl border border-[#1B2540] bg-[#0A1022] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150"
             >
               {mentionCandidates.map((candidate, index) => {
                 const thumb =
@@ -1121,30 +1524,58 @@ export function PromptComposer({
               <span className="hidden sm:inline">Elementos</span>
             </button>
 
+            {/* Skills (preset: prompt, modo e materiais) */}
+            <button
+              type="button"
+              onClick={() => {
+                // A skill still downloading: the menu stays closed until it ends.
+                if (applyingSkill) return;
+                const opening = !showSkillMenu;
+                setShowSkillMenu(opening);
+                setSlashDismissed(false);
+                setShowModelMenu(false);
+                setShowAspectMenu(false);
+                setShowQualityMenu(false);
+                setShowVideoMenu(false);
+                if (opening) {
+                  setSkillHighlighted(0);
+                  ensureSkillsLoaded();
+                }
+              }}
+              disabled={applyingSkill}
+              className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#283456] bg-[#16203A]/70 text-xs font-medium text-[#97A1BC] hover:text-white hover:bg-[#1E2A48] hover:border-[#FF5500]/40 transition-all cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+              title={applyingSkill ? "Aplicando a skill…" : "Aplicar uma skill"}
+              aria-expanded={showSkillMenu}
+            >
+              <WandSparkles size={13} />
+              <span className="hidden sm:inline">Skills</span>
+            </button>
+
             {/* Model Selector Pill */}
-            <div className="relative">
+            <div className="sm:relative">
               <button
                 type="button"
                 onClick={() => {
                   setShowModelMenu(!showModelMenu);
                   setShowAspectMenu(false);
                   setShowQualityMenu(false);
+                  setShowSkillMenu(false);
                 }}
-                className="flex items-center gap-1.5 h-8 px-3 rounded-xl border border-[#283456] bg-[#16203A]/70 text-xs font-medium text-[#EDF1FA] hover:bg-[#1E2A48] hover:border-[#FF5500]/50 transition-all cursor-pointer"
+                className="flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-xl border border-[#283456] bg-[#16203A]/70 text-xs font-medium text-[#EDF1FA] hover:bg-[#1E2A48] hover:border-[#FF5500]/50 transition-all cursor-pointer"
                 title="Escolher modelo de IA"
               >
-                <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5500]/20 text-[10px] font-bold text-[#FF5500]">
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#FF5500]/20 text-[10px] font-bold text-[#FF5500]">
                   {effectiveModel ? effectiveModel.creator.charAt(0) : "?"}
                 </span>
-                <span className="font-semibold">
+                <span className="font-semibold max-w-[140px] sm:max-w-none truncate">
                   {effectiveModel ? effectiveModel.name : "Selecionar modelo"}
                 </span>
-                <ChevronDown size={11} className="text-[#97A1BC]" />
+                <ChevronDown size={11} className="shrink-0 text-[#97A1BC]" />
               </button>
 
               {/* Model Dropdown */}
               {showModelMenu && (
-                <div className="absolute bottom-full left-0 mb-2 w-84 sm:w-96 rounded-xl border border-[#283456] bg-[#0F172C] p-2 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 max-h-96 flex flex-col">
+                <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-96 rounded-xl border border-[#283456] bg-[#0F172C] p-2 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 max-h-80 sm:max-h-96 flex flex-col">
                   {/* Dropdown Header */}
                   <div className="px-2 pb-2 text-[11px] font-semibold text-[#66708E] uppercase tracking-wider flex items-center justify-between border-b border-[#1B2540]">
                     <span>Modelos ({mode === "image" ? "Imagem" : "Vídeo"})</span>
@@ -1240,13 +1671,14 @@ export function PromptComposer({
             </div>
 
             {/* Aspect Ratio Selector Pill */}
-            <div className="relative">
+            <div className="sm:relative">
               <button
                 type="button"
                 onClick={() => {
                   setShowAspectMenu(!showAspectMenu);
                   setShowModelMenu(false);
                   setShowQualityMenu(false);
+                  setShowSkillMenu(false);
                 }}
                 className="flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-[#283456] bg-[#16203A]/70 text-xs font-medium text-[#EDF1FA] hover:bg-[#1E2A48] hover:border-[#FF5500]/50 transition-all cursor-pointer"
                 title="Proporção da tela"
@@ -1258,7 +1690,7 @@ export function PromptComposer({
 
               {/* Aspect Ratio Dropdown */}
               {showAspectMenu && (
-                <div className="absolute bottom-full left-0 mb-2 w-60 rounded-xl border border-[#283456] bg-[#0F172C] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
+                <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-60 rounded-xl border border-[#283456] bg-[#0F172C] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 max-h-72 overflow-y-auto">
                   <div className="px-2 py-1 text-[11px] font-semibold text-[#66708E] uppercase tracking-wider">
                     Proporções
                   </div>
@@ -1296,13 +1728,14 @@ export function PromptComposer({
 
             {/* Quality Selector Pill (Imagem) */}
             {mode === "image" && (
-              <div className="relative">
+              <div className="sm:relative">
                 <button
                   type="button"
                   onClick={() => {
                     setShowQualityMenu(!showQualityMenu);
                     setShowModelMenu(false);
                     setShowAspectMenu(false);
+                    setShowSkillMenu(false);
                   }}
                   className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#283456] bg-[#16203A]/70 text-xs font-medium text-[#EDF1FA] hover:bg-[#1E2A48] hover:border-[#FF5500]/50 transition-all cursor-pointer"
                   title="Resolução / Qualidade"
@@ -1313,7 +1746,7 @@ export function PromptComposer({
 
                 {/* Quality Dropdown */}
                 {showQualityMenu && (
-                  <div className="absolute bottom-full left-0 mb-2 w-52 rounded-xl border border-[#283456] bg-[#0F172C] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
+                  <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-52 rounded-xl border border-[#283456] bg-[#0F172C] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
                     <div className="px-2 py-1 text-[11px] font-semibold text-[#66708E] uppercase tracking-wider">
                       Resolução
                     </div>
@@ -1346,7 +1779,7 @@ export function PromptComposer({
 
             {/* Video options (duration / resolution), from the model schema */}
             {mode === "video" && videoSpec && (
-              <div className="relative">
+              <div className="sm:relative">
                 <button
                   type="button"
                   onClick={() => {
@@ -1354,6 +1787,7 @@ export function PromptComposer({
                     setShowQualityMenu(false);
                     setShowModelMenu(false);
                     setShowAspectMenu(false);
+                    setShowSkillMenu(false);
                   }}
                   className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#283456] bg-[#16203A]/70 text-xs font-medium text-[#EDF1FA] hover:bg-[#1E2A48] hover:border-[#FF5500]/50 transition-all cursor-pointer"
                   title="Duração e resolução"
@@ -1367,7 +1801,7 @@ export function PromptComposer({
                 </button>
 
                 {showVideoMenu && effectiveModel && (
-                  <div className="absolute bottom-full left-0 mb-2 w-60 rounded-xl border border-[#283456] bg-[#0F172C] p-2.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
+                  <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-60 rounded-xl border border-[#283456] bg-[#0F172C] p-2.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
                     {durationSpec && (
                       <div className="mb-2">
                         <div className="flex items-center justify-between px-0.5 pb-1 text-[11px] font-semibold text-[#66708E] tracking-wider">
@@ -1490,7 +1924,7 @@ export function PromptComposer({
             onClick={() => handleSubmit()}
             disabled={!prompt.trim() || isGenerating || !effectiveModel}
             className={cn(
-              "flex flex-col items-center justify-center h-10 px-4 rounded-xl font-bold text-xs uppercase tracking-wider fire-button disabled:opacity-40 disabled:pointer-events-none select-none cursor-pointer min-w-[170px]"
+              "flex flex-col items-center justify-center h-10 px-4 rounded-xl font-bold text-xs uppercase tracking-wider fire-button disabled:opacity-40 disabled:pointer-events-none select-none cursor-pointer w-full sm:w-auto sm:min-w-[170px]"
             )}
             title={effectiveModel ? `Gera pela ${effectiveModel.creator}` : "Selecione um modelo"}
           >
@@ -1513,6 +1947,46 @@ export function PromptComposer({
           </button>
         </div>
         </div>
+
+        {skillMenuOpen && !applyingSkill && (
+          <SkillPickerMenu
+            skills={skills}
+            loading={skillsLoading}
+            error={skillsError}
+            query={skillQuery}
+            onQueryChange={(value) => {
+              setSkillSearch(value);
+              setSkillHighlighted(0);
+            }}
+            onRetry={() => void loadSkills(true)}
+            onPick={selectSkill}
+            onClose={() => {
+              setShowSkillMenu(false);
+              setSlashDismissed(true);
+            }}
+            showSearch={!slashActive}
+            highlighted={skillHighlighted}
+            onHighlightChange={setSkillHighlighted}
+            onSearchKeyDown={(e) => {
+              if (e.key === "ArrowDown" && filteredSkills.length > 0) {
+                e.preventDefault();
+                setSkillHighlighted((prev) => (prev + 1) % filteredSkills.length);
+              } else if (e.key === "ArrowUp" && filteredSkills.length > 0) {
+                e.preventDefault();
+                setSkillHighlighted(
+                  (prev) => (prev - 1 + filteredSkills.length) % filteredSkills.length,
+                );
+              } else if (e.key === "Enter" && filteredSkills[skillHighlighted]) {
+                e.preventDefault();
+                selectSkill(filteredSkills[skillHighlighted]);
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                setShowSkillMenu(false);
+              }
+            }}
+          />
+        )}
+      </div>
       </div>
 
       {picker && (

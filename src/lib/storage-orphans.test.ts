@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   DELETE_BATCH_SIZE,
+  KNOWN_BUCKETS,
   MIN_AGE_HOURS,
   collectJsonStrings,
   findOrphans,
@@ -135,6 +136,28 @@ test("findOrphans: a reference in its own bucket protects the object", () => {
   assert.deepEqual(find(objects, refs({ elements: ["u1/f/g.png"] })), []);
 });
 
+test("KNOWN_BUCKETS: inclui skills ao lado de generations e elements", () => {
+  assert.deepEqual([...KNOWN_BUCKETS], ["generations", "elements", "skills"]);
+});
+
+test("findOrphans: capa e material referenciados protegem objetos do bucket skills", () => {
+  const cover = aged("skills", "u1/s1/cover-a.png", 48);
+  const material = aged("skills", "u1/s1/b.png", 48);
+  const loose = aged("skills", "u1/s1/orphan.png", 48);
+  const referenced = refs({ skills: ["u1/s1/cover-a.png", "u1/s1/b.png"] });
+  assert.deepEqual(find([cover, material, loose], referenced), [
+    { bucket: "skills", path: "u1/s1/orphan.png", ageHours: 48 },
+  ]);
+});
+
+test("findOrphans: referência em elements não protege objeto de mesmo path em skills", () => {
+  const object = aged("skills", "u1/s1/a.png", 48);
+  assert.deepEqual(
+    find([object], refs({ elements: ["u1/s1/a.png"] })),
+    [{ bucket: "skills", path: "u1/s1/a.png", ageHours: 48 }],
+  );
+});
+
 test("findOrphans: a custom minimum age replaces the 24 h default", () => {
   const objects = [aged("generations", "u1/h.png", 25), aged("generations", "u1/i.png", 49)];
   assert.deepEqual(
@@ -219,6 +242,18 @@ test("planDeletion: with apply it plans one batch per bucket, grouped in first-s
   assert.deepEqual(planDeletion(orphans, { apply: true }), [
     { bucket: "generations", paths: ["u1/s.png", "u1/u.png"] },
     { bucket: "elements", paths: ["u1/t/t.png"] },
+  ]);
+});
+
+test("planDeletion: skills forma seu próprio lote, sem misturar com elements", () => {
+  const orphans = find([
+    aged("elements", "u1/e/keep.png", 30),
+    aged("skills", "u1/s1/a.png", 30),
+    aged("skills", "u1/s2/b.png", 30),
+  ]);
+  assert.deepEqual(planDeletion(orphans, { apply: true }), [
+    { bucket: "elements", paths: ["u1/e/keep.png"] },
+    { bucket: "skills", paths: ["u1/s1/a.png", "u1/s2/b.png"] },
   ]);
 });
 

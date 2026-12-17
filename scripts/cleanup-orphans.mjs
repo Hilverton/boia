@@ -1,5 +1,5 @@
-// Storage orphan cleanup (F6). Lists the objects of the `generations` and `elements`
-// buckets that no database row references, and removes them only with `--apply`.
+// Storage orphan cleanup (F6). Lists the objects of the `generations`, `elements`
+// and `skills` buckets that no database row references, and removes them only with `--apply`.
 //
 // Default is a dry run. An object counts as an orphan only when it is strictly older
 // than the minimum age (24 h, or --min-age-hours <n>), so uploads in flight are kept.
@@ -13,10 +13,16 @@
 // Keys are read from the environment and never printed.
 import { createClient } from "@supabase/supabase-js";
 
-import { collectJsonStrings, findOrphans, parseCliArgs, planDeletion } from "../src/lib/storage-orphans.ts";
+import {
+  KNOWN_BUCKETS,
+  collectJsonStrings,
+  findOrphans,
+  parseCliArgs,
+  planDeletion,
+} from "../src/lib/storage-orphans.ts";
 
 const PREFIX = "[cleanup:orphans]";
-const BUCKETS = ["generations", "elements"];
+const BUCKETS = KNOWN_BUCKETS;
 const LIST_PAGE_SIZE = 100;
 const ROW_PAGE_SIZE = 1000;
 
@@ -113,6 +119,7 @@ async function forEachRow(supabase, table, columns, visit) {
 async function loadReferenced(supabase) {
   const generations = new Set();
   const elements = new Set();
+  const skills = new Set();
 
   await forEachRow(supabase, "generations", "id, image_path, video_path, params", (row) => {
     addPath(generations, row.image_path);
@@ -132,10 +139,19 @@ async function loadReferenced(supabase) {
     addPath(elements, row.storage_path);
     addPath(elements, row.thumb_path);
   });
+  // skills.cover_path and skill_materials.storage_path are signed against the
+  // private `skills` bucket (src/lib/skills.ts).
+  await forEachRow(supabase, "skills", "id, cover_path", (row) => {
+    addPath(skills, row.cover_path);
+  });
+  await forEachRow(supabase, "skill_materials", "id, storage_path", (row) => {
+    addPath(skills, row.storage_path);
+  });
 
   return new Map([
     ["generations", generations],
     ["elements", elements],
+    ["skills", skills],
   ]);
 }
 

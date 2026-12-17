@@ -5,6 +5,7 @@ import {
   applyMention,
   filterMentionCandidates,
   findMentionQuery,
+  findSlashQuery,
 } from "./mentions.ts";
 
 test("a lone @ at the start of the text is a mention query", () => {
@@ -241,7 +242,7 @@ test("applyMention: choosing a suggestion with the caret inside a handle replace
   });
 });
 
-import { addHandles, removeHandle } from "./mentions.ts";
+import { addHandles, applySlash, removeHandle } from "./mentions.ts";
 
 test("addHandles appends only handles the prompt lacks", () => {
   assert.equal(addHandles("", ["A", "B"]), "@A @B ");
@@ -255,4 +256,68 @@ test("removeHandle drops the handle and one trailing space", () => {
   assert.equal(removeHandle("@A @B ", "A"), "@B ");
   assert.equal(removeHandle("x @Ab y", "A"), "x @Ab y");
   assert.equal(removeHandle("mail a@A.com", "A"), "mail a@A.com");
+});
+
+test("a lone / at the start of the text is a slash query", () => {
+  assert.deepEqual(findSlashQuery("/", 1), { start: 0, query: "" });
+});
+
+test("a typed name after / is the slash query", () => {
+  assert.deepEqual(findSlashQuery("/Ret", 4), { start: 0, query: "Ret" });
+});
+
+test("a slash in the middle of the text is found", () => {
+  assert.deepEqual(findSlashQuery("olá /Ret mundo", 8), { start: 4, query: "Ret" });
+});
+
+test("a slash after a space or a line break starts a query", () => {
+  assert.equal(findSlashQuery("olá /Ret", 8)?.start, 4);
+  assert.deepEqual(findSlashQuery("linha\n/Ret", 10), { start: 6, query: "Ret" });
+});
+
+test("a slash query has the same caret and word-boundary rules as a mention", () => {
+  assert.deepEqual(findSlashQuery("/Ret", 2), { start: 0, query: "R" });
+  assert.equal(findSlashQuery("email/Ret", 9), null);
+  assert.deepEqual(findSlashQuery("olá /", 5), { start: 4, query: "" });
+  assert.equal(findSlashQuery("/Ret", -1), null);
+  assert.equal(findSlashQuery("/Ret", 99), null);
+  assert.equal(findSlashQuery("Ret", 3), null);
+  assert.equal(findSlashQuery("olá @Ret", 8), null);
+});
+
+test("um / dentro de uma URL não abre o menu de skills", () => {
+  // `https://` e o caminho: nenhum dos dois é um gatilho de skill.
+  assert.equal(findSlashQuery("veja https://", 13), null);
+  assert.equal(findSlashQuery("veja https://exemplo", 18), null);
+  assert.equal(findSlashQuery("veja https://exemplo.com/a", 23), null);
+  assert.equal(findSlashQuery("dia/noite", 8), null);
+});
+
+test("um / depois de dois-pontos não abre o menu de skills", () => {
+  assert.equal(findSlashQuery("nota:/", 6), null);
+});
+
+test("um / solto no texto continua abrindo o menu de skills", () => {
+  assert.deepEqual(findSlashQuery("texto /ret", 10), { start: 6, query: "ret" });
+  assert.deepEqual(findSlashQuery("texto /", 7), { start: 6, query: "" });
+});
+
+test("a rejeição de URL não muda o @mention", () => {
+  assert.deepEqual(findMentionQuery("@Ana", 4), { start: 0, query: "Ana" });
+  assert.deepEqual(findMentionQuery("a@b.com", 7), null);
+});
+
+test("applySlash removes the whole /token being typed", () => {
+  assert.deepEqual(applySlash("/Ret", { start: 0, query: "Ret" }, 4), {
+    text: "",
+    caret: 0,
+  });
+  assert.deepEqual(applySlash("olá /Ret mundo", { start: 4, query: "Ret" }, 8), {
+    text: "olá  mundo",
+    caret: 4,
+  });
+  assert.deepEqual(applySlash("olá / mundo", { start: 4, query: "" }, 5), {
+    text: "olá  mundo",
+    caret: 4,
+  });
 });

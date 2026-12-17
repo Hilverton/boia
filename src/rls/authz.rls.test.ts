@@ -144,6 +144,12 @@ async function deleteUserById(admin: ReturnType<typeof makeAdmin>, userId: strin
     await admin.from("elements").delete().eq("owner_id", userId);
     await admin.from("projects").delete().eq("owner_id", userId);
     await admin.from("runware_credentials").delete().eq("user_id", userId);
+    // Skills: primeiro os filhos (skill_materials), depois a skill do dono.
+    const { data: skills } = await admin.from("skills").select("id").eq("owner_id", userId);
+    for (const skill of skills ?? []) {
+      await admin.from("skill_materials").delete().eq("skill_id", skill.id);
+    }
+    await admin.from("skills").delete().eq("owner_id", userId);
     await admin.from("users").delete().eq("id", userId);
   }
 }
@@ -188,6 +194,10 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
   let projectId: string;
   let elementId: string;
   let generationId: string;
+  let skillId: string;
+  let skillMaterialId: string;
+  let skillObjectPath: string;
+  let strangerSkillId: string;
 
   before(async () => {
     admin = makeAdmin();
@@ -240,6 +250,56 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
     assert.equal(generationError, null, `A nao pode criar geracao: ${generationError?.message}`);
     generationId = generation.id;
 
+    // Skill de A. skills_select e direto (owner_id = auth.uid()), entao o
+    // INSERT com RETURNING via sessao funciona; ja skill_materials_select usa
+    // owns_skill (STABLE) e o RETURNING falharia com 42501, por isso o material
+    // e criado com service_role, como o app faz (mesma nota do elemento acima).
+    const { data: skill, error: skillError } = await owner.client
+      .from("skills")
+      .insert({
+        owner_id: owner.id,
+        name: "Skill RLS",
+        summary: "Resumo da skill de teste",
+        output_type: "image",
+      })
+      .select("id")
+      .single();
+    assert.equal(skillError, null, `A nao pode criar skill: ${skillError?.message}`);
+    skillId = skill.id;
+
+    const { data: material, error: materialError } = await admin
+      .from("skill_materials")
+      .insert({
+        skill_id: skillId,
+        label: "Image1",
+        storage_path: `${owner.id}/${skillId}/material.png`,
+      })
+      .select("id")
+      .single();
+    assert.equal(materialError, null, `nao foi possivel criar o material do cenario: ${materialError?.message}`);
+    skillMaterialId = material.id;
+
+    // Objeto no bucket privado skills, sob a pasta de A (<uid>/<skillId>/...).
+    skillObjectPath = `${owner.id}/${skillId}/probe.png`;
+    const { error: uploadError } = await admin.storage
+      .from("skills")
+      .upload(skillObjectPath, Buffer.from("rls-probe"), {
+        contentType: "image/png",
+        upsert: true,
+      });
+    assert.equal(uploadError, null, `nao foi possivel criar o objeto do cenario no bucket skills: ${uploadError?.message}`);
+
+    // Skill de B: skills_select e direto (owner_id = auth.uid()), entao B cria
+    // a propria com RETURNING. Necessaria para testar "mover material para a
+    // skill de B" e o trigger de caminho com uma skill alheia visivel a B.
+    const { data: strangerSkill, error: strangerSkillError } = await stranger.client
+      .from("skills")
+      .insert({ owner_id: stranger.id, name: "Skill do B", summary: "Resumo da skill de B" })
+      .select("id")
+      .single();
+    assert.equal(strangerSkillError, null, `B nao pode criar a propria skill: ${strangerSkillError?.message}`);
+    strangerSkillId = strangerSkill.id;
+
     // 3. A convida C como membro do projeto (caminho permitido).
     const { error: memberError } = await owner.client
       .from("project_members")
@@ -252,6 +312,10 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
     const users = [owner, stranger, member].filter(Boolean);
     for (const u of users) {
       await deleteUser(admin, u);
+    }
+    // O objeto do bucket nao cascateia com o usuario: remove explicitamente.
+    if (skillObjectPath) {
+      await admin.storage.from("skills").remove([skillObjectPath]);
     }
     // Rede de seguranca: confirma que nada sobrou.
     const leftovers = await findLeftoverUsers(admin);
@@ -1152,6 +1216,345 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
       .eq("user_id", owner.id);
     assert.equal(readError, null);
     assert.equal(rows?.length, 0, "A leu credencial que nao existe");
+  });
+
+  test("A le e altera a propria skill e o proprio material", async () => {
+    const { data: skills, error: readError } = await owner.client
+      .from("skills")
+      .select("id, name")
+      .eq("id", skillId);
+    assert.equal(readError, null);
+    assert.equal(skills?.length, 1, "A nao enxerga a propria skill");
+
+    const { data: updated, error: updateError } = await owner.client
+      .from("skills")
+      .update({ summary: "Resumo editado pelo dono" })
+      .eq("id", skillId)
+      .select("id");
+    assert.equal(updateError, null, `A nao pode editar a propria skill: ${updateError?.message}`);
+    assert.equal(updated?.length, 1, "A nao afetou a propria skill");
+
+    const { data: skill } = await admin.from("skills").select("summary").eq("id", skillId).single();
+    assert.equal(skill?.summary, "Resumo editado pelo dono", "a skill de A nao foi editada");
+
+    const { data: materials, error: materialReadError } = await owner.client
+      .from("skill_materials")
+      .select("id")
+      .eq("id", skillMaterialId);
+    assert.equal(materialReadError, null);
+    assert.equal(materials?.length, 1, "A nao enxerga o proprio material");
+
+    const { data: updatedMaterial, error: materialUpdateError } = await owner.client
+      .from("skill_materials")
+      .update({ sort_order: 3 })
+      .eq("id", skillMaterialId)
+      .select("id");
+    assert.equal(materialUpdateError, null, `A nao pode editar o proprio material: ${materialUpdateError?.message}`);
+    assert.equal(updatedMaterial?.length, 1, "A nao afetou o proprio material");
+  });
+
+  test("B nao le as skills nem os materiais de A", async () => {
+    const { data: skills, error } = await stranger.client.from("skills").select("id").eq("id", skillId);
+    assert.equal(error, null);
+    assert.equal(skills?.length, 0, "B leu a skill de A");
+
+    const { data: materials, error: materialError } = await stranger.client
+      .from("skill_materials")
+      .select("id")
+      .eq("id", skillMaterialId);
+    assert.equal(materialError, null);
+    assert.equal(materials?.length, 0, "B leu o material de A");
+  });
+
+  test("B nao altera nem apaga a skill e o material de A", async () => {
+    // Mesma semantica do Postgres sob RLS: UPDATE/DELETE que casa 0 linhas
+    // visiveis nao da erro, afeta 0 linhas. A prova e o resultado e o valor
+    // intacto, verificado com service_role. O valor de referencia e lido aqui:
+    // o teste nao depende do que outro teste deixou no material.
+    const { data: materialBefore, error: beforeError } = await admin
+      .from("skill_materials")
+      .select("sort_order")
+      .eq("id", skillMaterialId)
+      .single();
+    assert.equal(beforeError, null);
+
+    const { data: updatedSkill, error: skillUpdateError } = await stranger.client
+      .from("skills")
+      .update({ name: " Sequestrada " })
+      .eq("id", skillId)
+      .select("id");
+    assert.equal(skillUpdateError, null, `UPDATE de skill falhou com erro: ${skillUpdateError?.message}`);
+    assert.equal(updatedSkill?.length ?? 0, 0, "B alterou a skill de A");
+
+    const { data: deletedSkill, error: skillDeleteError } = await stranger.client
+      .from("skills")
+      .delete()
+      .eq("id", skillId)
+      .select("id");
+    assert.equal(skillDeleteError, null, `DELETE de skill falhou com erro: ${skillDeleteError?.message}`);
+    assert.equal(deletedSkill?.length ?? 0, 0, "B apagou a skill de A");
+
+    const { data: updatedMaterial, error: materialUpdateError } = await stranger.client
+      .from("skill_materials")
+      .update({ sort_order: 999 })
+      .eq("id", skillMaterialId)
+      .select("id");
+    assert.equal(materialUpdateError, null, `UPDATE de material falhou com erro: ${materialUpdateError?.message}`);
+    assert.equal(updatedMaterial?.length ?? 0, 0, "B alterou o material de A");
+
+    const { data: deletedMaterial, error: materialDeleteError } = await stranger.client
+      .from("skill_materials")
+      .delete()
+      .eq("id", skillMaterialId)
+      .select("id");
+    assert.equal(materialDeleteError, null, `DELETE de material falhou com erro: ${materialDeleteError?.message}`);
+    assert.equal(deletedMaterial?.length ?? 0, 0, "B apagou o material de A");
+
+    const { data: skill } = await admin.from("skills").select("name").eq("id", skillId).single();
+    assert.equal(skill?.name, "Skill RLS", "o nome da skill de A foi alterado por B");
+
+    const { data: material } = await admin
+      .from("skill_materials")
+      .select("sort_order")
+      .eq("id", skillMaterialId)
+      .single();
+    assert.equal(
+      material?.sort_order,
+      materialBefore?.sort_order,
+      "o material de A foi alterado por B",
+    );
+  });
+
+  test("B nao consegue inserir material na skill de A", async () => {
+    // INSERT sem RETURNING: o que falha e a propria policy de INSERT
+    // (with check owns_skill(skill_id)), nao a de SELECT.
+    const { error } = await stranger.client.from("skill_materials").insert({
+      skill_id: skillId,
+      label: "Forged",
+      storage_path: `${stranger.id}/${skillId}/forged.png`,
+    });
+    assert.ok(error, "B conseguiu inserir material na skill de A");
+    assert.equal(error.code, "42501");
+
+    const { data: forged } = await admin.from("skill_materials").select("id").eq("label", "Forged");
+    assert.equal(forged?.length, 0, "o material forjado por B sobrou no banco");
+  });
+
+  test("o decimo material de A e recusado pelo trigger", async () => {
+    // O cenario ja tem 1 material. Insere mais 8 via service_role -> 9; o
+    // decimo deve ser barrado pelo trigger enforce_skill_materials_limit.
+    for (let i = 2; i <= 9; i += 1) {
+      const { error } = await admin.from("skill_materials").insert({
+        skill_id: skillId,
+        label: `Image${i}`,
+        storage_path: `${owner.id}/${skillId}/m${i}.png`,
+      });
+      assert.equal(error, null, `falha ao inserir o ${i}º material: ${error?.message}`);
+    }
+
+    const { error: tenthError } = await admin.from("skill_materials").insert({
+      skill_id: skillId,
+      label: "Image10",
+      storage_path: `${owner.id}/${skillId}/m10.png`,
+    });
+    assert.ok(tenthError, "o 10º material foi aceito");
+    assert.match(tenthError.message, /9 materiais/, "a falha nao veio do limite de 9 materiais");
+
+    const { data: tenth } = await admin.from("skill_materials").select("id").eq("label", "Image10");
+    assert.equal(tenth?.length, 0, "o 10º material sobrou no banco");
+
+    // Remove so os 8 extras, preservando o material do cenario.
+    await admin.from("skill_materials").delete().eq("skill_id", skillId).neq("id", skillMaterialId);
+  });
+
+  test("B nao le nem apaga o objeto do bucket skills de A", async () => {
+    const { data: downloaded, error: downloadError } = await stranger.client.storage
+      .from("skills")
+      .download(skillObjectPath);
+    assert.ok(downloadError, "B conseguiu baixar o objeto de A");
+    assert.equal(downloaded, null, "B recebeu o objeto de A");
+
+    // anon tambem nao le (bucket privado, policies só para authenticated).
+    const { data: anonDownload, error: anonError } = await anon.storage.from("skills").download(skillObjectPath);
+    assert.ok(anonError, "anon conseguiu baixar o objeto de A");
+    assert.equal(anonDownload, null, "anon recebeu o objeto de A");
+
+    // DELETE negado pode devolver sucesso com lista vazia: a prova e o objeto
+    // continuar acessivel com service_role.
+    await stranger.client.storage.from("skills").remove([skillObjectPath]);
+    const { data: stillThere, error: readBackError } = await admin.storage.from("skills").download(skillObjectPath);
+    assert.equal(readBackError, null, `falha ao reler o objeto com service_role: ${readBackError?.message}`);
+    assert.ok(stillThere, "B apagou o objeto de A");
+  });
+
+  test("B nao insere skill com owner_id de A", async () => {
+    const { error } = await stranger.client.from("skills").insert({
+      owner_id: owner.id,
+      name: "Skill forjada",
+      summary: "Resumo forjado",
+    });
+    assert.ok(error, "B conseguiu criar skill com owner_id de A");
+    assert.equal(error.code, "42501");
+
+    const { data: rows } = await admin
+      .from("skills")
+      .select("id")
+      .eq("owner_id", owner.id)
+      .eq("name", "Skill forjada");
+    assert.equal(rows?.length, 0, "a skill forjada por B sobrou no banco");
+  });
+
+  test("A nao transfere a propria skill para B", async () => {
+    const { error } = await owner.client.from("skills").update({ owner_id: stranger.id }).eq("id", skillId);
+    assert.ok(error, "A transferiu a skill para B");
+    assert.equal(error.code, "42501");
+
+    const { data: skill } = await admin.from("skills").select("owner_id").eq("id", skillId).single();
+    assert.equal(skill?.owner_id, owner.id, "a posse da skill mudou");
+  });
+
+  test("A nao move material para a skill de B", async () => {
+    const { error } = await owner.client
+      .from("skill_materials")
+      .update({ skill_id: strangerSkillId })
+      .eq("id", skillMaterialId);
+    assert.ok(error, "A moveu o material para a skill de B");
+    assert.equal(error.code, "42501");
+
+    const { data: material } = await admin
+      .from("skill_materials")
+      .select("skill_id")
+      .eq("id", skillMaterialId)
+      .single();
+    assert.equal(material?.skill_id, skillId, "o material mudou de skill");
+  });
+
+  test("anon nao le nem insere em skills e skill_materials", async () => {
+    const { data: skills, error: skillsReadError } = await anon
+      .from("skills")
+      .select("id")
+      .eq("id", skillId);
+    assert.ok(skillsReadError, "anon leu skills");
+    assert.equal(skillsReadError.code, "42501");
+    assert.equal(skills, null, "anon recebeu linhas de skills");
+
+    const { data: materials, error: materialsReadError } = await anon
+      .from("skill_materials")
+      .select("id")
+      .eq("id", skillMaterialId);
+    assert.ok(materialsReadError, "anon leu skill_materials");
+    assert.equal(materialsReadError.code, "42501");
+    assert.equal(materials, null, "anon recebeu linhas de skill_materials");
+
+    const { error: skillInsertError } = await anon.from("skills").insert({
+      owner_id: owner.id,
+      name: "Skill anon",
+      summary: "Resumo anon",
+    });
+    assert.ok(skillInsertError, "anon inseriu em skills");
+    assert.equal(skillInsertError.code, "42501");
+
+    const { error: materialInsertError } = await anon.from("skill_materials").insert({
+      skill_id: skillId,
+      label: "Anon1",
+      storage_path: `${owner.id}/${skillId}/anon.png`,
+    });
+    assert.ok(materialInsertError, "anon inseriu em skill_materials");
+    assert.equal(materialInsertError.code, "42501");
+  });
+
+  test("B nao escreve no bucket skills de A e anon nao faz upload", async () => {
+    const forgedPath = `${owner.id}/${skillId}/injected.png`;
+
+    const { error: insertError } = await stranger.client.storage
+      .from("skills")
+      .upload(forgedPath, Buffer.from("x"), { contentType: "image/png" });
+    assert.ok(insertError, "B fez upload na pasta de A");
+
+    const { error: upsertError } = await stranger.client.storage
+      .from("skills")
+      .upload(skillObjectPath, Buffer.from("x"), { contentType: "image/png", upsert: true });
+    assert.ok(upsertError, "B sobrescreveu objeto de A");
+
+    const { data: listed, error: listError } = await stranger.client.storage
+      .from("skills")
+      .list(`${owner.id}/${skillId}`);
+    assert.equal(listError, null, `falha inesperada ao listar: ${listError?.message}`);
+    assert.equal(listed?.length ?? 0, 0, "B listou a pasta de A");
+
+    const { error: anonError } = await anon.storage
+      .from("skills")
+      .upload(`${stranger.id}/anon.png`, Buffer.from("x"), { contentType: "image/png" });
+    assert.ok(anonError, "anon fez upload no bucket skills");
+
+    const { data: stillThere, error: readError } = await admin.storage
+      .from("skills")
+      .download(skillObjectPath);
+    assert.equal(readError, null, `falha ao reler o objeto de A: ${readError?.message}`);
+    assert.ok(stillThere, "o objeto de A foi alterado");
+  });
+
+  test("UPDATE de skill_id nao burla o limite de 9 materiais", async () => {
+    // skillId tem 1 material; cria uma skill de A com exatamente 9 e tenta
+    // mover o material para ela no mesmo UPDATE (com path ajustado). O trigger
+    // agora cobre UPDATE de skill_id, entao a 10ª linha deve ser recusada.
+    const { data: full, error: fullError } = await admin
+      .from("skills")
+      .insert({ owner_id: owner.id, name: "Skill cheia", summary: "Nove materiais" })
+      .select("id")
+      .single();
+    assert.equal(fullError, null, `nao foi possivel criar a skill cheia: ${fullError?.message}`);
+    const fullId = full.id;
+
+    for (let i = 1; i <= 9; i += 1) {
+      const { error } = await admin.from("skill_materials").insert({
+        skill_id: fullId,
+        label: `F${i}`,
+        storage_path: `${owner.id}/${fullId}/f${i}.png`,
+      });
+      assert.equal(error, null, `falha ao inserir F${i}: ${error?.message}`);
+    }
+
+    const { error: moveError } = await owner.client
+      .from("skill_materials")
+      .update({ skill_id: fullId, storage_path: `${owner.id}/${fullId}/moved.png` })
+      .eq("id", skillMaterialId);
+    assert.ok(moveError, "UPDATE de skill_id burlou o limite de 9 materiais");
+    assert.match(moveError.message, /9 materiais/, "a falha nao veio do limite");
+
+    const { data: material } = await admin
+      .from("skill_materials")
+      .select("skill_id")
+      .eq("id", skillMaterialId)
+      .single();
+    assert.equal(material?.skill_id, skillId, "o material mudou de skill");
+
+    await admin.from("skills").delete().eq("id", fullId);
+  });
+
+  test("path forjado de material e de capa e recusado", async () => {
+    const { error: foreignError } = await stranger.client.from("skill_materials").insert({
+      skill_id: strangerSkillId,
+      label: "ForgedPath",
+      storage_path: `${owner.id}/${skillId}/forged.png`,
+    });
+    assert.ok(foreignError, "B gravou um path de A em material proprio");
+    assert.match(foreignError.message, /Caminho de material/, "a falha nao veio do trigger de path");
+
+    const { data: forged } = await admin
+      .from("skill_materials")
+      .select("id")
+      .eq("label", "ForgedPath");
+    assert.equal(forged?.length, 0, "o material com path forjado sobrou no banco");
+
+    const { error: coverError } = await owner.client
+      .from("skills")
+      .update({ cover_path: `${owner.id}/00000000-0000-0000-0000-000000000000/cover.png` })
+      .eq("id", skillId);
+    assert.ok(coverError, "capa apontando para outra skill foi aceita");
+
+    const { data: skill } = await admin.from("skills").select("cover_path").eq("id", skillId).single();
+    assert.equal(skill?.cover_path, null, "a capa de A mudou para um path forjado");
   });
 
   // Ultimo teste da suite: C sai do projeto. Ate aqui C precisava da

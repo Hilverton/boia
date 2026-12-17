@@ -137,6 +137,32 @@ export interface ElementTag {
   createdAt?: string;
 }
 
+/** One example material of a skill; `label` is the name cited in the prompt. */
+export interface SkillMaterial {
+  id: string;
+  label: string;
+  /** Signed URL; the raw storage path never leaves the server. */
+  url: string;
+  sortOrder: number;
+}
+
+/** A reusable generation recipe, private to its owner. */
+export interface Skill {
+  id: string;
+  name: string;
+  summary: string;
+  whenToUse: string | null;
+  howToUse: string | null;
+  expectedOutput: string | null;
+  outputType: "image" | "video";
+  presetPrompt: string | null;
+  /** Signed URL of the 16:9 cover, or null. */
+  coverUrl: string | null;
+  materials: SkillMaterial[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 // ---- Runware public catalog (see src/lib/runware/catalog.ts) ----
 
 export type RunwareModelStatus = "live" | "deprecated" | "coming-soon";

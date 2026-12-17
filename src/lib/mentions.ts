@@ -7,12 +7,16 @@ const MENTION_BODY = /[A-Za-z0-9_-]*$/;
 const WORD_CHAR = /\w/;
 
 /**
- * Finds the `@mention` the caret is currently typing, looking backwards from
- * the caret. Returns null when the caret is not inside a mention.
+ * Finds the token the caret is currently typing (`@` for elements, `/` for
+ * skills), looking backwards from the caret. Both menus share the same shape.
+ *
+ * For `/` the token is refused when it is part of a URL (`://` or a path):
+ * the previous character is another `/` or `:`, or the body itself holds a `/`.
  */
-export function findMentionQuery(
+function findTokenQuery(
   text: string,
   caret: number,
+  marker: "@" | "/",
 ): MentionQuery | null {
   if (caret < 0 || caret > text.length) return null;
 
@@ -20,12 +24,40 @@ export function findMentionQuery(
   const body = MENTION_BODY.exec(before)?.[0] ?? "";
   const start = caret - body.length - 1;
   if (start < 0) return null;
-  if (text[start] !== "@") return null;
+  if (text[start] !== marker) return null;
 
   const previous = start > 0 ? text[start - 1] : "";
   if (previous !== "" && WORD_CHAR.test(previous)) return null;
 
+  if (marker === "/") {
+    // A `/` inside a URL is not a skills trigger: `https://host/path`.
+    if (previous === "/" || previous === ":") return null;
+    if (body.includes("/")) return null;
+  }
+
   return { start, query: body };
+}
+
+/**
+ * Finds the `@mention` the caret is currently typing, looking backwards from
+ * the caret. Returns null when the caret is not inside a mention.
+ */
+export function findMentionQuery(
+  text: string,
+  caret: number,
+): MentionQuery | null {
+  return findTokenQuery(text, caret, "@");
+}
+
+/**
+ * Sibling of `findMentionQuery` for the `/skills` menu: a `/` at the start of a
+ * word, with the same query shape and word-boundary rules.
+ */
+export function findSlashQuery(
+  text: string,
+  caret: number,
+): MentionQuery | null {
+  return findTokenQuery(text, caret, "/");
 }
 
 /**
@@ -42,6 +74,17 @@ export function applyMention(
   const end = Math.max(mention.start, Math.min(caret + tail.length, text.length));
   const next = `${text.slice(0, mention.start)}@${handle} ${text.slice(end)}`;
   return { text: next, caret: mention.start + handle.length + 2 };
+}
+
+/** Removes the `/query` being typed (nothing is inserted: a skill replaces the prompt). */
+export function applySlash(
+  text: string,
+  slash: MentionQuery,
+  caret: number,
+): { text: string; caret: number } {
+  const tail = /^[A-Za-z0-9_-]*/.exec(text.slice(caret))?.[0] ?? "";
+  const end = Math.max(slash.start, Math.min(caret + tail.length, text.length));
+  return { text: `${text.slice(0, slash.start)}${text.slice(end)}`, caret: slash.start };
 }
 
 /**

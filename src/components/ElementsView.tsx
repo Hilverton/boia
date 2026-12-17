@@ -183,9 +183,9 @@ export function ElementsView({
   return (
     <div className="space-y-6 animate-in fade-in pb-24">
       {/* Filter Chips & Action Controls Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         {/* Chips */}
-        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[#0A1022] border border-[#1B2540]">
+        <div className="flex flex-wrap items-center gap-1.5 max-w-full p-1 rounded-xl bg-[#0A1022] border border-[#1B2540]">
           {(
             [
               { key: "todos", label: "Todos" },
@@ -209,8 +209,8 @@ export function ElementsView({
         </div>
 
         {/* Search & Action Controls */}
-        <div className="flex items-center gap-2">
-          <div className="relative">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 min-w-0 sm:flex-initial">
             <Search
               size={13}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-[#66708E]"
@@ -220,7 +220,7 @@ export function ElementsView({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar..."
-              className="w-40 sm:w-56 pl-8 pr-3 py-1.5 rounded-xl border border-[#283456] bg-[#0A1022] text-xs text-[#EDF1FA] placeholder-[#66708E] outline-none focus:border-[#FF5500]/70 transition-colors"
+              className="w-full sm:w-56 pl-8 pr-3 py-1.5 rounded-xl border border-[#283456] bg-[#0A1022] text-xs text-[#EDF1FA] placeholder-[#66708E] outline-none focus:border-[#FF5500]/70 transition-colors"
             />
           </div>
 

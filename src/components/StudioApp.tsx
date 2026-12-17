@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Sidebar, NavTab } from "@/components/Sidebar";
 import { HomeView } from "@/components/HomeView";
@@ -14,6 +14,8 @@ import { ShareProjectModal } from "@/components/ShareProjectModal";
 import { DeniedModal } from "@/components/DeniedModal";
 import { ElementsView } from "@/components/ElementsView";
 import { CreateElementModal } from "@/components/CreateElementModal";
+import { SkillsView } from "@/components/SkillsView";
+import { skillCreateBody, skillPatchBody, type SkillFormValues } from "@/components/CreateSkillModal";
 import { useRunwareAccount } from "@/hooks/useRunwareAccount";
 import { type UiModel } from "@/lib/runware/model-adapter";
 import { projectIdFromPath, projectPath, tabFromPath, tabPath } from "@/lib/project-routes";
@@ -26,10 +28,12 @@ import {
   ModelMode,
   ModelQuality,
   ProjectItem,
+  Skill,
 } from "@/types";
 import {
   Sparkles,
   Key,
+  Menu,
   X,
 } from "lucide-react";
 
@@ -38,12 +42,15 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 export function StudioApp() {
   // The section lives in the URL too (/galeria, /elementos, /favoritos, /ajuda).
   const activeTab: NavTab = tabFromPath(usePathname());
-  const setActiveTab = (tab: "home" | "studio" | "gallery" | "elements" | "favorites" | "help") => {
+  const setActiveTab = (
+    tab: "home" | "studio" | "gallery" | "elements" | "skills" | "favorites" | "help",
+  ) => {
     // Read the live location: an earlier pushState in the same handler is not in this render yet.
     if (tabFromPath(window.location.pathname) === tab) return;
     window.history.pushState(null, "", tabPath(tab));
   };
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
   const [renamingProject, setRenamingProject] = useState<ProjectItem | null>(null);
@@ -60,6 +67,15 @@ export function StudioApp() {
     if (window.location.pathname !== target) window.history.pushState(null, "", target);
   };
   const [elements, setElements] = useState<ElementTag[]>([]);
+  const [skills, setSkills] = useState<Skill[]>([]);
+  const [skillsLoading, setSkillsLoading] = useState(false);
+  const [skillsError, setSkillsError] = useState<string | null>(null);
+  // Error of an action (delete, save): shown above the grid, which stays.
+  const [skillsActionError, setSkillsActionError] = useState<string | null>(null);
+  // Skill waiting to be applied in the composer (consumed by the composer in S4).
+  const [pendingSkill, setPendingSkill] = useState<Skill | null>(null);
+  // Id of the skill being edited, so the PATCH goes to the right row.
+  const [editingSkillId, setEditingSkillId] = useState<string | null>(null);
   const [pendingMention, setPendingMention] = useState<string | null>(null);
   // Media picked in the gallery to be attached to the next prompt.
   const [pendingReference, setPendingReference] = useState<GenerationItem | null>(null);
@@ -119,6 +135,55 @@ export function StudioApp() {
     };
   }, []);
 
+  // A request was already sent: the effect does not fetch again on its own.
+  // The flag is set when the fetch starts (not only when it succeeds), so a
+  // failing GET does not loop; it is cleared by "Tentar de novo" and when the
+  // section is left.
+  const skillsRequestedRef = useRef(false);
+  const loadSkills = useCallback(async () => {
+    skillsRequestedRef.current = true;
+    setSkillsLoading(true);
+    setSkillsError(null);
+    setSkillsActionError(null);
+    try {
+      const response = await fetch("/api/skills", { cache: "no-store" });
+      const data = (await response.json().catch(() => null)) as {
+        skills?: Skill[];
+        error?: unknown;
+      } | null;
+      if (!response.ok) {
+        setSkillsError(
+          typeof data?.error === "string"
+            ? data.error
+            : "Não foi possível carregar as skills.",
+        );
+        return;
+      }
+      if (Array.isArray(data?.skills)) setSkills(data.skills);
+    } catch {
+      setSkillsError("Não foi possível carregar as skills.");
+    } finally {
+      setSkillsLoading(false);
+    }
+  }, []);
+
+  // The skills list is fetched when the section opens, however it was reached
+  // (URL, refresh, history or the sidebar). The fetch is asynchronous, so the
+  // setState happens after the await and the lint rule is satisfied. The effect
+  // does not depend on `skillsLoading`: the request flag is what stops the loop
+  // when the load fails.
+  useEffect(() => {
+    if (activeTab !== "skills") return;
+    if (skillsRequestedRef.current) return;
+    void loadSkills();
+  }, [activeTab, loadSkills]);
+
+  // Leaving the section releases the request flag: coming back fetches again.
+  useEffect(() => {
+    if (activeTab === "skills") return;
+    skillsRequestedRef.current = false;
+  }, [activeTab]);
+
   // A project that is not in the user list (deleted, someone else) falls back to the root.
   useEffect(() => {
     if (activeProjectId && projects.length > 0 && !projects.some((p) => p.id === activeProjectId)) {
@@ -132,6 +197,12 @@ export function StudioApp() {
       return;
     }
     setActiveTab(tab);
+    // Opening the section loads the list. The effect above covers the other
+    // ways of reaching /skills (URL, refresh, history). The request flag stops
+    // a second fetch when the section is already on screen.
+    if (tab === "skills" && !skillsRequestedRef.current) {
+      void loadSkills();
+    }
   };
 
   const handleSelectProject = (id: string | null) => {
@@ -377,6 +448,81 @@ export function StudioApp() {
   const handleUseElement = (triggerTag: string) => {
     setActiveTab("studio");
     setPendingMention(triggerTag);
+  };
+
+  const saveSkill = async (
+    values: SkillFormValues,
+    method: "POST" | "PATCH",
+    id?: string,
+  ): Promise<{ skill: Skill } | { error: string }> => {
+    const body = method === "PATCH" ? skillPatchBody(values) : skillCreateBody(values);
+    try {
+      const response = await fetch(
+        method === "POST" ? "/api/skills" : `/api/skills/${id}`,
+        {
+          method,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+      const data = (await response.json().catch(() => null)) as {
+        skill?: Skill;
+        error?: unknown;
+      } | null;
+      if (!response.ok || !data?.skill) {
+        return {
+          error:
+            typeof data?.error === "string"
+              ? data.error
+              : "Não foi possível salvar a skill.",
+        };
+      }
+      return { skill: data.skill };
+    } catch {
+      return { error: "Não foi possível salvar a skill." };
+    }
+  };
+
+  const handleCreateSkill = async (values: SkillFormValues): Promise<string | null> => {
+    const result = await saveSkill(values, "POST");
+    if ("error" in result) return result.error;
+    setSkills((prev) => [result.skill, ...prev]);
+    return null;
+  };
+
+  const handleUpdateSkill = async (
+    values: SkillFormValues,
+    id: string,
+  ): Promise<string | null> => {
+    const result = await saveSkill(values, "PATCH", id);
+    if ("error" in result) return result.error;
+    setSkills((prev) =>
+      prev.map((skill) => (skill.id === result.skill.id ? result.skill : skill)),
+    );
+    return null;
+  };
+
+  const handleDeleteSkill = async (id: string) => {
+    // A failed delete is an action error: the grid stays and the message shows
+    // above it. The load error is a different thing (the list could not be read).
+    setSkillsActionError(null);
+    try {
+      const response = await fetch(`/api/skills/${id}`, { method: "DELETE" });
+      if (!response.ok) {
+        setSkillsActionError("Não foi possível excluir a skill.");
+        return;
+      }
+    } catch {
+      setSkillsActionError("Não foi possível excluir a skill.");
+      return;
+    }
+    setSkills((prev) => prev.filter((skill) => skill.id !== id));
+  };
+
+  // "Usar" sends the skill to the composer and opens the studio tab.
+  const handleUseSkill = (skill: Skill) => {
+    setPendingSkill(skill);
+    setActiveTab("studio");
   };
 
   const handleUseAsReference = (item: GenerationItem) => {
@@ -777,40 +923,82 @@ export function StudioApp() {
         onDuplicateProject={(project) => void handleDuplicateProject(project)}
         onShareProject={(project) => setSharingProject(project)}
         onArchiveProject={(project, archived) => void handleArchiveProject(project, archived)}
+        mobileOpen={mobileSidebarOpen}
+        onCloseMobile={() => setMobileSidebarOpen(false)}
       />
 
       {/* Main Content Area */}
       <main
-        className={`flex-1 min-w-0 min-h-screen transition-all duration-300 p-6 md:p-8 ${
-          sidebarCollapsed ? "ml-18" : "ml-64"
+        className={`flex-1 min-w-0 min-h-screen transition-all duration-300 p-4 sm:p-6 md:p-8 ${
+          sidebarCollapsed ? "md:ml-18" : "md:ml-64"
         }`}
       >
+        {/* Mobile top bar on Home (no page header there) */}
+        {activeTab === "home" && (
+          <div className="mb-4 flex items-center justify-between md:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen(true)}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#283456] bg-[#0F172C] text-[#EDF1FA] hover:bg-[#16203A] cursor-pointer"
+              aria-label="Abrir menu"
+            >
+              <Menu size={18} />
+            </button>
+            <button
+              onClick={() => setIsConfigModalOpen(true)}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#283456] bg-[#0F172C] hover:bg-[#16203A] text-xs font-medium text-[#EDF1FA] transition-colors cursor-pointer"
+              title="Configurar chave da Runware"
+            >
+              <Key size={13} className="text-[#FF5500]" />
+              <span className="font-mono text-[#4FD49B] font-bold">
+                {account.state === "ready" && account.balance !== null
+                  ? `$${account.balance.toFixed(4)}`
+                  : account.state === "loading"
+                    ? "Saldo…"
+                    : account.state === "no-key" || account.state === "invalid"
+                      ? "Conectar"
+                      : "Indisponível"}
+              </span>
+            </button>
+          </div>
+        )}
+
         {/* Top bar with breadcrumbs & Runware status */}
         {activeTab !== "home" && (
-        <header className="flex items-center justify-between pb-6 mb-6 border-b border-[#1B2540]/80">
-          <div>
-            <h1 className="text-xl md:text-2xl font-bold tracking-tight text-[#F2EDE4] flex items-center gap-2">
-              {activeTab === "studio" && (
-                <>
-                  <Sparkles size={22} className="text-[#FF5500]" />
-                  <span>
-                    {activeProjectId && currentProject
-                      ? `Projeto: ${currentProject.name}`
-                      : "Estúdio"}
-                  </span>
-                </>
-              )}
-              {activeTab === "gallery" && <span>Minhas Gerações</span>}
-              {activeTab === "elements" && <span>Meus Elementos</span>}
-              {activeTab === "favorites" && <span>Meus Favoritos</span>}
-              {activeTab === "help" && <span>Como funciona & Preços Runware</span>}
-            </h1>
-            <p className="text-xs text-[#97A1BC] mt-0.5">
-              Pague o preço real de cada geração direto na sua conta da Runware, sem margem por cima.
-            </p>
+        <header className="flex flex-wrap items-center justify-between gap-3 pb-4 sm:pb-6 mb-6 border-b border-[#1B2540]/80">
+          <div className="flex items-start gap-3 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen(true)}
+              className="mt-0.5 flex md:hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#283456] bg-[#0F172C] text-[#EDF1FA] hover:bg-[#16203A] cursor-pointer"
+              aria-label="Abrir menu"
+            >
+              <Menu size={18} />
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-[#F2EDE4] flex items-center gap-2">
+                {activeTab === "studio" && (
+                  <>
+                    <Sparkles size={20} className="shrink-0 text-[#FF5500]" />
+                    <span className="truncate">
+                      {activeProjectId && currentProject
+                        ? `Projeto: ${currentProject.name}`
+                        : "Estúdio"}
+                    </span>
+                  </>
+                )}
+                {activeTab === "gallery" && <span>Minhas Gerações</span>}
+                {activeTab === "elements" && <span>Meus Elementos</span>}
+                {activeTab === "favorites" && <span>Meus Favoritos</span>}
+                {activeTab === "help" && <span>Como funciona & Preços Runware</span>}
+              </h1>
+              <p className="text-xs text-[#97A1BC] mt-0.5">
+                Pague o preço real de cada geração direto na sua conta da Runware, sem margem por cima.
+              </p>
+            </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 shrink-0">
             <button
               onClick={() => setIsConfigModalOpen(true)}
               className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#283456] bg-[#0F172C] hover:bg-[#16203A] text-xs font-medium text-[#EDF1FA] transition-colors cursor-pointer"
@@ -832,6 +1020,23 @@ export function StudioApp() {
             </button>
           </div>
         </header>
+        )}
+
+        {/* Page-level generation / action error banner */}
+        {generateError && (
+          <div role="alert" className="mb-6">
+            <div className="flex items-start gap-3 rounded-xl border border-red-500/30 bg-[#0F172C] px-4 py-3 text-xs text-red-300 shadow-lg shadow-black/40">
+              <span className="flex-1 break-words">{generateError}</span>
+              <button
+                type="button"
+                onClick={() => setGenerateError(null)}
+                className="rounded-md p-0.5 text-[#97A1BC] hover:text-white transition-colors cursor-pointer"
+                aria-label="Fechar aviso"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
         )}
 
         {/* Tab Views */}
@@ -862,6 +1067,8 @@ export function StudioApp() {
               onMentionConsumed={() => setPendingMention(null)}
               pendingReference={pendingReference}
               onReferenceConsumed={() => setPendingReference(null)}
+              pendingSkill={pendingSkill}
+              onPendingSkillConsumed={() => setPendingSkill(null)}
             />
           </HomeView>
         )}
@@ -879,6 +1086,7 @@ export function StudioApp() {
 
             {/* Floating Composer */}
             <PromptComposer
+              floatingOffsetClass={sidebarCollapsed ? "md:left-18" : "md:left-64"}
               onGenerate={handleGenerate}
               isGenerating={isGenerating}
               aspectRatio={aspectRatio}
@@ -895,6 +1103,8 @@ export function StudioApp() {
               onMentionConsumed={() => setPendingMention(null)}
               pendingReference={pendingReference}
               onReferenceConsumed={() => setPendingReference(null)}
+              pendingSkill={pendingSkill}
+              onPendingSkillConsumed={() => setPendingSkill(null)}
             />
           </div>
         )}
@@ -919,6 +1129,27 @@ export function StudioApp() {
           />
         )}
 
+        {activeTab === "skills" && (
+          <SkillsView
+            skills={skills}
+            loading={skillsLoading}
+            error={skillsError}
+            actionError={skillsActionError}
+            onDismissActionError={() => setSkillsActionError(null)}
+            onRetry={() => {
+              // "Tentar de novo" releases the request flag and fetches once more.
+              skillsRequestedRef.current = false;
+              void loadSkills();
+            }}
+            onCreateSkill={handleCreateSkill}
+            editingSkillId={editingSkillId}
+            onUpdateSkill={handleUpdateSkill}
+            onDeleteSkill={handleDeleteSkill}
+            onUseSkill={handleUseSkill}
+            onEditingSkillChange={(skill) => setEditingSkillId(skill?.id ?? null)}
+          />
+        )}
+
         {activeTab === "favorites" && (
           <MediaGallery
             items={generations.filter((g) => g.isFavorite)}
@@ -932,25 +1163,6 @@ export function StudioApp() {
 
         {activeTab === "help" && (
           <HelpPricingView onOpenConfig={() => setIsConfigModalOpen(true)} />
-        )}
-
-        {generateError && (
-          <div
-            role="alert"
-            className="fixed bottom-32 left-1/2 -translate-x-1/2 z-30 w-full max-w-3xl px-4"
-          >
-            <div className="flex items-start gap-3 rounded-xl border border-red-500/30 bg-[#0F172C] px-4 py-3 text-xs text-red-300 shadow-2xl shadow-black/60">
-              <span className="flex-1 break-words">{generateError}</span>
-              <button
-                type="button"
-                onClick={() => setGenerateError(null)}
-                className="rounded-md p-0.5 text-[#97A1BC] hover:text-white transition-colors cursor-pointer"
-                aria-label="Fechar aviso"
-              >
-                <X size={14} />
-              </button>
-            </div>
-          </div>
         )}
 
         {/* Lightbox Modal */}
