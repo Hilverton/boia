@@ -1,6 +1,10 @@
 "use client";
 
 import {
+  CreateSkillModal,
+  type SkillFormValues,
+} from "@/components/CreateSkillModal";
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -11,10 +15,9 @@ import {
   AlertDialogMedia,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { CreateSkillModal, type SkillFormValues } from "@/components/CreateSkillModal";
-import Image from "next/image";
 import { Play, Plus, Search, Sparkles, Trash2 } from "lucide-react";
-import React, { useState } from "react";
+import Image from "next/image";
+import { useState } from "react";
 
 import type { Skill } from "@/types";
 
@@ -31,7 +34,10 @@ interface SkillsViewProps {
   onCreateSkill: (values: SkillFormValues) => Promise<string | null>;
   /** The id of the skill being edited, so the PATCH goes to the right row. */
   editingSkillId: string | null;
-  onUpdateSkill: (values: SkillFormValues, id: string) => Promise<string | null>;
+  onUpdateSkill: (
+    values: SkillFormValues,
+    id: string,
+  ) => Promise<string | null>;
   onDeleteSkill?: (id: string) => void;
   /** Sends the skill to the composer. */
   onUseSkill: (skill: Skill) => void;
@@ -81,13 +87,17 @@ function SkillCard({
       <div className="flex flex-1 flex-col p-3">
         <span className="block truncate text-[11px] font-medium text-[#8F8F8F]">
           {outputTypeLabel(skill.outputType)}
-          {skill.materials.length > 0 ? ` • ${skill.materials.length} materiais` : ""}
+          {skill.materials.length > 0
+            ? ` • ${skill.materials.length} materiais`
+            : ""}
         </span>
         <h4 className="mt-0.5 truncate text-sm font-bold text-[#FFFFFF] transition-colors group-hover:text-[#3ECF8E]">
           {skill.name}
         </h4>
         {skill.summary && (
-          <p className="mt-1 line-clamp-2 text-[11px] text-[#8F8F8F]">{skill.summary}</p>
+          <p className="mt-1 line-clamp-2 text-[11px] text-[#8F8F8F]">
+            {skill.summary}
+          </p>
         )}
 
         <div className="mt-3 flex items-center gap-2">
@@ -188,7 +198,9 @@ export function SkillsView({
   };
 
   // The modal stays open until the server answers; the error is shown inside it.
-  const handleSave = async (values: SkillFormValues): Promise<string | null> => {
+  const handleSave = async (
+    values: SkillFormValues,
+  ): Promise<string | null> => {
     const failure =
       editingSkill && editingSkillId
         ? await onUpdateSkill(values, editingSkillId)
@@ -204,7 +216,10 @@ export function SkillsView({
     <div className="space-y-6 animate-in fade-in pb-24">
       <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div className="relative flex-1 min-w-0 sm:flex-initial">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#666666]" />
+          <Search
+            size={13}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-[#666666]"
+          />
           <input
             type="text"
             value={searchQuery}
