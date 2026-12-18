@@ -1,10 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
-import { AlertCircle, Star, Copy, Check, Sparkles, Zap, UserPlus, Play, ImagePlus } from "lucide-react";
-import { GenerationItem } from "@/types";
-import { cn } from "@/lib/utils";
-import { formatUsd } from "@/lib/runware/pricing";
+import { GalleryFilterMenu } from "@/components/GalleryFilterMenu";
 import {
   DEFAULT_GALLERY_FILTERS,
   activeFilterCount,
@@ -13,7 +9,22 @@ import {
   formatCreatedAt,
   type GalleryFilterState,
 } from "@/lib/gallery-filters";
-import { GalleryFilterMenu } from "@/components/GalleryFilterMenu";
+import { formatUsd } from "@/lib/runware/pricing";
+import { cn } from "@/lib/utils";
+import { GenerationItem } from "@/types";
+import {
+  AlertCircle,
+  Check,
+  Copy,
+  ImagePlus,
+  Play,
+  Sparkles,
+  Star,
+  UserPlus,
+  Zap,
+} from "lucide-react";
+import Image from "next/image";
+import React, { useState } from "react";
 
 /** Every row of the gallery has this height; each card's width follows its own aspect ratio. */
 const ROW_HEIGHT_PX = 280;
@@ -25,8 +36,13 @@ function cardRatio(item: GenerationItem): number {
     const ratio = Number(size[1]) / Number(size[2]);
     if (Number.isFinite(ratio) && ratio > 0) return ratio;
   }
-  const known: Record<string, number> = { "16:9": 16 / 9, "9:16": 9 / 16, "4:5": 4 / 5 };
-  if (item.aspectRatio && known[item.aspectRatio]) return known[item.aspectRatio];
+  const known: Record<string, number> = {
+    "16:9": 16 / 9,
+    "9:16": 9 / 16,
+    "4:5": 4 / 5,
+  };
+  if (item.aspectRatio && known[item.aspectRatio])
+    return known[item.aspectRatio];
   const parts = /^(\d+):(\d+)$/.exec(item.aspectRatio ?? "");
   if (parts) return Number(parts[1]) / Number(parts[2]);
   return item.type === "video" ? 16 / 9 : 1;
@@ -57,7 +73,9 @@ export function MediaGallery({
   // Counters and totals cover finished generations only. A generation in progress shows its
   // placeholder until it turns ready (the card then shows the result) or fails (its card stays).
   const items = allItems.filter((item) => item.status === "ready");
-  const [filters, setFilters] = useState<GalleryFilterState>(DEFAULT_GALLERY_FILTERS);
+  const [filters, setFilters] = useState<GalleryFilterState>(
+    DEFAULT_GALLERY_FILTERS,
+  );
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const now = new Date();
@@ -65,7 +83,9 @@ export function MediaGallery({
   // A model that left the list (another project, a deleted item) must not keep hiding everything.
   const activeFiltersState: GalleryFilterState = {
     ...filters,
-    models: filters.models.filter((key) => models.some((model) => model.key === key)),
+    models: filters.models.filter((key) =>
+      models.some((model) => model.key === key),
+    ),
   };
   const filteredItems = applyGalleryFilters(allItems, activeFiltersState, now);
   const filtersActive = activeFilterCount(activeFiltersState) > 0;
@@ -82,10 +102,18 @@ export function MediaGallery({
       {/* Top bar: total cost and the Filtrar menu */}
       <div className="flex items-center justify-end mb-6 flex-wrap gap-3">
         <div className="text-xs text-[#8F8F8F] font-mono">
-          Total gerado: <strong className="text-white">{formatUsd(items.reduce((acc, i) => acc + i.cost, 0))}</strong>
+          Total gerado:{" "}
+          <strong className="text-white">
+            {formatUsd(items.reduce((acc, i) => acc + i.cost, 0))}
+          </strong>
         </div>
 
-        <GalleryFilterMenu value={activeFiltersState} onChange={setFilters} models={models} now={now} />
+        <GalleryFilterMenu
+          value={activeFiltersState}
+          onChange={setFilters}
+          models={models}
+          now={now}
+        />
       </div>
 
       {/* Empty State */}
@@ -95,204 +123,239 @@ export function MediaGallery({
             <Sparkles size={22} className="text-[#3ECF8E]" />
           </div>
           <h3 className="text-sm font-bold text-[#FFFFFF]">
-            {filtersActive ? "Nenhuma geração neste filtro" : "Nenhuma geração encontrada"}
+            {filtersActive
+              ? "Nenhuma geração neste filtro"
+              : "Nenhuma geração encontrada"}
           </h3>
           <p className="text-xs text-[#8F8F8F] mt-1 max-w-sm mx-auto">
             {filtersActive
               ? "Ajuste ou limpe os filtros para ver as outras gerações."
-              : (emptyMessage ?? "Nenhuma geração encontrada neste filtro ou projeto. Digite um prompt no Estúdio para gerar.")}
+              : (emptyMessage ??
+                "Nenhuma geração encontrada neste filtro ou projeto. Digite um prompt no Estúdio para gerar.")}
           </p>
         </div>
       )}
 
       {/* Justified rows: same height everywhere, width follows the aspect ratio. The trailing
           spacer keeps the last row from stretching. */}
-      <div className="flex flex-wrap gap-3 after:grow-[100] after:content-['']">
+      <div className="flex flex-wrap gap-3 after:grow-100 after:content-['']">
         {filteredItems.map((item) => {
           const ratio = cardRatio(item);
           const isFailed = item.status === "failed";
           return (
-          <div
-            key={item.id}
-            style={{
-              height: ROW_HEIGHT_PX,
-              flexGrow: ratio,
-              flexBasis: ratio * ROW_HEIGHT_PX,
-              maxWidth: "100%",
-            }}
-            onMouseEnter={(e) => {
-              // Silent preview only; the detail modal plays the video normally.
-              const video = e.currentTarget.querySelector("video");
-              if (video) void video.play().catch(() => {});
-            }}
-            onMouseLeave={(e) => {
-              const video = e.currentTarget.querySelector("video");
-              if (video) {
-                video.pause();
-                video.currentTime = 0;
-              }
-            }}
-            onClick={() => {
-              if (!item.pending && item.status === "ready") onSelectItem(item);
-            }}
-            className={cn(
-              "group relative min-w-0 overflow-hidden rounded-2xl border border-[#3A3A3A] bg-[#2E2E2E] shadow-lg transition-all duration-300",
-              isFailed
-                ? "cursor-default"
-                : "cursor-pointer hover:-translate-y-1 hover:border-[#4A4A4A] hover:shadow-2xl hover:shadow-black/70",
-            )}
-          >
-            {/* Image Container */}
-            <div className="relative h-full w-full overflow-hidden bg-[#1C1C1C]">
-              {item.status !== "ready" || (item.type === "image" && !item.imageUrl) ? (
-                <div
-                  className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#242424] px-4 text-center"
-                >
-                  {item.status === "generating" ? (
-                    <>
-                      <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#4A4A4A] border-t-[#3ECF8E]" />
-                      <span className="text-xs font-semibold text-white">
-                        Gerando {item.type === "video" ? "vídeo" : "imagem"}…{typeof item.progress === "number" ? ` ${Math.round(item.progress)}%` : ""}
-                      </span>
-                      {onCancelGeneration && !item.pending && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onCancelGeneration(item.id);
-                          }}
-                          title="A Runware pode cobrar mesmo assim pelo vídeo já iniciado."
-                          className="rounded-lg border border-[#4A4A4A] px-2.5 py-1 text-[11px] font-semibold text-[#8F8F8F] hover:bg-[#333333] hover:text-white transition-colors cursor-pointer"
-                        >
-                          Cancelar
-                        </button>
-                      )}
-                    </>
-                  ) : (
-                    // Failed: the same muted red as the denied list, with the error and no actions.
-                    <div className="flex flex-col items-center gap-1.5 border border-dashed border-[#4A4A4A] bg-[#1C1C1C] rounded-xl px-3 py-3 max-w-full">
-                      <AlertCircle size={18} aria-hidden className="shrink-0 text-rose-400" />
-                      <span className="text-[11px] font-semibold uppercase tracking-wide text-rose-300">Falhou</span>
-                      <span className="line-clamp-4 break-words text-[11px] text-rose-300">
-                        {item.error ?? "A geração falhou."}
+            <div
+              key={item.id}
+              style={{
+                height: ROW_HEIGHT_PX,
+                flexGrow: ratio,
+                flexBasis: ratio * ROW_HEIGHT_PX,
+                maxWidth: "100%",
+              }}
+              onMouseEnter={(e) => {
+                // Silent preview only; the detail modal plays the video normally.
+                const video = e.currentTarget.querySelector("video");
+                if (video) void video.play().catch(() => {});
+              }}
+              onMouseLeave={(e) => {
+                const video = e.currentTarget.querySelector("video");
+                if (video) {
+                  video.pause();
+                  video.currentTime = 0;
+                }
+              }}
+              onClick={() => {
+                if (!item.pending && item.status === "ready")
+                  onSelectItem(item);
+              }}
+              className={cn(
+                "group relative min-w-0 overflow-hidden rounded-2xl border border-[#3A3A3A] bg-[#2E2E2E] shadow-lg transition-all duration-300",
+                isFailed
+                  ? "cursor-default"
+                  : "cursor-pointer hover:-translate-y-1 hover:border-[#4A4A4A] hover:shadow-2xl hover:shadow-black/70",
+              )}
+            >
+              {/* Image Container */}
+              <div className="relative h-full w-full overflow-hidden bg-[#1C1C1C]">
+                {item.status !== "ready" ||
+                (item.type === "image" && !item.imageUrl) ? (
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#242424] px-4 text-center">
+                    {item.status === "generating" ? (
+                      <>
+                        <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#4A4A4A] border-t-[#3ECF8E]" />
+                        <span className="text-xs font-semibold text-white">
+                          Gerando {item.type === "video" ? "vídeo" : "imagem"}…
+                          {typeof item.progress === "number"
+                            ? ` ${Math.round(item.progress)}%`
+                            : ""}
+                        </span>
+                        {onCancelGeneration && !item.pending && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onCancelGeneration(item.id);
+                            }}
+                            title="A Runware pode cobrar mesmo assim pelo vídeo já iniciado."
+                            className="rounded-lg border border-[#4A4A4A] px-2.5 py-1 text-[11px] font-semibold text-[#8F8F8F] hover:bg-[#333333] hover:text-white transition-colors cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      // Failed: the same muted red as the denied list, with the error and no actions.
+                      <div className="flex flex-col items-center gap-1.5 border border-dashed border-[#4A4A4A] bg-[#1C1C1C] rounded-xl px-3 py-3 max-w-full">
+                        <AlertCircle
+                          size={18}
+                          aria-hidden
+                          className="shrink-0 text-rose-400"
+                        />
+                        <span className="text-[11px] font-semibold uppercase tracking-wide text-rose-300">
+                          Falhou
+                        </span>
+                        <span className="line-clamp-4 wrap-break-word text-[11px] text-rose-300">
+                          {item.error ?? "A geração falhou."}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                ) : item.type === "video" && item.videoUrl ? (
+                  <video
+                    src={item.videoUrl}
+                    muted
+                    loop
+                    playsInline
+                    preload="metadata"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <Image
+                    src={item.imageUrl}
+                    alt={item.prompt}
+                    fill
+                    preload
+                    placeholder="blur"
+                    blurDataURL={item.imageUrl}
+                    sizes="(max-width: 640px) 100vw, 33vw"
+                    className="object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                )}
+
+                {/* Play icon: centered on video previews, hidden while the preview plays */}
+                {item.type === "video" &&
+                  item.status === "ready" &&
+                  item.videoUrl && (
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-200 group-hover:opacity-0">
+                      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm border border-white/20">
+                        <Play
+                          size={20}
+                          fill="currentColor"
+                          className="ml-0.5"
+                        />
                       </span>
                     </div>
                   )}
-                </div>
-              ) : item.type === "video" && item.videoUrl ? (
-                <video
-                  src={item.videoUrl}
-                  muted
-                  loop
-                  playsInline
-                  preload="metadata"
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-              <img
-                src={item.imageUrl}
-                alt={item.prompt}
-                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-              />
-              )}
 
-              {/* Play icon: centered on video previews, hidden while the preview plays */}
-              {item.type === "video" && item.status === "ready" && item.videoUrl && (
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-200 group-hover:opacity-0">
-                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm border border-white/20">
-                    <Play size={20} fill="currentColor" className="ml-0.5" />
+                {/* Top badges */}
+                <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 pointer-events-none">
+                  <span className="flex min-w-0 items-center gap-1 rounded-lg bg-[#1C1C1C]/80 backdrop-blur-md px-2 py-0.5 text-[11px] font-semibold text-white border border-white/10">
+                    <Zap size={11} className="shrink-0 text-[#3ECF8E]" />
+                    <span className="truncate">{item.model}</span>
                   </span>
+
+                  {!item.pending && !isFailed && (
+                    <span className="shrink-0 rounded-lg bg-[#1C1C1C]/80 backdrop-blur-md px-2 py-0.5 text-[11px] font-mono font-bold text-[#3ECF8E] border border-white/10">
+                      {formatUsd(item.cost)}
+                    </span>
+                  )}
                 </div>
-              )}
 
-              {/* Top badges */}
-              <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 pointer-events-none">
-                <span className="flex min-w-0 items-center gap-1 rounded-lg bg-[#1C1C1C]/80 backdrop-blur-md px-2 py-0.5 text-[11px] font-semibold text-white border border-white/10">
-                  <Zap size={11} className="shrink-0 text-[#3ECF8E]" />
-                  <span className="truncate">{item.model}</span>
-                </span>
+                {/* Hover Overlay: actions need a ready generation */}
+                {!item.pending && item.status === "ready" && (
+                  <div className="absolute inset-0 bg-linear-to-t from-black/90 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex flex-col justify-end p-4">
+                    <p className="text-xs text-[#EDEDED] line-clamp-2 mb-3 leading-relaxed drop-shadow-md">
+                      {item.prompt}
+                    </p>
 
-                {!item.pending && !isFailed && (
-                  <span className="shrink-0 rounded-lg bg-[#1C1C1C]/80 backdrop-blur-md px-2 py-0.5 text-[11px] font-mono font-bold text-[#3ECF8E] border border-white/10">
-                    {formatUsd(item.cost)}
-                  </span>
+                    <div className="flex items-center justify-between pt-2 border-t border-white/15">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={(e) => handleCopy(e, item)}
+                          className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
+                          title="Copiar prompt"
+                        >
+                          {copiedId === item.id ? (
+                            <Check size={14} />
+                          ) : (
+                            <Copy size={14} />
+                          )}
+                        </button>
+
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleFavorite(item.id);
+                          }}
+                          className={cn(
+                            "p-1.5 rounded-lg transition-colors",
+                            item.isFavorite
+                              ? "bg-[#F5BA4F]/30 text-[#F5BA4F]"
+                              : "bg-white/10 hover:bg-white/20 text-white",
+                          )}
+                          title="Favoritar"
+                        >
+                          <Star
+                            size={14}
+                            fill={item.isFavorite ? "currentColor" : "none"}
+                          />
+                        </button>
+
+                        {onUseAsReference &&
+                          item.status === "ready" &&
+                          (item.imageUrl || item.videoUrl) && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onUseAsReference(item);
+                              }}
+                              className="p-1.5 rounded-lg bg-white/10 hover:bg-[#3ECF8E] text-white hover:text-[#1C1C1C] transition-colors"
+                              title={
+                                item.type === "video"
+                                  ? "Usar o vídeo como referência (ou um quadro dele)"
+                                  : "Usar como referência"
+                              }
+                              aria-label="Usar como referência"
+                            >
+                              <ImagePlus size={14} />
+                            </button>
+                          )}
+
+                        {onMakeElement &&
+                          item.type === "image" &&
+                          item.status === "ready" &&
+                          item.imageUrl && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onMakeElement(item);
+                              }}
+                              className="p-1.5 rounded-lg bg-white/10 hover:bg-[#3ECF8E] text-white hover:text-[#1C1C1C] transition-colors"
+                              title="Tornar elemento"
+                              aria-label="Tornar elemento"
+                            >
+                              <UserPlus size={14} />
+                            </button>
+                          )}
+                      </div>
+
+                      <span className="text-[10px] text-[#8F8F8F]">
+                        {item.aspectRatio} · {formatCreatedAt(item.createdAt)}
+                      </span>
+                    </div>
+                  </div>
                 )}
               </div>
-
-              {/* Hover Overlay: actions need a ready generation */}
-              {!item.pending && item.status === "ready" && (
-              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex flex-col justify-end p-4">
-                <p className="text-xs text-[#EDEDED] line-clamp-2 mb-3 leading-relaxed drop-shadow-md">
-                  {item.prompt}
-                </p>
-
-                <div className="flex items-center justify-between pt-2 border-t border-white/15">
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={(e) => handleCopy(e, item)}
-                      className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
-                      title="Copiar prompt"
-                    >
-                      {copiedId === item.id ? <Check size={14} /> : <Copy size={14} />}
-                    </button>
-
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onToggleFavorite(item.id);
-                      }}
-                      className={cn(
-                        "p-1.5 rounded-lg transition-colors",
-                        item.isFavorite
-                          ? "bg-[#F5BA4F]/30 text-[#F5BA4F]"
-                          : "bg-white/10 hover:bg-white/20 text-white"
-                      )}
-                      title="Favoritar"
-                    >
-                      <Star size={14} fill={item.isFavorite ? "currentColor" : "none"} />
-                    </button>
-
-                    {onUseAsReference && item.status === "ready" && (item.imageUrl || item.videoUrl) && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onUseAsReference(item);
-                        }}
-                        className="p-1.5 rounded-lg bg-white/10 hover:bg-[#3ECF8E] text-white hover:text-[#1C1C1C] transition-colors"
-                        title={
-                          item.type === "video"
-                            ? "Usar o vídeo como referência (ou um quadro dele)"
-                            : "Usar como referência"
-                        }
-                        aria-label="Usar como referência"
-                      >
-                        <ImagePlus size={14} />
-                      </button>
-                    )}
-
-                    {onMakeElement && item.type === "image" && item.status === "ready" && item.imageUrl && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onMakeElement(item);
-                        }}
-                        className="p-1.5 rounded-lg bg-white/10 hover:bg-[#3ECF8E] text-white hover:text-[#1C1C1C] transition-colors"
-                        title="Tornar elemento"
-                        aria-label="Tornar elemento"
-                      >
-                        <UserPlus size={14} />
-                      </button>
-                    )}
-                  </div>
-
-                  <span className="text-[10px] text-[#8F8F8F]">
-                    {item.aspectRatio} · {formatCreatedAt(item.createdAt)}
-                  </span>
-                </div>
-              </div>
-              )}
             </div>
-          </div>
           );
         })}
       </div>

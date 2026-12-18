@@ -1,11 +1,12 @@
 "use client";
 
-import React from "react";
 import { Play } from "lucide-react";
+import Image from "next/image";
+import React from "react";
 
+import { ProjectGrid } from "@/components/ProjectGrid";
 import { cn } from "@/lib/utils";
 import { GenerationItem, ProjectItem } from "@/types";
-import { ProjectGrid } from "@/components/ProjectGrid";
 
 interface HomeViewProps {
   projects: ProjectItem[];
@@ -30,7 +31,9 @@ export function HomeView({
   children,
 }: HomeViewProps) {
   // The strip shows what the user made last; failures have nothing to show.
-  const recent = generations.filter((item) => item.status === "ready" && !item.pending).slice(0, 12);
+  const recent = generations
+    .filter((item) => item.status === "ready" && !item.pending)
+    .slice(0, 12);
 
   return (
     <div className="flex min-w-0 flex-col gap-10">
@@ -64,8 +67,14 @@ export function HomeView({
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={src} alt="" className="h-full w-full object-cover" />
+                    <Image
+                      src={src}
+                      alt=""
+                      fill
+                      quality={100}
+                      sizes="120px"
+                      className="object-cover"
+                    />
                   )}
                   {item.type === "video" && (
                     <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/30 text-white">
@@ -92,7 +101,9 @@ export function HomeView({
       {/* Project shelf */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-[#EDEDED]">Meus projetos</h3>
+          <h3 className="text-sm font-semibold text-[#EDEDED]">
+            Meus projetos
+          </h3>
           <span className="text-[11px] text-[#666666]">
             {projects.length} {projects.length === 1 ? "projeto" : "projetos"}
           </span>

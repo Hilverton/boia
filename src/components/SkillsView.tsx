@@ -12,6 +12,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { CreateSkillModal, type SkillFormValues } from "@/components/CreateSkillModal";
+import Image from "next/image";
 import { Play, Plus, Search, Sparkles, Trash2 } from "lucide-react";
 import React, { useState } from "react";
 
@@ -63,7 +64,13 @@ function SkillCard({
         className="relative aspect-video w-full overflow-hidden bg-[#1C1C1C] text-left cursor-pointer"
       >
         {skill.coverUrl ? (
-          <img src={skill.coverUrl} alt={skill.name} className="h-full w-full object-cover" />
+          <Image
+            src={skill.coverUrl}
+            alt={skill.name}
+            fill
+            sizes="(max-width: 640px) 100vw, 33vw"
+            className="object-cover"
+          />
         ) : (
           <div className="flex h-full w-full items-center justify-center bg-[#141414] text-2xl font-bold text-[#3ECF8E]">
             {skill.name.charAt(0)}

@@ -3,6 +3,7 @@
 // Seletor de imagens compartilhado: escolhe arquivos, comprime no navegador e
 // devolve data URLs. Usado pelo modal de skills (capa e materiais de exemplo).
 
+import Image from "next/image";
 import { Image as ImageIcon, Plus, Trash2, UploadCloud } from "lucide-react";
 import React, { useRef, useState } from "react";
 
@@ -138,7 +139,7 @@ export function ImagePicker({
               key={image.id ?? `${image.url}-${index}`}
               className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-[#4A4A4A]"
             >
-              <img src={image.url} alt={alt} className="h-full w-full object-cover" />
+              <Image src={image.url} alt={alt} fill sizes="80px" className="object-cover" />
               {!hideCornerRemove && (
                 <button
                   type="button"

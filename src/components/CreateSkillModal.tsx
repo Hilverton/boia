@@ -4,6 +4,7 @@
 // predefinido e materiais de exemplo. Coluna direita: guia de uso, tipo de
 // saída e capa.
 
+import Image from "next/image";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -539,10 +540,12 @@ export function CreateSkillModal({
               {coverPreview || savedCoverUrl ? (
                 // A capa já existe: só a pré-visualização e o botão de remover.
                 <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-[#3A3A3A] bg-[#141414]">
-                  <img
+                  <Image
                     src={coverPreview ?? savedCoverUrl ?? ""}
                     alt="Capa da skill"
-                    className="h-full w-full object-cover"
+                    fill
+                    sizes="(max-width: 768px) 100vw, 50vw"
+                    className="object-cover"
                   />
                   {/* The remove button also shows for the cover already saved: the
                       PATCH carries coverDataUrl: null and the route clears it. */}

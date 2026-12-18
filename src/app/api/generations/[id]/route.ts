@@ -74,7 +74,7 @@ function finiteNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-/** Token usage returned with `includeUsage`, kept in `params` for price calibration. */
+/** Token usage returned by Runware, kept in `params` for price calibration. */
 function usageOf(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const usage: Record<string, unknown> = {};

@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { Film, Image as ImageIcon, Loader2, Search, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -144,11 +145,12 @@ export function SkillPickerMenu({
                 )}
               >
                 {skill.coverUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <Image
                     src={skill.coverUrl}
                     alt=""
-                    className="h-8 w-12 shrink-0 rounded object-cover"
+                    width={48}
+                    height={32}
+                    className="shrink-0 rounded object-cover"
                   />
                 ) : (
                   <span className="flex h-8 w-12 shrink-0 items-center justify-center rounded bg-[#333333] text-[#8F8F8F]">

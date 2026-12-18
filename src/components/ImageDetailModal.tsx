@@ -1,28 +1,29 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import { downloadName } from "@/lib/download";
+import { formatCreatedAt } from "@/lib/gallery-filters";
+import { formatUsd } from "@/lib/runware/pricing";
+import { cn } from "@/lib/utils";
+import { GenerationItem, GenerationReference } from "@/types";
 import {
-  X,
-  Copy,
   Check,
-  Download,
-  Star,
-  RefreshCw,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronDown,
-  Maximize2,
-  Image as ImageIcon,
+  Copy,
+  Download,
   Film,
-  Volume2,
+  Image as ImageIcon,
+  Maximize2,
   Paperclip,
+  RefreshCw,
+  Star,
   User,
+  Volume2,
+  X,
 } from "lucide-react";
-import { GenerationItem, GenerationReference } from "@/types";
-import { downloadName } from "@/lib/download";
-import { formatUsd } from "@/lib/runware/pricing";
-import { formatCreatedAt } from "@/lib/gallery-filters";
-import { cn } from "@/lib/utils";
+import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
 
 interface ImageDetailModalProps {
   item: GenerationItem | null;
@@ -55,12 +56,13 @@ function ReferenceRow({ reference }: { reference: GenerationReference }) {
   return (
     <li className="flex items-center gap-2.5">
       {reference.url ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
+        <Image
           src={reference.url}
           alt=""
           aria-hidden
-          className="h-9 w-9 shrink-0 rounded-lg border border-[#4A4A4A] bg-[#1C1C1C] object-cover"
+          width={36}
+          height={36}
+          className="shrink-0 rounded-lg border border-[#4A4A4A] bg-[#1C1C1C] object-cover"
         />
       ) : (
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#4A4A4A] bg-[#1C1C1C] text-[#666666]">
@@ -76,11 +78,7 @@ function ReferenceRow({ reference }: { reference: GenerationReference }) {
           <Icon size={10} />
           {REFERENCE_KIND_LABELS[reference.kind]}
           <span className="text-[#666666]">·</span>
-          {isElement ? (
-            <User size={10} />
-          ) : (
-            <Paperclip size={10} />
-          )}
+          {isElement ? <User size={10} /> : <Paperclip size={10} />}
           {isElement ? "Elemento" : "Anexo"}
         </span>
       </span>
@@ -170,9 +168,15 @@ function DetailView({
 
   const details: Array<[string, string]> = [
     ["Modelo", item.model],
-    ...(item.quality ? ([["Qualidade", item.quality]] as Array<[string, string]>) : []),
+    ...(item.quality
+      ? ([["Qualidade", item.quality]] as Array<[string, string]>)
+      : []),
     ["Proporção", item.aspectRatio],
-    ...(item.dimensions ? ([["Tamanho", item.dimensions.replace("x", "×")]] as Array<[string, string]>) : []),
+    ...(item.dimensions
+      ? ([["Tamanho", item.dimensions.replace("x", "×")]] as Array<
+          [string, string]
+        >)
+      : []),
     ["Custo", `${formatUsd(item.cost)} USD`],
     ["Seed", String(item.seed)],
     ["Criado", formatCreatedAt(item.createdAt)],
@@ -191,12 +195,13 @@ function DetailView({
         className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden bg-[#1C1C1C] p-3 sm:p-6 lg:p-10"
       >
         {item.type === "image" && item.imageUrl && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <Image
             src={item.imageUrl}
             alt=""
             aria-hidden
-            className="absolute inset-0 h-full w-full scale-125 object-cover opacity-40 blur-3xl"
+            fill
+            sizes="100vw"
+            className="scale-125 object-cover opacity-40 blur-3xl"
           />
         )}
         <div className="absolute inset-0 bg-[#1C1C1C]/50" />
@@ -220,11 +225,13 @@ function DetailView({
                   : "A imagem ainda está sendo gerada."}
             </p>
           ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <Image
               src={item.imageUrl}
               alt={item.prompt}
-              className="max-h-full max-w-full rounded-lg object-contain shadow-2xl shadow-black/60"
+              fill
+              sizes="100vw"
+              quality={100}
+              className="rounded-lg object-contain"
             />
           )}
         </div>
@@ -264,7 +271,9 @@ function DetailView({
       {/* Info panel */}
       <aside className="flex w-full lg:w-[360px] shrink-0 max-h-[48vh] lg:max-h-none flex-col gap-3 overflow-y-auto border-t lg:border-t-0 lg:border-l border-[#3A3A3A] bg-[#242424] p-4">
         <div className="flex items-center justify-between">
-          <h2 className="truncate text-sm font-bold text-white">{item.model}</h2>
+          <h2 className="truncate text-sm font-bold text-white">
+            {item.model}
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -334,9 +343,14 @@ function DetailView({
           </span>
           <dl className="space-y-1.5 text-xs">
             {details.map(([label, value]) => (
-              <div key={label} className="flex items-baseline justify-between gap-4">
+              <div
+                key={label}
+                className="flex items-baseline justify-between gap-4"
+              >
                 <dt className="text-[#8F8F8F]">{label}</dt>
-                <dd className="text-right font-medium text-white break-all">{value}</dd>
+                <dd className="text-right font-medium text-white break-all">
+                  {value}
+                </dd>
               </div>
             ))}
           </dl>
@@ -357,7 +371,10 @@ function DetailView({
           </button>
 
           {downloadError && (
-            <span role="alert" className="col-span-3 text-right text-[10px] text-red-300">
+            <span
+              role="alert"
+              className="col-span-3 text-right text-[10px] text-red-300"
+            >
               {downloadError}
             </span>
           )}

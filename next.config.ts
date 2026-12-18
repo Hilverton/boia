@@ -2,8 +2,30 @@ import type { NextConfig } from "next";
 
 import { buildCsp } from "./src/lib/csp.ts";
 
+/** Signed Supabase media and Runware CDN are the only remote image origins. */
+function imageRemotePatterns() {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  let supabaseHost = "**.supabase.co";
+  if (supabaseUrl) {
+    try {
+      supabaseHost = new URL(supabaseUrl).hostname;
+    } catch {
+      // Keep the default wildcard when the env value is not a valid URL.
+    }
+  }
+  return [
+    { protocol: "https" as const, hostname: "**.runware.ai", pathname: "/**" },
+    {
+      protocol: "https" as const,
+      hostname: supabaseHost,
+      pathname: "/storage/v1/object/sign/**",
+    },
+  ];
+}
+
 const nextConfig: NextConfig = {
   /* config options here */
+  images: { remotePatterns: imageRemotePatterns() },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

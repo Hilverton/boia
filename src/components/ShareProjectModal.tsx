@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Image from "next/image";
 import { X, UserPlus, Trash2, Users, Loader2 } from "lucide-react";
 
 import type { ProjectMember } from "@/types";
@@ -202,12 +203,14 @@ function ShareProjectDialog({
                   className="flex items-center gap-2.5 rounded-xl border border-[#3A3A3A] bg-[#2E2E2E] p-2.5"
                 >
                   {member.avatarUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
+                    <Image
                       src={member.avatarUrl}
                       alt=""
                       aria-hidden
-                      className="h-8 w-8 shrink-0 rounded-full border border-[#4A4A4A] bg-[#1C1C1C] object-cover"
+                      width={32}
+                      height={32}
+                      unoptimized
+                      className="shrink-0 rounded-full border border-[#4A4A4A] bg-[#1C1C1C] object-cover"
                     />
                   ) : (
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#4A4A4A] bg-[#333333] text-[11px] font-bold text-[#8F8F8F]">

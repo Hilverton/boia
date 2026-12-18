@@ -1,11 +1,19 @@
 "use client";
 
+import {
+  Box,
+  Check,
+  LayoutGrid,
+  MapPin,
+  Search,
+  Upload,
+  Users,
+  X,
+} from "lucide-react";
+import Image from "next/image";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Search, Upload, X, Box, MapPin, Users, LayoutGrid } from "lucide-react";
 
-import { cn } from "@/lib/utils";
-import type { ElementTag, GenerationItem } from "@/types";
 import {
   Select,
   SelectContent,
@@ -14,6 +22,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
+import type { ElementTag, GenerationItem } from "@/types";
 
 export type PickerTab = "uploads" | "elements" | "generations" | "liked";
 type SortOrder = "recent" | "name";
@@ -49,7 +59,9 @@ interface ReferencePickerProps {
   generations: GenerationItem[];
   attachedGenerationIds: string[];
   /** Shrinks and stores the files; resolves with the ids of the stored uploads. */
-  onUploadFiles: (files: File[]) => Promise<{ ids: string[]; error: string | null }>;
+  onUploadFiles: (
+    files: File[],
+  ) => Promise<{ ids: string[]; error: string | null }>;
   onConfirm: (selection: PickerSelection) => void;
 }
 
@@ -105,7 +117,9 @@ function Tile({
       aria-pressed={selected}
       className={cn(
         "group relative flex flex-col overflow-hidden rounded-xl border bg-[#2E2E2E] text-left transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-40",
-        selected ? "border-[#3ECF8E] ring-1 ring-[#3ECF8E]" : "border-[#3A3A3A] hover:border-[#4A4A4A]",
+        selected
+          ? "border-[#3ECF8E] ring-1 ring-[#3ECF8E]"
+          : "border-[#3A3A3A] hover:border-[#4A4A4A]",
       )}
     >
       <div className="relative aspect-square w-full bg-[#1C1C1C]">
@@ -121,7 +135,9 @@ function Tile({
           {selected && <Check size={12} />}
         </span>
       </div>
-      <div className="min-h-9.5 px-2 py-1.5 text-[11px] leading-tight text-[#8F8F8F]">{label}</div>
+      <div className="min-h-9.5 px-2 py-1.5 text-[11px] leading-tight text-[#8F8F8F]">
+        {label}
+      </div>
     </button>
   );
 }
@@ -141,7 +157,9 @@ export function ReferencePicker({
   onConfirm,
 }: ReferencePickerProps) {
   const [tab, setTab] = useState<PickerTab>(initialTab);
-  const [selUploads, setSelUploads] = useState(() => new Set(attachedUploadIds));
+  const [selUploads, setSelUploads] = useState(
+    () => new Set(attachedUploadIds),
+  );
   const [selGens, setSelGens] = useState(() => new Set(attachedGenerationIds));
   const [selHandles, setSelHandles] = useState(() => new Set(mentionedHandles));
   const [kind, setKind] = useState<"all" | ElementTag["kind"]>("all");
@@ -189,7 +207,9 @@ export function ReferencePicker({
       const { ids, error } = await onUploadFiles(images);
       const baseCount = selUploads.size + selGens.size;
       const overLimit = baseCount + ids.length > limit;
-      const limitNotice = overLimit ? `Máximo de ${limit} imagens para este modelo.` : null;
+      const limitNotice = overLimit
+        ? `Máximo de ${limit} imagens para este modelo.`
+        : null;
       const message = [error, limitNotice].filter(Boolean).join(" ");
       if (message) setNotice(message);
       setSelUploads((prev) => {
@@ -214,24 +234,44 @@ export function ReferencePicker({
       (el) =>
         el.handle &&
         (kind === "all" || el.kind === kind) &&
-        (!needle || el.name.toLowerCase().includes(needle) || el.handle.toLowerCase().includes(needle)),
+        (!needle ||
+          el.name.toLowerCase().includes(needle) ||
+          el.handle.toLowerCase().includes(needle)),
     );
-    return sort === "name" ? [...list].sort((a, b) => a.name.localeCompare(b.name)) : list;
+    return sort === "name"
+      ? [...list].sort((a, b) => a.name.localeCompare(b.name))
+      : list;
   }, [elements, kind, needle, sort]);
 
   const readyImages = useMemo(
-    () => generations.filter((g) => g.type === "image" && g.status === "ready" && g.imageUrl && !g.pending),
+    () =>
+      generations.filter(
+        (g) =>
+          g.type === "image" &&
+          g.status === "ready" &&
+          g.imageUrl &&
+          !g.pending,
+      ),
     [generations],
   );
   const generationList = useMemo(() => {
-    const base = tab === "liked" ? readyImages.filter((g) => g.isFavorite) : readyImages;
-    const filtered = needle ? base.filter((g) => g.prompt.toLowerCase().includes(needle)) : base;
-    return sort === "name" ? [...filtered].sort((a, b) => a.prompt.localeCompare(b.prompt)) : filtered;
+    const base =
+      tab === "liked" ? readyImages.filter((g) => g.isFavorite) : readyImages;
+    const filtered = needle
+      ? base.filter((g) => g.prompt.toLowerCase().includes(needle))
+      : base;
+    return sort === "name"
+      ? [...filtered].sort((a, b) => a.prompt.localeCompare(b.prompt))
+      : filtered;
   }, [readyImages, tab, needle, sort]);
 
   const visibleUploads = useMemo(() => {
-    const filtered = needle ? uploads.filter((u) => u.label.toLowerCase().includes(needle)) : uploads;
-    return sort === "name" ? [...filtered].sort((a, b) => a.label.localeCompare(b.label)) : filtered;
+    const filtered = needle
+      ? uploads.filter((u) => u.label.toLowerCase().includes(needle))
+      : uploads;
+    return sort === "name"
+      ? [...filtered].sort((a, b) => a.label.localeCompare(b.label))
+      : filtered;
   }, [uploads, needle, sort]);
 
   const imageTabsDisabled = !canAttach;
@@ -253,7 +293,10 @@ export function ReferencePicker({
       >
         {/* Tabs + search */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 border-b border-[#3A3A3A] px-3 sm:px-4 py-3">
-          <div className="flex items-center gap-1 overflow-x-auto max-w-full" role="tablist">
+          <div
+            className="flex items-center gap-1 overflow-x-auto max-w-full"
+            role="tablist"
+          >
             {TABS.map((item) => {
               const disabled = imageTabsDisabled && item.id !== "elements";
               return (
@@ -278,7 +321,10 @@ export function ReferencePicker({
           </div>
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <label className="relative min-w-0 flex-1 sm:w-52 sm:flex-none">
-              <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#666666]" />
+              <Search
+                size={13}
+                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#666666]"
+              />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -293,7 +339,11 @@ export function ReferencePicker({
               }}
               items={SORT_ITEMS}
             >
-              <SelectTrigger size="sm" aria-label="Ordenar" className="w-36 shrink-0">
+              <SelectTrigger
+                size="sm"
+                aria-label="Ordenar"
+                className="w-36 shrink-0"
+              >
                 <SelectValue placeholder="Ordenar" />
               </SelectTrigger>
               <SelectContent align="end">
@@ -319,7 +369,8 @@ export function ReferencePicker({
 
         {!canAttach && (
           <p className="border-b border-[#3A3A3A] bg-[#3ECF8E]/10 px-4 py-2 text-xs text-[#A7F3D0]">
-            Este modelo não aceita imagens de referência: só dá para citar elementos como texto.
+            Este modelo não aceita imagens de referência: só dá para citar
+            elementos como texto.
           </p>
         )}
 
@@ -334,7 +385,9 @@ export function ReferencePicker({
                   onClick={() => setKind(id)}
                   className={cn(
                     "flex shrink-0 sm:w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs sm:text-sm cursor-pointer",
-                    kind === id ? "bg-[#333333] text-white" : "text-[#8F8F8F] hover:bg-[#2A2A2A] hover:text-white",
+                    kind === id
+                      ? "bg-[#333333] text-white"
+                      : "text-[#8F8F8F] hover:bg-[#2A2A2A] hover:text-white",
                   )}
                 >
                   <Icon size={14} />
@@ -345,9 +398,16 @@ export function ReferencePicker({
           )}
 
           <div
-            className={cn("min-w-0 flex-1 overflow-y-auto p-4", dragging && "bg-[#3ECF8E]/5")}
+            className={cn(
+              "min-w-0 flex-1 overflow-y-auto p-4",
+              dragging && "bg-[#3ECF8E]/5",
+            )}
             onDragOver={(e) => {
-              if (tab === "uploads" && canAttach && Array.from(e.dataTransfer.types).includes("Files")) {
+              if (
+                tab === "uploads" &&
+                canAttach &&
+                Array.from(e.dataTransfer.types).includes("Files")
+              ) {
                 e.preventDefault();
                 setDragging(true);
               }
@@ -377,21 +437,34 @@ export function ReferencePicker({
                   <button
                     type="button"
                     onClick={() => fileRef.current?.click()}
-                    className="flex aspect-square min-h-[150px] flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#4A4A4A] text-[#8F8F8F] hover:border-[#3ECF8E]/60 hover:text-white cursor-pointer"
+                    className="flex aspect-square min-h-37.5 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#4A4A4A] text-[#8F8F8F] hover:border-[#3ECF8E]/60 hover:text-white cursor-pointer"
                   >
                     <Upload size={20} />
-                    <span className="text-sm font-medium">{uploading ? "Carregando…" : "Carregar mídia"}</span>
-                    <span className="text-[11px] text-[#666666]">ou arraste aqui</span>
+                    <span className="text-sm font-medium">
+                      {uploading ? "Carregando…" : "Carregar mídia"}
+                    </span>
+                    <span className="text-[11px] text-[#666666]">
+                      ou arraste aqui
+                    </span>
                   </button>
                   {visibleUploads.map((item) => (
                     <Tile
                       key={item.id}
                       selected={selUploads.has(item.id)}
                       onClick={() => toggleUpload(item.id)}
-                      label={<span className="line-clamp-2 break-all">{item.label}</span>}
+                      label={
+                        <span className="line-clamp-2 break-all">
+                          {item.label}
+                        </span>
+                      }
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={item.dataUrl} alt={item.label} className="h-full w-full object-contain" />
+                      <Image
+                        src={item.dataUrl}
+                        alt={item.label}
+                        fill
+                        sizes="160px"
+                        className="object-contain"
+                      />
                     </Tile>
                   ))}
                 </>
@@ -400,24 +473,36 @@ export function ReferencePicker({
               {tab === "elements" &&
                 visibleElements.map((el) => {
                   const handle = el.handle as string;
-                  const thumb = el.avatarUrl ?? el.images?.[0]?.thumb ?? el.images?.[0]?.original;
+                  const thumb =
+                    el.avatarUrl ??
+                    el.images?.[0]?.thumb ??
+                    el.images?.[0]?.original;
                   return (
                     <Tile
                       key={el.id}
                       selected={selHandles.has(handle)}
-                      onClick={() => setSelHandles((prev) => toggled(prev, handle))}
+                      onClick={() =>
+                        setSelHandles((prev) => toggled(prev, handle))
+                      }
                       label={
                         <>
                           <span className="block truncate">
                             {KIND_LABEL[el.kind]} · {el.name}
                           </span>
-                          <span className="block truncate text-sm font-semibold text-[#EDEDED]">@{handle}</span>
+                          <span className="block truncate text-sm font-semibold text-[#EDEDED]">
+                            @{handle}
+                          </span>
                         </>
                       }
                     >
                       {thumb ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={thumb} alt={el.name} className="h-full w-full object-contain" />
+                        <Image
+                          src={thumb}
+                          alt={el.name}
+                          fill
+                          sizes="160px"
+                          className="object-contain"
+                        />
                       ) : null}
                     </Tile>
                   );
@@ -431,20 +516,30 @@ export function ReferencePicker({
                     onClick={() => toggleGeneration(item.id)}
                     label={<span className="line-clamp-2">{item.prompt}</span>}
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={item.imageUrl} alt={item.prompt} className="h-full w-full object-contain" />
+                    <Image
+                      src={item.imageUrl}
+                      alt={item.prompt}
+                      fill
+                      sizes="160px"
+                      className="object-contain"
+                    />
                   </Tile>
                 ))}
             </div>
 
             {tab === "elements" && visibleElements.length === 0 && (
               <p className="py-10 text-center text-sm text-[#666666]">
-                {elements.length === 0 ? "Você ainda não criou elementos." : "Nenhum elemento encontrado."}
+                {elements.length === 0
+                  ? "Você ainda não criou elementos."
+                  : "Nenhum elemento encontrado."}
               </p>
             )}
-            {(tab === "generations" || tab === "liked") && generationList.length === 0 && (
-              <p className="py-10 text-center text-sm text-[#666666]">Nada aqui ainda.</p>
-            )}
+            {(tab === "generations" || tab === "liked") &&
+              generationList.length === 0 && (
+                <p className="py-10 text-center text-sm text-[#666666]">
+                  Nada aqui ainda.
+                </p>
+              )}
             {tab === "uploads" && canAttach && visibleUploads.length === 0 && (
               <p className="pt-4 text-center text-xs text-[#666666]">
                 As imagens carregadas ficam disponíveis só nesta sessão.
@@ -458,7 +553,8 @@ export function ReferencePicker({
           <p className="text-xs text-[#8F8F8F]">
             <strong className="text-white">{total} selecionados</strong>
             <span className="ml-2">
-              {notice ?? "Selecione os recursos e confirme. Fechar mantém as referências atuais."}
+              {notice ??
+                "Selecione os recursos e confirme. Fechar mantém as referências atuais."}
             </span>
           </p>
           <div className="flex items-center gap-2">

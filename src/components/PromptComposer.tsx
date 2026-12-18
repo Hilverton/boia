@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useCallback } from "react";
+import Image from "next/image";
 import {
   Sparkles,
   Sliders,
@@ -997,13 +998,16 @@ export function PromptComposer({
   });
 
   let costLabel: string;
+  let costQualifier: string | null = null;
   if (estimate.kind === "unknown") {
-    costLabel = schemaLoading ? "calculando…" : "Preço sob consulta";
+    costLabel = schemaLoading ? "…" : "?";
   } else if (estimate.kind === "from") {
     const perSecond = estimate.perSecond === true;
-    costLabel = `a partir de ${formatUsd(estimate.usd)}${perSecond ? "/s" : ""}`;
+    costLabel = `${formatUsd(estimate.usd)}${perSecond ? "/s" : ""}`;
+    costQualifier = "≈";
   } else {
-    costLabel = `≈ ${formatUsd(estimate.usd)}`;
+    costLabel = formatUsd(estimate.usd);
+    costQualifier = "≈";
   }
 
   // Group models by company (creator)
@@ -1305,11 +1309,7 @@ export function PromptComposer({
                   )}
                 >
                   {element && thumb ? (
-                    <img
-                      src={thumb}
-                      alt=""
-                      className="h-6 w-6 rounded object-contain"
-                    />
+                    <Image src={thumb} alt="" width={24} height={24} unoptimized className="rounded object-contain" />
                   ) : null}
                   <span>@{handle}</span>
                   {element ? (
@@ -1360,8 +1360,13 @@ export function PromptComposer({
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={item.dataUrl} alt={`Imagem anexada ${index + 1}`} className="h-full w-full object-contain" />
+                  <Image
+                    src={item.dataUrl}
+                    alt={`Imagem anexada ${index + 1}`}
+                    fill
+                    sizes="56px"
+                    className="object-contain"
+                  />
                 )}
                 {item.kind === "video" && (
                   <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25 text-white">
@@ -1458,11 +1463,7 @@ export function PromptComposer({
                     )}
                   >
                     {thumb ? (
-                      <img
-                        src={thumb}
-                        alt=""
-                        className="h-7 w-7 rounded object-contain"
-                      />
+                      <Image src={thumb} alt="" width={28} height={28} unoptimized className="rounded object-contain" />
                     ) : (
                       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-[#333333] text-[11px] font-bold text-[#8F8F8F]">
                         {candidate.name.charAt(0).toUpperCase()}
@@ -1944,7 +1945,23 @@ export function PromptComposer({
               <>
                 <div className="flex items-center gap-1.5 leading-none">
                   <Sparkles size={13} />
-                  <span>GERAR ≈ {costLabel}</span>
+                  <span className="flex items-center gap-1.5">
+                    <span>GERAR</span>
+                    {costQualifier && (
+                      <span className="font-normal normal-case tracking-normal opacity-80">
+                        {costQualifier}
+                      </span>
+                    )}
+                    <span
+                      title={
+                        estimate.kind === "unknown" && !schemaLoading
+                          ? "Preço sob consulta"
+                          : undefined
+                      }
+                    >
+                      {costLabel}
+                    </span>
+                  </span>
                 </div>
                 <span className="text-[9px] font-normal tracking-normal text-[#1C1C1C] lowercase mt-0.5">
                   {effectiveModel ? `pela ${effectiveModel.creator}` : "Selecione um modelo"}

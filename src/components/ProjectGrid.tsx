@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Image from "next/image";
 import { Folder, Plus, Lock } from "lucide-react";
 
 import { ProjectItem } from "@/types";
@@ -38,11 +39,13 @@ export function ProjectGrid({ projects, onSelectProject, onCreateProject }: Proj
         >
           <div className="relative flex-1 w-full overflow-hidden bg-[#1C1C1C]">
             {project.coverUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <Image
                 src={project.coverUrl}
                 alt=""
-                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+                fill
+                preload
+                sizes="(max-width: 640px) 100vw, 50vw"
+                className="object-cover transition-transform duration-300 group-hover:scale-[1.04]"
               />
             ) : (
               <div className="flex h-full w-full items-center justify-center">

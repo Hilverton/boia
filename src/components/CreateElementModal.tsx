@@ -32,6 +32,7 @@ import {
   X,
 } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 
 const ACCEPTED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const MAX_IMAGES = 8;
@@ -408,10 +409,12 @@ export function CreateElementModal({
               }`}
             >
               {activeImage ? (
-                <img
+                <Image
                   src={activeImage.original}
                   alt={name || "Elemento"}
-                  className="w-full h-full object-contain max-h-90"
+                  fill
+                  sizes="(max-width: 768px) 100vw, 50vw"
+                  className="object-contain"
                 />
               ) : isLoadingSeedImage ? (
                 <span className="text-xs font-medium text-[#8F8F8F]">
@@ -448,10 +451,12 @@ export function CreateElementModal({
                         : "border-[#4A4A4A] opacity-70 hover:opacity-100"
                     }`}
                   >
-                    <img
+                    <Image
                       src={img.thumb || img.original}
                       alt=""
-                      className="h-full w-full object-cover"
+                      fill
+                      sizes="44px"
+                      className="object-cover"
                     />
                     {idx === 0 && (
                       <span className="absolute bottom-0 left-0 right-0 bg-[#3ECF8E]/90 text-[8px] font-bold text-[#1C1C1C] text-center leading-tight">
