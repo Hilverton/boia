@@ -241,7 +241,7 @@ export interface ModelSizeOption {
 
 /** Video-specific request constraints declared by a model's public schema. */
 export interface VideoSchema {
-  duration: { min: number; max: number; default: number } | null;
+  duration: { min: number; max: number; default: number; step: number } | null;
   resolutions: string[];
 }
 

@@ -1820,7 +1820,7 @@ export function PromptComposer({
                           value={videoDuration ?? durationSpec.min}
                           min={durationSpec.min}
                           max={durationSpec.max}
-                          step={1}
+                          step={durationSpec.step}
                           onValueChange={(value) =>
                             setVideoPick({
                               modelId: effectiveModel.id,

@@ -146,6 +146,73 @@ function parseSizes(allOf: unknown): ModelSizeOption[] {
   return sizes;
 }
 
+function asNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function greatestCommonDivisor(a: number, b: number): number {
+  return b === 0 ? a : greatestCommonDivisor(b, a % b);
+}
+
+function parseDuration(raw: unknown): VideoSchema["duration"] {
+  if (!raw || typeof raw !== "object") return null;
+  const duration = raw as Record<string, unknown>;
+
+  const branches = Array.isArray(duration.oneOf)
+    ? duration.oneOf.filter((b): b is Record<string, unknown> => !!b && typeof b === "object")
+    : [];
+
+  const ownEnum = Array.isArray(duration.enum) ? duration.enum : undefined;
+  const branchEnum = branches.find((b) => Array.isArray(b.enum))?.enum;
+  const enumSource = ownEnum ?? (Array.isArray(branchEnum) ? branchEnum : []);
+
+  const enumValues = [
+    ...new Set(
+      enumSource.filter(
+        (value): value is number => typeof value === "number" && Number.isFinite(value),
+      ),
+    ),
+  ].sort((a, b) => a - b);
+
+  // Numeric range branch, e.g. HappyWan's oneOf [{minimum: 2, maximum: 45}, {const: "auto"}].
+  const rangeBranch = branches.find(
+    (b) => asNumber(b.minimum) !== undefined && asNumber(b.maximum) !== undefined,
+  );
+
+  const min =
+    asNumber(duration.minimum) ??
+    (rangeBranch ? asNumber(rangeBranch.minimum) : undefined) ??
+    enumValues[0] ??
+    0;
+  const max =
+    asNumber(duration.maximum) ??
+    (rangeBranch ? asNumber(rangeBranch.maximum) : undefined) ??
+    enumValues[enumValues.length - 1];
+  if (max === undefined) return null;
+
+  const step =
+    enumValues.length > 1
+      ? enumValues
+          .slice(1)
+          .reduce((step, value, index) => greatestCommonDivisor(step, value - enumValues[index]), 0) || 1
+      : 1;
+
+  const rawDefault =
+    asNumber(duration.default) ??
+    (rangeBranch ? asNumber(rangeBranch.default) : undefined) ??
+    enumValues[0] ??
+    min;
+  const clamped = Math.min(max, Math.max(min, rawDefault));
+  const snapped = step > 1 ? min + Math.round((clamped - min) / step) * step : clamped;
+
+  return {
+    min,
+    max,
+    default: Math.min(max, Math.max(min, snapped)),
+    step,
+  };
+}
+
 /**
  * Extracts the video-specific constraints from a model's request `properties`.
  * Pure so it can be verified against the public schema without network or cache.
@@ -155,16 +222,7 @@ export function parseVideoSchema(
 ): VideoSchema | null {
   if (!properties) return null;
 
-  const duration = properties.duration as
-    | { minimum?: unknown; maximum?: unknown; default?: unknown }
-    | undefined;
-  const parsedDuration =
-    duration &&
-    typeof duration.minimum === "number" &&
-    typeof duration.maximum === "number" &&
-    typeof duration.default === "number"
-      ? { min: duration.minimum, max: duration.maximum, default: duration.default }
-      : null;
+  const parsedDuration = parseDuration(properties.duration);
 
   const resolution = properties.resolution as { enum?: unknown } | undefined;
   const resolutions = Array.isArray(resolution?.enum)
