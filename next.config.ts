@@ -25,7 +25,10 @@ function imageRemotePatterns() {
 
 const nextConfig: NextConfig = {
   /* config options here */
-  images: { remotePatterns: imageRemotePatterns() },
+  images: {
+    remotePatterns: imageRemotePatterns(),
+    qualities: [75, 100],
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

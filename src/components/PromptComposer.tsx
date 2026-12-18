@@ -1599,6 +1599,7 @@ export function PromptComposer({
                         value={modelSearch}
                         onChange={(e) => setModelSearch(e.target.value)}
                         placeholder="Buscar por nome..."
+                        autoFocus
                         className="w-full h-7 pl-8 pr-7 rounded-lg border border-[#4A4A4A] bg-[#1C1C1C] text-xs text-white placeholder-[#666666] focus:outline-none focus:border-[#3ECF8E]"
                       />
                       {modelSearch && (

@@ -33,7 +33,7 @@ export function HomeView({
   // The strip shows what the user made last; failures have nothing to show.
   const recent = generations
     .filter((item) => item.status === "ready" && !item.pending)
-    .slice(0, 12);
+    .slice(0, 4);
 
   return (
     <div className="flex min-w-0 flex-col gap-10">
