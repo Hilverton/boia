@@ -1,13 +1,20 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { Suspense, useActionState, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { login } from "@/actions/auth";
 import type { AuthFormState } from "@/lib/validation";
 
 const inputClass =
   "w-full rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3.5 py-2.5 text-sm text-[#EDEDED] placeholder:text-[#666666] focus:border-[#3ECF8E] focus:outline-none";
+
+// Destino de retorno (`?next=`). O servidor valida o valor antes de usá-lo.
+function NextField() {
+  const next = useSearchParams().get("next") ?? "";
+  return <input type="hidden" name="next" value={next} />;
+}
 
 export function LoginForm() {
   const [state, formAction, isPending] = useActionState<AuthFormState, FormData>(
@@ -25,6 +32,9 @@ export function LoginForm() {
       <p className="mt-1 text-xs text-[#8F8F8F]">Acesse seu estúdio.</p>
 
       <form action={formAction} className="mt-6 space-y-4">
+        <Suspense fallback={null}>
+          <NextField />
+        </Suspense>
         <div>
           <label
             htmlFor="email"

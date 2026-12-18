@@ -1,0 +1,185 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { UiModel } from "../../runware/model-adapter.ts";
+import type { RunwareModel } from "../../../types/index.ts";
+
+import {
+  checkAssetScope,
+  filterModels,
+  mapInBatches,
+  mergeResolutions,
+  MODEL_STATUSES,
+  parsePage,
+  selectModels,
+  uniqueIds,
+} from "./pure.ts";
+
+/** Catálogo falso com um modelo de cada status, mais uma entrada de tipo `other` (descartada). */
+const FAKE_CATALOG: RunwareModel[] = [
+  { id: "img-live", air: "a:1@1", name: "Live Image", status: "live", capabilities: ["text-to-image"], creator: "Acme", outputKind: "image" },
+  { id: "vid-live", air: "a:2@1", name: "Live Video", status: "live", capabilities: ["text-to-video"], creator: "Acme", outputKind: "video" },
+  { id: "img-old", air: "a:3@1", name: "Old Image", status: "deprecated", capabilities: ["text-to-image"], outputKind: "image" },
+  { id: "vid-soon", air: "a:4@1", name: "Soon Video", status: "coming-soon", capabilities: ["text-to-video"], outputKind: "video" },
+  { id: "audio-live", air: "a:5@1", name: "Live Audio", status: "live", capabilities: ["text-to-audio"], outputKind: "other" },
+];
+
+/** Espera `ms` e devolve `value`: usado para observar quantas chamadas estão em voo ao mesmo tempo. */
+function delayed<T>(value: T, ms: number): Promise<T> {
+  return new Promise((resolve) => setTimeout(() => resolve(value), ms));
+}
+
+const MODELS: UiModel[] = [
+  { id: "bytedance:1@1", air: "a", name: "Seedream Pro", creator: "ByteDance", type: "image", capabilities: [] },
+  { id: "kling:2@1", air: "b", name: "Kling Video", creator: "Kuaishou", type: "video", capabilities: [] },
+  { id: "flux-dev", air: "c", name: "FLUX Dev", creator: "BFL", type: "image", capabilities: [] },
+];
+
+test("parsePage usa limit 50 e offset 0 por padrão", () => {
+  assert.deepEqual(parsePage({}, 100), { ok: true, limit: 50, offset: 0 });
+});
+
+test("parsePage aceita limit na faixa e offset válido", () => {
+  assert.deepEqual(parsePage({ limit: 100, offset: 20 }, 100), { ok: true, limit: 100, offset: 20 });
+  assert.deepEqual(parsePage({ limit: 1, offset: 0 }, 100), { ok: true, limit: 1, offset: 0 });
+});
+
+test("parsePage rejeita limit fora da faixa", () => {
+  for (const limit of [0, -1, 101, 1.5, Number.NaN]) {
+    assert.equal(parsePage({ limit }, 100).ok, false, `limit ${limit}`);
+  }
+});
+
+test("parsePage respeita o máximo de cada ferramenta (list_assets usa 50)", () => {
+  assert.equal(parsePage({ limit: 51 }, 50).ok, false);
+  assert.equal(parsePage({ limit: 50 }, 50).ok, true);
+});
+
+test("parsePage rejeita offset negativo ou não inteiro", () => {
+  for (const offset of [-1, 0.5]) {
+    assert.equal(parsePage({ offset }, 100).ok, false, `offset ${offset}`);
+  }
+});
+
+test("filterModels por tipo exclui o outro tipo", () => {
+  assert.deepEqual(
+    filterModels(MODELS, { type: "video" }).map((m) => m.id),
+    ["kling:2@1"],
+  );
+  assert.equal(filterModels(MODELS, { type: "image" }).length, 2);
+});
+
+test("filterModels por query casa nome e id, sem diferenciar maiúsculas", () => {
+  assert.deepEqual(filterModels(MODELS, { query: "  FLUX " }).map((m) => m.id), ["flux-dev"]);
+  assert.deepEqual(filterModels(MODELS, { query: "kling:2" }).map((m) => m.id), ["kling:2@1"]);
+});
+
+test("filterModels com query vazia ou só espaços não filtra", () => {
+  assert.equal(filterModels(MODELS, { query: "   " }).length, MODELS.length);
+  assert.equal(filterModels(MODELS, {}).length, MODELS.length);
+});
+
+test("filterModels combina tipo e query", () => {
+  assert.deepEqual(
+    filterModels(MODELS, { type: "image", query: "video" }).map((m) => m.id),
+    [],
+  );
+});
+
+test("checkAssetScope aceita ausente e gallery", () => {
+  assert.deepEqual(checkAssetScope(undefined), { ok: true });
+  assert.deepEqual(checkAssetScope("gallery"), { ok: true });
+});
+
+test("checkAssetScope rejeita uploads e all com mensagem que cita gallery", () => {
+  for (const scope of ["uploads", "all", "GALLERY"]) {
+    const result = checkAssetScope(scope);
+    assert.equal(result.ok, false, scope);
+    if (!result.ok) {
+      assert.match(result.message, /gallery/);
+      assert.match(result.message, new RegExp(scope));
+    }
+  }
+});
+
+test("mergeResolutions remove repetidos e vazios, mantendo a ordem", () => {
+  assert.deepEqual(
+    mergeResolutions(["720p", "1080p"], ["1080p", "", "480p"]),
+    ["720p", "1080p", "480p"],
+  );
+  assert.deepEqual(mergeResolutions([], []), []);
+});
+
+test("uniqueIds mantém a primeira ocorrência", () => {
+  assert.deepEqual(uniqueIds(["a", "b", "a"]), ["a", "b"]);
+});
+
+test("MODEL_STATUSES é o mesmo conjunto da rota de modelos", () => {
+  assert.deepEqual([...MODEL_STATUSES], ["live", "deprecated", "coming-soon", "all"]);
+});
+
+test("selectModels sem status mostra só live (padrão)", () => {
+  const ids = selectModels(FAKE_CATALOG, {}).map((m) => m.id);
+  assert.deepEqual(ids, ["img-live", "vid-live"]);
+  assert.ok(!ids.includes("img-old"), "deprecated não pode aparecer");
+  assert.ok(!ids.includes("vid-soon"), "coming-soon não pode aparecer");
+});
+
+test("selectModels com status explícito pega só aquele status", () => {
+  assert.deepEqual(selectModels(FAKE_CATALOG, { status: "deprecated" }).map((m) => m.id), ["img-old"]);
+  assert.deepEqual(selectModels(FAKE_CATALOG, { status: "coming-soon" }).map((m) => m.id), ["vid-soon"]);
+});
+
+test("selectModels com status all inclui todos os status, sem tipo other", () => {
+  assert.deepEqual(
+    selectModels(FAKE_CATALOG, { status: "all" }).map((m) => m.id),
+    ["img-live", "vid-live", "img-old", "vid-soon"],
+  );
+});
+
+test("selectModels: total conta só live quando combinado com type e query", () => {
+  const onlyVideo = selectModels(FAKE_CATALOG, { type: "video" });
+  assert.deepEqual(onlyVideo.map((m) => m.id), ["vid-live"]);
+  assert.equal(selectModels(FAKE_CATALOG, { query: "old" }).length, 0);
+});
+
+test("mapInBatches limita a 10 chamadas em voo e preserva a ordem", async () => {
+  const items = Array.from({ length: 25 }, (_, i) => i);
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const results = await mapInBatches(items, 10, async (item) => {
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    try {
+      return await delayed(item * 2, 5);
+    } finally {
+      inFlight -= 1;
+    }
+  });
+  assert.equal(maxInFlight, 10, "lote de 10 deve chegar a 10 concorrentes e não passar disso");
+  assert.deepEqual(results, items.map((i) => i * 2));
+});
+
+test("mapInBatches com lote maior que a lista roda tudo de uma vez e mantém a ordem", async () => {
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const results = await mapInBatches([1, 2, 3], 10, async (item) => {
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    await delayed(null, 5);
+    inFlight -= 1;
+    return item;
+  });
+  assert.equal(maxInFlight, 3);
+  assert.deepEqual(results, [1, 2, 3]);
+});
+
+test("mapInBatches com lista vazia devolve lista vazia", async () => {
+  assert.deepEqual(await mapInBatches([], 10, async () => 1), []);
+});
+
+test("mapInBatches rejeita tamanho de lote inválido", async () => {
+  for (const size of [0, -1, 1.5]) {
+    await assert.rejects(mapInBatches([1], size, async (x) => x), RangeError, `size ${size}`);
+  }
+});

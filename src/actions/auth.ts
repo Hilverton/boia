@@ -4,6 +4,7 @@ import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import type { ZodError } from "zod";
 
+import { safeNextPath } from "@/lib/safe-next";
 import { createClient } from "@/lib/supabase/server";
 import { loginSchema, signupSchema } from "@/lib/validation";
 import type { AuthFormState } from "@/lib/validation";
@@ -139,7 +140,8 @@ export async function login(
     };
   }
 
-  redirect("/");
+  // `next` só vale se for a tela de consentimento; qualquer outro valor cai no destino padrão.
+  redirect(safeNextPath(formString(formData, "next")) ?? "/");
 }
 
 export async function logout(): Promise<void> {

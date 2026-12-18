@@ -2,19 +2,26 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { updateSession } from "@/lib/supabase/proxy";
 
-// Paths a signed-out visitor may open.
-const PUBLIC_PATHS = ["/login", "/signup", "/auth"];
+// Paths a signed-out visitor may open. /.well-known serves OAuth metadata (RFC 9728).
+const PUBLIC_PATHS = ["/login", "/signup", "/auth", "/.well-known"];
 // Signed-in users have no reason to see these.
 const GUEST_ONLY_PATHS = ["/login", "/signup"];
+// Signed-out visitors are sent to login and brought back here afterwards.
+const CONSENT_PATH = "/oauth/consent";
 
 function matches(pathname: string, path: string) {
   return pathname === path || pathname.startsWith(`${path}/`);
 }
 
-function redirectTo(request: NextRequest, pathname: string, from: NextResponse) {
+function redirectTo(
+  request: NextRequest,
+  pathname: string,
+  from: NextResponse,
+  search = "",
+) {
   const url = request.nextUrl.clone();
   url.pathname = pathname;
-  url.search = "";
+  url.search = search;
   const response = NextResponse.redirect(url);
   // Carry over any session cookies refreshed by updateSession, plus the
   // no-store headers @supabase/ssr attaches to them.
@@ -41,7 +48,13 @@ export async function proxy(request: NextRequest) {
 
   const isPublic = PUBLIC_PATHS.some((path) => matches(pathname, path));
 
-  if (!user && !isPublic) return redirectTo(request, "/login", response);
+  if (!user && !isPublic) {
+    if (matches(pathname, CONSENT_PATH)) {
+      const next = encodeURIComponent(`${pathname}${request.nextUrl.search}`);
+      return redirectTo(request, "/login", response, `?next=${next}`);
+    }
+    return redirectTo(request, "/login", response);
+  }
 
   if (user && GUEST_ONLY_PATHS.some((path) => matches(pathname, path))) {
     return redirectTo(request, "/", response);
