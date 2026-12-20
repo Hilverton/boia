@@ -52,6 +52,8 @@ interface ReferencePickerProps {
   canAttach: boolean;
   /** Most images (uploads + generations) the model accepts. */
   limit: number;
+  /** False hides the @ elements tab (frame slots take a single image). */
+  showElements?: boolean;
   uploads: UploadEntry[];
   attachedUploadIds: string[];
   elements: ElementTag[];
@@ -147,6 +149,7 @@ export function ReferencePicker({
   onClose,
   canAttach,
   limit,
+  showElements = true,
   uploads,
   attachedUploadIds,
   elements,
@@ -275,6 +278,7 @@ export function ReferencePicker({
   }, [uploads, needle, sort]);
 
   const imageTabsDisabled = !canAttach;
+  const tabs = showElements ? TABS : TABS.filter((item) => item.id !== "elements");
 
   // Portal: the composer is positioned with a transform, which would otherwise make this
   // "fixed" overlay relative to the composer instead of the viewport.
@@ -297,7 +301,7 @@ export function ReferencePicker({
             className="flex items-center gap-1 overflow-x-auto max-w-full"
             role="tablist"
           >
-            {TABS.map((item) => {
+            {tabs.map((item) => {
               const disabled = imageTabsDisabled && item.id !== "elements";
               return (
                 <button

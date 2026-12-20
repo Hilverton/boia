@@ -19,6 +19,9 @@ import {
   Search,
   Paperclip,
   WandSparkles,
+  Clapperboard,
+  Images,
+  ArrowLeftRight,
 } from "lucide-react";
 import { AspectRatio, ElementTag, GenerationItem, ModelMode, ModelQuality, Skill } from "@/types";
 import { cn } from "@/lib/utils";
@@ -42,6 +45,12 @@ import {
 } from "@/lib/attachments";
 import { imageFactsFromDataUrl } from "@/lib/image-facts";
 import { validateInputImages } from "@/lib/runware/constraints";
+import {
+  MAX_FRAME_IMAGES,
+  frameImageLimit,
+  validateFrameImageCount,
+  type FrameSlot,
+} from "@/lib/runware/frame-images";
 import { extractHandles } from "@/lib/runware/prompt-refs";
 import { nearestAspectRatio, reachableAspectRatios } from "@/lib/runware/dimensions";
 import {
@@ -89,6 +98,8 @@ interface PromptComposerProps {
     negativePrompt?: string,
     /** Generations picked as video references (their stored media is signed server-side). */
     referenceVideoIds?: string[],
+    /** First and last frame, as image data URLs, when the frames mode is active. */
+    frameImages?: string[],
   ) => void;
   isGenerating: boolean;
   aspectRatio: AspectRatio;
@@ -177,24 +188,21 @@ interface AttachMediaContext {
 }
 
 /** Stores a generation in the session pool and attaches it (optionally replacing every other). */
-async function attachGeneration(
+async function storeGenerationInPool(
   generation: GenerationItem,
   ctx: AttachMediaContext,
-  replace: boolean,
-): Promise<void> {
+  constraintError: (dataUrl: string) => string | null,
+): Promise<string | null> {
   const known = ctx.poolItemFor(generation.id);
-  if (known) {
-    ctx.attach([known.id], replace ? [] : undefined);
-    return;
-  }
+  if (known) return known.id;
   ctx.setAttaching((n) => n + 1);
   try {
     const file = await generationMediaFile(generation);
     const dataUrl = await shrinkImage(file);
-    const violation = ctx.constraintError(dataUrl);
+    const violation = constraintError(dataUrl);
     if (violation) {
       ctx.setAttachError(violation);
-      return;
+      return null;
     }
     const id = crypto.randomUUID();
     ctx.addToPool([
@@ -206,12 +214,22 @@ async function attachGeneration(
         genId: generation.id,
       },
     ]);
-    ctx.attach([id], replace ? [] : undefined);
+    return id;
   } catch {
     ctx.setAttachError("Não foi possível carregar a mídia gerada.");
+    return null;
   } finally {
     ctx.setAttaching((n) => n - 1);
   }
+}
+
+async function attachGeneration(
+  generation: GenerationItem,
+  ctx: AttachMediaContext,
+  replace: boolean,
+): Promise<void> {
+  const id = await storeGenerationInPool(generation, ctx, ctx.constraintError);
+  if (id) ctx.attach([id], replace ? [] : undefined);
 }
 
 const ASPECT_RATIOS: { value: AspectRatio; label: string; ratioDisplay: string }[] = [
@@ -266,6 +284,11 @@ export function PromptComposer({
   const [modelSearch, setModelSearch] = useState("");
   const [pickedModel, setPickedModel] = useState<UiModel | null>(null);
   const [showVideoMenu, setShowVideoMenu] = useState(false);
+  const [showVideoModeMenu, setShowVideoModeMenu] = useState(false);
+  // Video input is either references (images/videos) or the first and last frame.
+  const [videoInputMode, setVideoInputMode] = useState<"references" | "frames">("references");
+  const [frameIds, setFrameIds] = useState<{ first?: string; last?: string }>({});
+  const [framePickerSlot, setFramePickerSlot] = useState<FrameSlot | null>(null);
   // Video options are kept per model: switching model drops them and the schema defaults apply.
   const [videoPick, setVideoPick] = useState<{
     modelId: string;
@@ -490,6 +513,19 @@ export function PromptComposer({
   );
   const canAttachVideo = !!videoReferenceInput;
 
+  // Frame mode replaces the reference inputs: the model must declare frameImages.
+  const frameInput = mode === "video" ? schema?.request?.inputs?.frameImages : undefined;
+  const canUseFrames = !!frameInput;
+  const frameMode = mode === "video" && canUseFrames && videoInputMode === "frames";
+  const frameLimit = frameInput ? frameImageLimit(frameInput) : MAX_FRAME_IMAGES;
+  const frameItems = [
+    ...(frameIds.first ? [frameIds.first] : []),
+    ...(frameIds.first && frameIds.last ? [frameIds.last] : []),
+  ].flatMap((id) => {
+    const item = pool.find((x) => x.id === id);
+    return item ? [item] : [];
+  });
+
   const addToPool = useCallback((items: PoolItem[]) => {
     poolRef.current = [...poolRef.current, ...items];
     setPool(poolRef.current);
@@ -520,8 +556,25 @@ export function PromptComposer({
     [schema],
   );
 
+  /** Same check for the frames input, which has its own size limits. */
+  const frameConstraintError = useCallback(
+    (dataUrl: string): string | null => {
+      if (!schema) return null;
+      const facts = imageFactsFromDataUrl(dataUrl);
+      if (!facts) return null;
+      const violations = validateInputImages(schema.constraints, "frameImages", [facts]);
+      return violations.length > 0
+        ? violations.map((violation) => violation.message).join("; ")
+        : null;
+    },
+    [schema],
+  );
+
   /** Shrinks the files into the session pool without attaching them. */
-  const storeFiles = async (files: File[]): Promise<{ ids: string[]; error: string | null }> => {
+  const storeFiles = async (
+    files: File[],
+    validate: (dataUrl: string) => string | null = attachmentConstraintError,
+  ): Promise<{ ids: string[]; error: string | null }> => {
     const images = files.filter((file) => isImageType(file.type));
     const items: PoolItem[] = [];
     let storeError: string | null = null;
@@ -529,7 +582,7 @@ export function PromptComposer({
     for (const file of images) {
       try {
         const dataUrl = await shrinkImage(file);
-        const error = attachmentConstraintError(dataUrl);
+        const error = validate(dataUrl);
         if (error) {
           storeError = error;
           continue;
@@ -600,6 +653,19 @@ export function PromptComposer({
   // Paste, drop and the file picker attach straight away.
   const addFiles = async (files: File[]) => {
     if (!files.some((file) => isImageType(file.type))) return;
+    if (frameMode) {
+      setAttachError(null);
+      const stored = await storeFiles(files, frameConstraintError);
+      const id = stored.ids[0];
+      if (id) {
+        const slot: FrameSlot =
+          !frameIds.first ? "first" : frameLimit > 1 && !frameIds.last ? "last" : "first";
+        setFrameIds((prev) => ({ ...prev, [slot]: id }));
+      }
+      const message = stored.error;
+      if (message) setAttachError(message);
+      return;
+    }
     if (!canAttach) {
       setAttachError("Este modelo não aceita imagens de referência.");
       return;
@@ -627,6 +693,51 @@ export function PromptComposer({
     const reference = pendingReference;
     void (async () => {
       setAttachError(null);
+      // Frame mode takes still images into the frame slots instead of references.
+      if (frameMode) {
+        if (reference.type === "video") {
+          setAttachError("O modo Quadros aceita só imagens.");
+          onReferenceConsumed();
+          return;
+        }
+        const slot: FrameSlot | null = !frameIds.first
+          ? "first"
+          : frameLimit > 1 && !frameIds.last
+            ? "last"
+            : null;
+        if (!slot) {
+          setAttachError(
+            frameLimit > 1
+              ? "Os dois quadros já estão definidos. Remova um para trocar."
+              : "Este modelo aceita só o primeiro quadro.",
+          );
+          onReferenceConsumed();
+          return;
+        }
+        const knownFrame = poolRef.current.find((x) => x.genId === reference.id);
+        if (knownFrame) {
+          setFrameIds((prev) => ({ ...prev, [slot]: knownFrame.id }));
+          onReferenceConsumed();
+          return;
+        }
+        const id = await storeGenerationInPool(
+          reference,
+          {
+            addToPool,
+            attach: (ids, base) => {
+              attachIds(ids, base);
+            },
+            poolItemFor: (genId) => poolRef.current.find((x) => x.genId === genId),
+            constraintError: frameConstraintError,
+            setAttaching,
+            setAttachError,
+          },
+          frameConstraintError,
+        );
+        if (id) setFrameIds((prev) => ({ ...prev, [slot]: id }));
+        onReferenceConsumed();
+        return;
+      }
       // The same media picked twice reuses the pool entry already stored.
       const known = poolRef.current.find((x) => x.genId === reference.id);
       if (known) {
@@ -689,13 +800,53 @@ export function PromptComposer({
     schemaLoading,
     canAttach,
     canAttachVideo,
+    frameMode,
+    frameIds.first,
+    frameIds.last,
+    frameLimit,
     onReferenceConsumed,
     addToPool,
     attachIds,
     attachmentConstraintError,
+    frameConstraintError,
   ]);
 
   const handlePickerConfirm = async (selection: PickerSelection) => {
+    if (framePickerSlot) {
+      const slot = framePickerSlot;
+      setPicker(null);
+      setFramePickerSlot(null);
+      const uploadId = selection.uploadIds[0];
+      if (uploadId) {
+        setFrameIds((prev) => ({ ...prev, [slot]: uploadId }));
+        return;
+      }
+      const genId = selection.generationIds[0];
+      if (!genId) return;
+      const known = poolRef.current.find((x) => x.genId === genId);
+      if (known) {
+        setFrameIds((prev) => ({ ...prev, [slot]: known.id }));
+        return;
+      }
+      const generation = generations.find((g) => g.id === genId);
+      if (!generation) return;
+      const id = await storeGenerationInPool(
+        generation,
+        {
+          addToPool,
+          attach: (ids, base) => {
+            attachIds(ids, base);
+          },
+          poolItemFor: (genId) => poolRef.current.find((x) => x.genId === genId),
+          constraintError: frameConstraintError,
+          setAttaching,
+          setAttachError,
+        },
+        frameConstraintError,
+      );
+      if (id) setFrameIds((prev) => ({ ...prev, [slot]: id }));
+      return;
+    }
     setPicker(null);
     let next = prompt;
     for (const handle of mentionedHandles) {
@@ -1028,7 +1179,9 @@ export function PromptComposer({
     setMode(newMode);
     setShowModelMenu(false);
     setShowVideoMenu(false);
+    setShowVideoModeMenu(false);
     setPickedModel(null);
+    if (newMode === "image") setVideoInputMode("references");
   };
 
   const selectMention = (handle: string) => {
@@ -1053,23 +1206,40 @@ export function PromptComposer({
     if (applyingSkill) return;
     // Video needs the schema first: duration and resolution depend on the model.
     if (mode === "video" && !videoSpec) return;
+    const activeFrames = frameMode ? frameItems.slice(0, frameLimit) : [];
+    if (frameMode) {
+      const countError = validateFrameImageCount(activeFrames.length, frameInput);
+      if (countError) {
+        setAttachError(countError);
+        return;
+      }
+      for (const frame of activeFrames) {
+        const violation = frameConstraintError(frame.dataUrl);
+        if (violation) {
+          setAttachError(violation);
+          return;
+        }
+      }
+    }
     const imageAttachments = attachments.filter((item) => item.kind === "image");
     const videoAttachments = attachments.filter((item) => item.kind === "video");
     // A model switch may drop an input: say so instead of silently sending only part of it.
-    if (imageAttachments.length > 0 && !canAttach) {
+    if (!frameMode && imageAttachments.length > 0 && !canAttach) {
       setAttachError("Este modelo não aceita imagens de referência.");
       return;
     }
-    if (videoAttachments.length > 0 && !canAttachVideo) {
+    if (!frameMode && videoAttachments.length > 0 && !canAttachVideo) {
       setAttachError("Este modelo não aceita vídeos de referência.");
       return;
     }
     // More images than the model takes: the extra ones would be cut in
     // silence, leaving the prompt citing images that are not sent.
-    const overflow = attachmentOverflow({
-      count: imageAttachments.length,
-      limit: attachmentLimit,
-    });
+    const overflow = frameMode
+      ? null
+      : attachmentOverflow({
+          count: imageAttachments.length,
+          limit: attachmentLimit,
+        });
     if (overflow) {
       setAttachError(overflow);
       return;
@@ -1080,7 +1250,7 @@ export function PromptComposer({
       effectiveAspectRatio,
       quality,
       mode === "video" ? 1 : batchCount,
-      canAttach && imageAttachments.length > 0
+      !frameMode && canAttach && imageAttachments.length > 0
         ? imageAttachments.slice(0, attachmentLimit).map((item) => item.dataUrl)
         : undefined,
       mode === "video"
@@ -1090,14 +1260,16 @@ export function PromptComposer({
           }
         : undefined,
       supportsNegativePrompt && negativePrompt.trim() ? negativePrompt.trim() : undefined,
-      canAttachVideo && videoAttachments.length > 0
+      !frameMode && canAttachVideo && videoAttachments.length > 0
         ? videoAttachments
             .slice(0, videoAttachmentLimit)
             .flatMap((item) => (item.genId ? [item.genId] : []))
         : undefined,
+      frameMode ? activeFrames.map((item) => item.dataUrl) : undefined,
     );
     setPrompt("");
     setAttached([]);
+    if (frameMode) setFrameIds({});
     setAttachError(null);
     // The skill was consumed by the generation: no chip, no stale undo.
     setAppliedSkill(null);
@@ -1197,7 +1369,7 @@ export function PromptComposer({
       <div className={inline ? undefined : "mx-auto w-full max-w-[980px] pointer-events-auto"}>
       <div
         onDragOver={(e) => {
-          if (canAttach && Array.from(e.dataTransfer.types).includes("Files")) {
+          if ((canAttach || frameMode) && Array.from(e.dataTransfer.types).includes("Files")) {
             e.preventDefault();
             setDragging(true);
           }
@@ -1343,8 +1515,89 @@ export function PromptComposer({
           </div>
         )}
 
+        {/* Frame mode: first and last frame instead of references */}
+        {frameMode && (
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            {(["first", "last"] as const).map((slot) => {
+              if (slot === "last" && frameLimit < 2) return null;
+              const id = frameIds[slot];
+              const item = id ? pool.find((x) => x.id === id) : undefined;
+              const label = slot === "first" ? "Primeiro quadro" : "Último quadro";
+              const disabled = slot === "last" && !frameIds.first;
+              return item ? (
+                <div
+                  key={slot}
+                  className="group relative h-20 w-24 overflow-hidden rounded-lg border border-[#4A4A4A] bg-[#1C1C1C]"
+                >
+                  <Image
+                    src={item.dataUrl}
+                    alt={label}
+                    fill
+                    sizes="96px"
+                    className="object-contain"
+                  />
+                  <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/70 px-1 py-0.5 text-center text-[9px] font-semibold uppercase tracking-wide text-white">
+                    {label}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFrameIds((prev) =>
+                        slot === "first" ? {} : { ...prev, last: undefined },
+                      )
+                    }
+                    className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 cursor-pointer"
+                    aria-label={`Remover ${label.toLowerCase()}`}
+                  >
+                    <X size={10} />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  key={slot}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => {
+                    setFramePickerSlot(slot);
+                    setPicker("uploads");
+                  }}
+                  className="flex h-20 w-24 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#4A4A4A] text-[#8F8F8F] hover:border-[#3ECF8E]/60 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                  title={disabled ? "Escolha o primeiro quadro antes" : `Escolher ${label.toLowerCase()}`}
+                >
+                  <ImageIcon size={16} />
+                  <span className="px-1 text-center text-[10px] font-medium leading-tight">{label}</span>
+                </button>
+              );
+            })}
+            {frameIds.first && frameIds.last && frameLimit > 1 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setFrameIds((prev) => ({ first: prev.last, last: prev.first }))
+                }
+                className="flex h-8 items-center gap-1 rounded-lg border border-[#4A4A4A] bg-[#333333]/70 px-2 text-[11px] font-medium text-[#8F8F8F] hover:border-[#3ECF8E]/50 hover:text-white transition-all cursor-pointer"
+                title="Trocar primeiro e último quadro"
+                aria-label="Trocar primeiro e último quadro"
+              >
+                <ArrowLeftRight size={13} />
+                <span className="hidden sm:inline">Trocar</span>
+              </button>
+            )}
+            {attaching > 0 && (
+              <div className="flex h-20 w-24 items-center justify-center rounded-lg border border-dashed border-[#4A4A4A] text-[#8F8F8F]">
+                <Loader2 size={14} className="animate-spin" />
+              </div>
+            )}
+            {frameLimit < 2 && (
+              <span className="text-[10px] text-[#666666]">
+                Este modelo usa só o primeiro quadro.
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Attached images */}
-        {(attachments.length > 0 || attaching > 0) && (
+        {!frameMode && (attachments.length > 0 || attaching > 0) && (
           <div className="mb-2 flex flex-wrap items-center gap-2">
             {attachments.map((item, index) => (
               <div
@@ -1510,27 +1763,31 @@ export function PromptComposer({
           )}
         >
           <div className="flex flex-wrap items-center gap-1.5">
-            {/* Imagens de referência: upload, geração, curtidos */}
-            <button
-              type="button"
-              onClick={() => setPicker(canAttach ? "uploads" : "elements")}
-              className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#8F8F8F] hover:text-white hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/40 transition-all cursor-pointer"
-              title="Escolher imagens de referência (ou cole com Ctrl+V)"
-            >
-              <Paperclip size={13} />
-              <span className="hidden sm:inline">Imagem</span>
-            </button>
+            {!frameMode && (
+              <>
+                {/* Imagens de referência: upload, geração, curtidos */}
+                <button
+                  type="button"
+                  onClick={() => setPicker(canAttach ? "uploads" : "elements")}
+                  className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#8F8F8F] hover:text-white hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/40 transition-all cursor-pointer"
+                  title="Escolher imagens de referência (ou cole com Ctrl+V)"
+                >
+                  <Paperclip size={13} />
+                  <span className="hidden sm:inline">Imagem</span>
+                </button>
 
-            {/* Elementos (@) */}
-            <button
-              type="button"
-              onClick={() => setPicker("elements")}
-              className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#8F8F8F] hover:text-white hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/40 transition-all cursor-pointer"
-              title="Citar personagem, local ou objeto"
-            >
-              <AtSign size={13} />
-              <span className="hidden sm:inline">Elementos</span>
-            </button>
+                {/* Elementos (@) */}
+                <button
+                  type="button"
+                  onClick={() => setPicker("elements")}
+                  className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#8F8F8F] hover:text-white hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/40 transition-all cursor-pointer"
+                  title="Citar personagem, local ou objeto"
+                >
+                  <AtSign size={13} />
+                  <span className="hidden sm:inline">Elementos</span>
+                </button>
+              </>
+            )}
 
             {/* Skills (preset: prompt, modo e materiais) */}
             <button
@@ -1545,6 +1802,7 @@ export function PromptComposer({
                 setShowAspectMenu(false);
                 setShowQualityMenu(false);
                 setShowVideoMenu(false);
+                setShowVideoModeMenu(false);
                 if (opening) {
                   setSkillHighlighted(0);
                   ensureSkillsLoaded();
@@ -1559,6 +1817,78 @@ export function PromptComposer({
               <span className="hidden sm:inline">Skills</span>
             </button>
 
+            {/* Video input mode: references (images/videos) or first/last frame */}
+            {mode === "video" && canUseFrames && (
+              <div className="sm:relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowVideoModeMenu(!showVideoModeMenu);
+                    setShowModelMenu(false);
+                    setShowAspectMenu(false);
+                    setShowQualityMenu(false);
+                    setShowVideoMenu(false);
+                    setShowSkillMenu(false);
+                  }}
+                  className="flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
+                  title="Escolher o modo de geração do vídeo"
+                  aria-expanded={showVideoModeMenu}
+                >
+                  {frameMode ? <Clapperboard size={13} /> : <Paperclip size={13} />}
+                  <span className="font-semibold">
+                    {frameMode ? "Quadros" : "Referências"}
+                  </span>
+                  <ChevronDown size={11} className="text-[#8F8F8F]" />
+                </button>
+
+                {showVideoModeMenu && (
+                  <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-64 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
+                    <div className="px-2 py-1 text-[11px] font-semibold text-[#666666] uppercase tracking-wider">
+                      Entrada do vídeo
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVideoInputMode("references");
+                        setShowVideoModeMenu(false);
+                        setAttachError(null);
+                      }}
+                      className={cn(
+                        "w-full flex items-start gap-2 rounded-lg px-2 py-1.5 text-left transition-colors cursor-pointer",
+                        !frameMode ? "bg-[#3ECF8E]/15 text-white" : "hover:bg-[#333333] text-[#EDEDED]",
+                      )}
+                    >
+                      <Images size={14} className="mt-0.5 shrink-0 text-[#3ECF8E]" />
+                      <span className="flex flex-col">
+                        <span className="text-xs font-semibold">Referências</span>
+                        <span className="text-[10px] text-[#8F8F8F]">Imagens e vídeos</span>
+                      </span>
+                      {!frameMode && <Check size={13} className="ml-auto text-[#3ECF8E]" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVideoInputMode("frames");
+                        setShowVideoModeMenu(false);
+                        setAttachError(null);
+                      }}
+                      className={cn(
+                        "w-full flex items-start gap-2 rounded-lg px-2 py-1.5 text-left transition-colors cursor-pointer",
+                        frameMode ? "bg-[#3ECF8E]/15 text-white" : "hover:bg-[#333333] text-[#EDEDED]",
+                      )}
+                    >
+                      <Clapperboard size={14} className="mt-0.5 shrink-0 text-[#3ECF8E]" />
+                      <span className="flex flex-col">
+                        <span className="text-xs font-semibold">Quadros</span>
+                        <span className="text-[10px] text-[#8F8F8F]">Primeiro e último quadro</span>
+                      </span>
+                      {frameMode && <Check size={13} className="ml-auto text-[#3ECF8E]" />}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Model Selector Pill */}
             <div className="sm:relative">
               <button
@@ -1568,6 +1898,7 @@ export function PromptComposer({
                   setShowAspectMenu(false);
                   setShowQualityMenu(false);
                   setShowSkillMenu(false);
+                  setShowVideoModeMenu(false);
                 }}
                 className="flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
                 title="Escolher modelo de IA"
@@ -1688,6 +2019,7 @@ export function PromptComposer({
                   setShowModelMenu(false);
                   setShowQualityMenu(false);
                   setShowSkillMenu(false);
+                  setShowVideoModeMenu(false);
                 }}
                 className="flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
                 title="Proporção da tela"
@@ -1745,6 +2077,7 @@ export function PromptComposer({
                     setShowModelMenu(false);
                     setShowAspectMenu(false);
                     setShowSkillMenu(false);
+                    setShowVideoModeMenu(false);
                   }}
                   className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
                   title="Resolução / Qualidade"
@@ -1797,6 +2130,7 @@ export function PromptComposer({
                     setShowModelMenu(false);
                     setShowAspectMenu(false);
                     setShowSkillMenu(false);
+                    setShowVideoModeMenu(false);
                   }}
                   className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
                   title="Duração e resolução"
@@ -2017,16 +2351,30 @@ export function PromptComposer({
       {picker && (
         <ReferencePicker
           initialTab={picker}
-          onClose={() => setPicker(null)}
-          canAttach={canAttach}
-          limit={attachmentLimit}
+          onClose={() => {
+            setPicker(null);
+            setFramePickerSlot(null);
+          }}
+          canAttach={framePickerSlot ? true : canAttach}
+          limit={framePickerSlot ? 1 : attachmentLimit}
+          showElements={!framePickerSlot}
           uploads={pool.filter((item) => !item.genId)}
-          attachedUploadIds={attachedIds.filter((id) => !pool.find((x) => x.id === id)?.genId)}
+          attachedUploadIds={
+            framePickerSlot
+              ? []
+              : attachedIds.filter((id) => !pool.find((x) => x.id === id)?.genId)
+          }
           elements={elements}
           mentionedHandles={mentionedHandles}
           generations={generations}
-          attachedGenerationIds={attachedIds.flatMap((id) => pool.find((x) => x.id === id)?.genId ?? [])}
-          onUploadFiles={storeFiles}
+          attachedGenerationIds={
+            framePickerSlot
+              ? []
+              : attachedIds.flatMap((id) => pool.find((x) => x.id === id)?.genId ?? [])
+          }
+          onUploadFiles={(files) =>
+            storeFiles(files, framePickerSlot ? frameConstraintError : attachmentConstraintError)
+          }
           onConfirm={(selection) => void handlePickerConfirm(selection)}
         />
       )}

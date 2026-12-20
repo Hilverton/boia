@@ -3,12 +3,19 @@ import * as z from "zod";
 
 import { STANDARD_SIZES } from "@/data/models";
 import { validAttachments } from "@/lib/attachments";
+import { imageFactsFromDataUrl } from "@/lib/image-facts";
 import { getRunwareKey, requireUser } from "@/lib/dal";
 import { toGenerationItem, type GenerationSource } from "@/lib/generations";
 import { rateLimit } from "@/lib/rate-limit";
 import { getCatalog, getModelSchema, MODEL_ID_PATTERN } from "@/lib/runware/catalog";
 import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
+import { attachmentImageFacts, validateInputImages } from "@/lib/runware/constraints";
 import { pickDimensions } from "@/lib/runware/dimensions";
+import {
+  buildFrameImageInputs,
+  frameImageLabel,
+  validateFrameImageCount,
+} from "@/lib/runware/frame-images";
 import { pickVideoSize } from "@/lib/runware/video-size";
 import { describeVideoAttachments, extractHandles } from "@/lib/runware/prompt-refs";
 import { buildReferenceRequest, MAX_PROMPT_HANDLES } from "@/lib/runware/reference-request";
@@ -40,6 +47,8 @@ const videoSchema = z.object({
   resolution: z.string().optional(),
   ignoreMissing: z.boolean().optional().default(false),
   attachments: z.array(z.string()).max(8).optional().default([]),
+  // First and last frame of the video, as image data URLs.
+  frameImages: z.array(z.string()).max(2).optional().default([]),
   // Ids of the caller's own videos, picked in the gallery as references.
   referenceVideoIds: z.array(z.uuid()).max(8).optional().default([]),
 });
@@ -90,7 +99,9 @@ export async function POST(request: Request) {
   const { projectId, modelId, prompt, negativePrompt, aspectRatio, ignoreMissing, attachments } =
     parsed.data;
   const referenceVideoIds = parsed.data.referenceVideoIds;
+  const frameImages = parsed.data.frameImages;
   if (!validAttachments(attachments)) return jsonError("Imagens anexadas inválidas.", 400);
+  if (!validAttachments(frameImages)) return jsonError("Quadros inválidos.", 400);
   if (extractHandles(prompt).length > MAX_PROMPT_HANDLES) {
     return jsonError("Muitos elementos citados no prompt.", 422);
   }
@@ -133,6 +144,33 @@ export async function POST(request: Request) {
 
   const video = schema.video;
   if (!video) return jsonError("Modelo sem suporte a vídeo.", 400);
+
+  // Frame inputs and reference inputs are alternatives: a request that mixes them
+  // would depend on model-specific x-modes this route does not select from.
+  const frameInput = schema.request.inputs.frameImages;
+  const useFrames = frameImages.length > 0;
+  let frameDimensions: string | null = null;
+  if (useFrames) {
+    if (attachments.length > 0 || referenceVideoIds.length > 0) {
+      return jsonError("Escolha entre referências e quadros.", 422);
+    }
+    if (!frameInput) return jsonError("Este modelo não aceita quadros.", 422);
+    const countError = validateFrameImageCount(frameImages.length, frameInput);
+    if (countError) return jsonError(countError, 422);
+    const facts = attachmentImageFacts(frameImages, imageFactsFromDataUrl);
+    const violations = validateInputImages(schema.constraints, "frameImages", facts);
+    if (violations.length > 0) {
+      return jsonError(
+        "Quadro fora dos limites do modelo.",
+        422,
+        violations.map((violation) => violation.message).join("; "),
+      );
+    }
+    const first = facts[0];
+    if (first?.width !== undefined && first.height !== undefined) {
+      frameDimensions = `${first.width}x${first.height}`;
+    }
+  }
 
   // Duration comes from the schema; a model that declares none gets the model default.
   const durationSpec = video.duration;
@@ -189,7 +227,21 @@ export async function POST(request: Request) {
     }
   }
 
-  if (extractHandles(prompt).length > 0 || attachments.length > 0) {
+  // Frames are stored the same way so the panel can show what the video started
+  // and ended on. The task itself gets the data URL, as the attachments do.
+  let framePaths: string[] = [];
+  if (useFrames) {
+    try {
+      framePaths = await uploadReferenceAttachments(user.userId, frameImages);
+    } catch (error) {
+      logError("runware video: frame upload failed", error);
+      await removeReferenceObjects(attachmentPaths);
+      return jsonError("Não foi possível salvar os quadros.", 500);
+    }
+  }
+  const referenceObjects = [...attachmentPaths, ...framePaths];
+
+  if (!useFrames && (extractHandles(prompt).length > 0 || attachments.length > 0)) {
     const references = await buildReferenceRequest({
       userId: user.userId,
       prompt,
@@ -201,7 +253,7 @@ export async function POST(request: Request) {
       urlTtlSeconds: REFERENCE_URL_TTL_S,
     });
     if (!references.ok) {
-      await removeReferenceObjects(attachmentPaths);
+      await removeReferenceObjects(referenceObjects);
       return jsonError(references.error, references.status, references.detail);
     }
     positivePrompt = references.positivePrompt;
@@ -210,18 +262,31 @@ export async function POST(request: Request) {
     const limits = schema.request.inputs.referenceImages;
     if (referenceUrls.length > 0 && limits) {
       if (limits.minItems !== undefined && referenceUrls.length < limits.minItems) {
+        await removeReferenceObjects(referenceObjects);
         return jsonError(`Este modelo precisa de pelo menos ${limits.minItems} imagens de referência.`, 422);
       }
       if (limits.maxItems !== undefined && referenceUrls.length > limits.maxItems) {
+        await removeReferenceObjects(referenceObjects);
         return jsonError("Muitas imagens de referência para este modelo.", 422);
       }
     }
   }
 
+  if (useFrames) {
+    framePaths.forEach((path, index) => {
+      referenceList.push({
+        path,
+        kind: "image",
+        origin: "attachment",
+        label: frameImageLabel(index),
+      });
+    });
+  }
+
   // Videos picked as references are the caller's own generations: the URL comes
   // from Storage (signed) or the stored remote URL, never from the request body.
   let referenceVideos: ResolvedVideoReference[] = [];
-  if (referenceVideoIds.length > 0) {
+  if (!useFrames && referenceVideoIds.length > 0) {
     const limits = schema.request.inputs.referenceVideos;
     if (!limits) return jsonError("Este modelo não aceita vídeos de referência.", 422);
     const resolved = await resolveVideoReferences(user.userId, referenceVideoIds);
@@ -233,6 +298,8 @@ export async function POST(request: Request) {
     positivePrompt += describeVideoAttachments(referenceVideos.length);
   }
 
+  const frameTaskInputs = useFrames ? buildFrameImageInputs(frameImages, frameInput) : [];
+
   const taskUUID = crypto.randomUUID();
   const task = {
     taskType: "videoInference",
@@ -240,18 +307,26 @@ export async function POST(request: Request) {
     model: model.air,
     positivePrompt,
     ...(negativeForTask !== undefined ? { negativePrompt: negativeForTask } : {}),
-    ...(referenceUrls.length > 0 || referenceVideos.length > 0
+    ...(referenceUrls.length > 0 || referenceVideos.length > 0 || frameTaskInputs.length > 0
       ? {
           inputs: {
             ...(referenceUrls.length > 0 ? { referenceImages: referenceUrls } : {}),
             ...(referenceVideos.length > 0
               ? { referenceVideos: referenceVideos.map((video) => video.url) }
               : {}),
+            ...(frameTaskInputs.length > 0 ? { frameImages: frameTaskInputs } : {}),
           },
         }
       : {}),
     ...(duration !== undefined ? { duration } : {}),
-    ...(resolution && !useSize ? { resolution } : { width, height }),
+    // Frame inputs define the size: width/height are forbidden alongside them.
+    ...(useFrames
+      ? resolution
+        ? { resolution }
+        : {}
+      : resolution && !useSize
+        ? { resolution }
+        : { width, height }),
     numberResults: 1,
     outputType: "URL",
     includeCost: true,
@@ -261,7 +336,7 @@ export async function POST(request: Request) {
   const params = {
     ...(duration !== undefined ? { duration } : {}),
     ...(resolution ? { resolution } : {}),
-    ...(width !== undefined ? { width, height } : {}),
+    ...(!useFrames && width !== undefined ? { width, height } : {}),
     ...(referenceList.length > 0 ? { references: referenceList } : {}),
     // Video references are the user's own rows; the ids are enough to trace them back.
     ...(referenceVideos.length > 0
@@ -286,14 +361,18 @@ export async function POST(request: Request) {
       params,
       status: "generating",
       task_uuid: taskUUID,
-      dimensions: width !== undefined ? `${width}x${height}` : null,
+      dimensions: useFrames
+        ? frameDimensions
+        : width !== undefined
+          ? `${width}x${height}`
+          : null,
     })
     .select(COLUMNS)
     .single();
 
   if (insertError || !inserted) {
     log("runware video: persist failed", insertError ?? new Error("no row returned"));
-    await removeReferenceObjects(attachmentPaths);
+    await removeReferenceObjects(referenceObjects);
     return jsonError("Não foi possível registrar o vídeo.", 500);
   }
 

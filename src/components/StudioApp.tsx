@@ -714,6 +714,7 @@ export function StudioApp() {
     attachments?: string[],
     negativePrompt?: string,
     referenceVideoIds?: string[],
+    frameImages?: string[],
   ) => {
     try {
       const response = await fetch("/api/runware/video", {
@@ -727,6 +728,7 @@ export function StudioApp() {
           ...(video.duration !== undefined ? { duration: video.duration } : {}),
           ...(video.resolution ? { resolution: video.resolution } : {}),
           ...(attachments && attachments.length > 0 ? { attachments } : {}),
+          ...(frameImages && frameImages.length > 0 ? { frameImages } : {}),
           ...(referenceVideoIds && referenceVideoIds.length > 0
             ? { referenceVideoIds }
             : {}),
@@ -872,6 +874,7 @@ export function StudioApp() {
     video?: { duration?: number; resolution?: string },
     negativePrompt?: string,
     referenceVideoIds?: string[],
+    frameImages?: string[],
   ) => {
     setIsGenerating(true);
     setGenerateError(null);
@@ -916,6 +919,7 @@ export function StudioApp() {
         attachments,
         negativePrompt,
         referenceVideoIds,
+        frameImages,
       );
       return;
     }
