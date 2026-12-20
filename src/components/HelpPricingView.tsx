@@ -136,9 +136,9 @@ export function HelpPricingView({ onOpenConfig }: HelpPricingViewProps) {
           <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#3ECF8E]/15 text-[#3ECF8E] font-bold text-xs">
             3
           </div>
-          <h3 className="font-bold text-sm text-white">Conecte a chave no Boia</h3>
+          <h3 className="font-bold text-sm text-white">Conecte a chave no Palette Studio</h3>
           <p className="text-xs text-[#8F8F8F] leading-relaxed">
-            Cole sua chave API nas configurações do Boia e comece a gerar à vontade com interface limpa.
+            Cole sua chave API nas configurações do Palette Studio e comece a gerar à vontade com interface limpa.
           </p>
         </div>
       </div>

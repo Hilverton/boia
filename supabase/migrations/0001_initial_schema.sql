@@ -1,4 +1,4 @@
--- Boia Studio — schema inicial (Supabase Postgres)
+-- Palette Studio — schema inicial (Supabase Postgres)
 -- Aplicar com: supabase db push  (ou colar no SQL Editor)
 -- Documento: docs/planning/database-plan.md
 --

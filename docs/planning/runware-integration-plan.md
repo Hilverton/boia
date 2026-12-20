@@ -1,6 +1,6 @@
 # Planejamento: Integração Real com a API Runware
 
-**Projeto:** Boia (clone do Boia.space)
+**Projeto:** Palette Studio (clone do Boia.space)
 **Data:** 2026-11-24
 **Objetivo:** Substituir os dados mockados de modelos e a geração simulada por integração real com a API Runware — listagem completa do catálogo, preço real, e execução real de gerações (imagem e vídeo).
 

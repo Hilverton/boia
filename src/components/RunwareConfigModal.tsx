@@ -157,7 +157,7 @@ export function RunwareConfigModal({
         <div className="space-y-4">
           <div className="rounded-xl border border-[#3A3A3A] bg-[#1C1C1C] p-3 text-xs leading-relaxed text-[#8F8F8F]">
             <p>
-              O <strong className="text-white">Boia</strong> não cobra margem ou pacotes de crédito. Todas as gerações ocorrem diretamente através da sua conta na <strong className="text-[#3ECF8E]">Runware</strong>.
+              O <strong className="text-white">Palette Studio</strong> não cobra margem ou pacotes de crédito. Todas as gerações ocorrem diretamente através da sua conta na <strong className="text-[#3ECF8E]">Runware</strong>.
             </p>
           </div>
 

@@ -1,4 +1,4 @@
-# Plano de Banco de Dados — Boia Studio (Supabase)
+# Plano de Banco de Dados — Palette Studio (Supabase)
 
 > Versão 2.0 · 2026-11-28
 > SQL executável: `supabase/migrations/0001_initial_schema.sql`

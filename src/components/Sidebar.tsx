@@ -236,7 +236,7 @@ export function Sidebar({
             closeMobile();
           }}
         >
-          {/* Official Boia Lifebuoy Icon */}
+          {/* Brand Icon */}
           <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1C1C1C] border border-[#4A4A4A] shadow-md shadow-black/40 overflow-hidden">
             <svg viewBox="0 0 32 32" className="h-6 w-6">
               <path
@@ -257,7 +257,7 @@ export function Sidebar({
           {!effectiveCollapsed && (
             <div className="flex flex-col">
               <span className="font-extrabold tracking-tight text-lg text-[#FFFFFF] leading-tight">
-                boia
+                Palette Studio
               </span>
               <span className="text-[10px] text-[#8F8F8F] tracking-wider uppercase font-semibold">
                 Estúdio IA
