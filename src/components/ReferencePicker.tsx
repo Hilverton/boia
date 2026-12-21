@@ -6,8 +6,10 @@ import {
   Film,
   LayoutGrid,
   MapPin,
+  Maximize2,
   Music,
   Search,
+  Trash2,
   Upload,
   Users,
   X,
@@ -102,6 +104,8 @@ interface ReferencePickerProps {
   attachedGenerationIds: string[];
   /** Stores picked files (images, videos, MP3s) in the session pool; resolves with their ids. */
   onUploadFiles: (files: File[]) => Promise<UploadResult>;
+  /** Removes an upload from the session pool (it is not persisted in Storage before generating). */
+  onRemoveUpload: (id: string) => void;
   onConfirm: (selection: PickerSelection) => void;
 }
 
@@ -157,45 +161,56 @@ function Tile({
   selected,
   disabled,
   onClick,
+  actions,
   children,
   label,
 }: {
   selected: boolean;
   disabled?: boolean;
   onClick: () => void;
+  actions?: React.ReactNode;
   children: React.ReactNode;
   label: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-pressed={selected}
+    <div
       className={cn(
-        "group relative flex flex-col overflow-hidden rounded-xl border bg-[#2E2E2E] text-left transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-40",
+        "group relative flex flex-col overflow-hidden rounded-xl border bg-[#2E2E2E] text-left transition-all",
         selected
           ? "border-[#3ECF8E] ring-1 ring-[#3ECF8E]"
           : "border-[#3A3A3A] hover:border-[#4A4A4A]",
       )}
     >
-      <div className="relative aspect-square w-full bg-[#1C1C1C]">
-        {children}
-        <span
-          className={cn(
-            "absolute left-2 top-2 flex h-5 w-5 items-center justify-center rounded-full border text-white",
-            selected
-              ? "border-[#3ECF8E] bg-[#3ECF8E]"
-              : "border-white/40 bg-black/40 opacity-0 group-hover:opacity-100",
-          )}
-        >
-          {selected && <Check size={12} />}
-        </span>
-      </div>
-      <div className="min-h-9.5 px-2 py-1.5 text-[11px] leading-tight text-[#8F8F8F]">
-        {label}
-      </div>
-    </button>
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled}
+        aria-pressed={selected}
+        className="flex w-full flex-col text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        <div className="relative aspect-square w-full bg-[#1C1C1C]">
+          {children}
+          <span
+            className={cn(
+              "absolute left-2 top-2 flex h-5 w-5 items-center justify-center rounded-full border text-white",
+              selected
+                ? "border-[#3ECF8E] bg-[#3ECF8E]"
+                : "border-white/40 bg-black/40 opacity-0 group-hover:opacity-100",
+            )}
+          >
+            {selected && <Check size={12} />}
+          </span>
+        </div>
+        <div className="min-h-9.5 px-2 py-1.5 text-[11px] leading-tight text-[#8F8F8F]">
+          {label}
+        </div>
+      </button>
+      {actions ? (
+        <div className="absolute right-2 top-2 z-10 flex flex-col gap-1.5 opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
+          {actions}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -215,9 +230,11 @@ export function ReferencePicker({
   generations,
   attachedGenerationIds,
   onUploadFiles,
+  onRemoveUpload,
   onConfirm,
 }: ReferencePickerProps) {
   const [tab, setTab] = useState<PickerTab>(initialTab);
+  const [previewUpload, setPreviewUpload] = useState<UploadEntry | null>(null);
   const [selUploads, setSelUploads] = useState(
     () => new Set(attachedUploadIds),
   );
@@ -234,11 +251,13 @@ export function ReferencePicker({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      if (previewUpload) setPreviewUpload(null);
+      else onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, previewUpload]);
 
   // In multi-media mode (normal Uploads tab), images, videos, and MP3s can always be uploaded
   // to the session pool, while selection stays gated to the kinds the active model accepts.
@@ -312,6 +331,17 @@ export function ReferencePicker({
   const toggleGeneration = (id: string) => {
     if (!selGens.has(id) && !tryAdd("image")) return;
     setSelGens((prev) => toggled(prev, id));
+  };
+
+  const handleRemoveUpload = (id: string) => {
+    onRemoveUpload(id);
+    setSelUploads((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+    setPreviewUpload((current) => (current?.id === id ? null : current));
   };
 
   const handleFiles = async (files: File[]) => {
@@ -468,9 +498,33 @@ export function ReferencePicker({
 
   const tabs = showElements ? TABS : TABS.filter((item) => item.id !== "elements");
 
+  const renderUploadActions = (item: UploadEntry) => (
+    <>
+      <button
+        type="button"
+        onClick={() => setPreviewUpload(item)}
+        title="Visualizar"
+        aria-label={`Visualizar ${item.label}`}
+        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-sm transition-colors hover:bg-[#3ECF8E] hover:text-[#1C1C1C]"
+      >
+        <Maximize2 size={12} />
+      </button>
+      <button
+        type="button"
+        onClick={() => handleRemoveUpload(item.id)}
+        title="Excluir upload"
+        aria-label={`Excluir ${item.label}`}
+        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-sm transition-colors hover:bg-red-500"
+      >
+        <Trash2 size={12} />
+      </button>
+    </>
+  );
+
   // Portal: the composer is positioned with a transform, which would otherwise make this
   // "fixed" overlay relative to the composer instead of the viewport.
   return createPortal(
+    <>
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-2 sm:p-4 backdrop-blur-sm"
       onMouseDown={(e) => {
@@ -685,6 +739,7 @@ export function ReferencePicker({
                           selected={selUploads.has(item.id)}
                           disabled={unsupported}
                           onClick={() => toggleUpload(item.id)}
+                          actions={renderUploadActions(item)}
                           label={
                             <>
                               <span className="block truncate text-[#EDEDED]">
@@ -711,6 +766,7 @@ export function ReferencePicker({
                           selected={selUploads.has(item.id)}
                           disabled={unsupported}
                           onClick={() => toggleUpload(item.id)}
+                          actions={renderUploadActions(item)}
                           label={
                             <>
                               <span className="block truncate text-[#EDEDED]">
@@ -745,6 +801,7 @@ export function ReferencePicker({
                         selected={selUploads.has(item.id)}
                         disabled={unsupported}
                         onClick={() => toggleUpload(item.id)}
+                        actions={renderUploadActions(item)}
                         label={
                           <>
                             <span className="line-clamp-2 break-all">
@@ -884,7 +941,59 @@ export function ReferencePicker({
           </div>
         </div>
       </div>
-    </div>,
+    </div>
+
+    {previewUpload && (
+      <div
+        className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) setPreviewUpload(null);
+        }}
+      >
+        <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#4A4A4A] bg-[#242424] shadow-2xl">
+          <div className="flex items-center justify-between gap-3 border-b border-[#3A3A3A] px-4 py-3">
+            <span className="min-w-0 truncate text-sm font-semibold text-white">
+              {previewUpload.label}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPreviewUpload(null)}
+              aria-label="Fechar visualização"
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#8F8F8F] hover:bg-[#333333] hover:text-white"
+            >
+              <X size={16} />
+            </button>
+          </div>
+          <div className="relative h-[min(70vh,640px)] w-full bg-[#1C1C1C]">
+            {previewUpload.kind === "image" ? (
+              <Image
+                src={previewUpload.dataUrl}
+                alt={previewUpload.label}
+                fill
+                sizes="90vw"
+                className="object-contain"
+              />
+            ) : previewUpload.kind === "video" ? (
+              previewUpload.videoUrl ? (
+                <video
+                  src={previewUpload.videoUrl}
+                  controls
+                  autoPlay
+                  playsInline
+                  className="h-full w-full object-contain"
+                />
+              ) : null
+            ) : (
+              <div className="flex h-full w-full flex-col items-center justify-center gap-4 p-6">
+                <Music size={48} className="text-[#8F8F8F]" />
+                <audio src={previewUpload.dataUrl} controls className="w-full max-w-md" />
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    )}
+    </>,
     document.body,
   );
 }

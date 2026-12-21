@@ -9,7 +9,6 @@ import {
   ChevronDown,
   Check,
   Zap,
-  Ratio,
   X,
   Image as ImageIcon,
   Film,
@@ -353,6 +352,36 @@ const ASPECT_RATIOS: { value: AspectRatio; label: string; ratioDisplay: string }
   { value: "21:9", label: "21:9 · Cinema Ultrawide", ratioDisplay: "21:9" },
 ];
 
+/** Outline rectangle matching an aspect ratio (e.g. "16:9" renders wide, "9:16" tall). */
+function AspectRatioGlyph({ value, className }: { value: string; className?: string }) {
+  const [w, h] = value.split(":").map(Number);
+  const ratio = w > 0 && h > 0 ? w / h : 1;
+  const boxW = 18;
+  const boxH = 14;
+  const rectW = ratio >= boxW / boxH ? boxW : boxH * ratio;
+  const rectH = ratio >= boxW / boxH ? boxW / ratio : boxH;
+  return (
+    <svg
+      width={boxW}
+      height={boxH}
+      viewBox={`0 0 ${boxW} ${boxH}`}
+      className={className}
+      aria-hidden="true"
+    >
+      <rect
+        x={(boxW - rectW) / 2}
+        y={(boxH - rectH) / 2}
+        width={rectW}
+        height={rectH}
+        rx={2}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.5}
+      />
+    </svg>
+  );
+}
+
 const QUALITIES: { value: ModelQuality; label: string; desc: string }[] = [
   { value: "1K", label: "1K", desc: "Padrão · Rápido e econômico" },
   { value: "2K", label: "2K", desc: "Alta Definição · Mais detalhes" },
@@ -685,6 +714,26 @@ export function PromptComposer({
   const setAttached = (ids: string[]) => {
     attachedRef.current = ids;
     setAttachedIds(ids);
+  };
+
+  /** Removes an upload from the session pool, detaching it and clearing any frame slot. */
+  const removeUpload = (id: string) => {
+    const item = poolRef.current.find((x) => x.id === id);
+    if (!item) return;
+    if (item.videoUrl?.startsWith("blob:")) {
+      URL.revokeObjectURL(item.videoUrl);
+      blobUrlsRef.current = blobUrlsRef.current.filter((url) => url !== item.videoUrl);
+    }
+    poolRef.current = poolRef.current.filter((x) => x.id !== id);
+    setPool(poolRef.current);
+    setAttached(attachedRef.current.filter((attachedId) => attachedId !== id));
+    setFrameIds((prev) => {
+      if (prev.first !== id && prev.last !== id) return prev;
+      const next = { ...prev };
+      if (next.first === id) delete next.first;
+      if (next.last === id) delete next.last;
+      return next;
+    });
   };
 
   /** Constraint message for a shrunk image, or null when it may be attached. */
@@ -2336,7 +2385,7 @@ export function PromptComposer({
                 className="flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
                 title="Proporção da tela"
               >
-                <Ratio size={13} className="text-[#8F8F8F]" />
+                <AspectRatioGlyph value={effectiveAspectRatio} className="text-[#8F8F8F]" />
                 <span className="font-mono">{effectiveAspectRatio}</span>
                 <ChevronDown size={11} className="text-[#8F8F8F]" />
               </button>
@@ -2345,7 +2394,7 @@ export function PromptComposer({
                 <AnchoredMenu
                   anchorRef={aspectAnchorRef}
                   open={showAspectMenu}
-                  className="w-full sm:w-60 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] p-1.5 shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-150 max-h-72 overflow-y-auto"
+                  className="w-full sm:w-64 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] p-1.5 shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-150 max-h-72 overflow-y-auto"
                 >
                   <div className="px-2 py-1 text-[11px] font-semibold text-[#666666] uppercase tracking-wider">
                     Proporções
@@ -2365,13 +2414,23 @@ export function PromptComposer({
                           : "hover:bg-[#333333] text-[#EDEDED]"
                       )}
                     >
-                      <span className="flex flex-col text-left">
-                        <span>{ar.label}</span>
-                        {ar.titles.length > 0 && (
-                          <span className="text-[10px] font-normal text-[#666666]">
-                            {ar.titles.join(", ")}
-                          </span>
-                        )}
+                      <span className="flex items-center gap-2.5 text-left">
+                        <span
+                          className={cn(
+                            "flex h-4 w-[18px] shrink-0 items-center justify-center",
+                            effectiveAspectRatio === ar.value ? "text-white" : "text-[#8F8F8F]"
+                          )}
+                        >
+                          <AspectRatioGlyph value={ar.value} />
+                        </span>
+                        <span className="flex flex-col">
+                          <span>{ar.label}</span>
+                          {ar.titles.length > 0 && (
+                            <span className="text-[10px] font-normal text-[#666666]">
+                              {ar.titles.join(", ")}
+                            </span>
+                          )}
+                        </span>
                       </span>
                       {effectiveAspectRatio === ar.value && (
                         <Check size={13} className="text-[#3ECF8E]" />
@@ -2698,6 +2757,7 @@ export function PromptComposer({
               pickerMultiMedia,
             )
           }
+          onRemoveUpload={removeUpload}
           onConfirm={(selection) => void handlePickerConfirm(selection)}
         />
       )}
