@@ -5,6 +5,7 @@ import {
   Check,
   LayoutGrid,
   MapPin,
+  Music,
   Search,
   Upload,
   Users,
@@ -22,27 +23,50 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  AUDIO_REFERENCE_MIME,
+  audioFileError,
+  formatAudioDuration,
+  isAudioCandidate,
+} from "@/lib/audio-reference";
 import { cn } from "@/lib/utils";
 import type { ElementTag, GenerationItem } from "@/types";
 
 export type PickerTab = "uploads" | "elements" | "generations" | "liked";
 type SortOrder = "recent" | "name";
+type UploadKindFilter = "all" | "image" | "audio";
 
 const SORT_ITEMS = [
   { value: "recent", label: "Mais recentes" },
   { value: "name", label: "Por nome" },
 ] as const satisfies ReadonlyArray<{ value: SortOrder; label: string }>;
 
+const UPLOAD_KIND_FILTERS: Array<{ id: UploadKindFilter; label: string }> = [
+  { id: "all", label: "Todos" },
+  { id: "image", label: "Imagens" },
+  { id: "audio", label: "Áudio" },
+];
+
 export interface UploadEntry {
   id: string;
   dataUrl: string;
   label: string;
+  kind: "image" | "audio";
+  /** Read from the file's metadata when it was stored; absent when the browser could not tell. */
+  durationSeconds?: number;
 }
 
 export interface PickerSelection {
   uploadIds: string[];
   generationIds: string[];
   handles: string[];
+}
+
+/** What storing picked files gives back: all ids, and the audio ones among them. */
+export interface UploadResult {
+  ids: string[];
+  audioIds: string[];
+  error: string | null;
 }
 
 interface ReferencePickerProps {
@@ -52,6 +76,8 @@ interface ReferencePickerProps {
   canAttach: boolean;
   /** Most images (uploads + generations) the model accepts. */
   limit: number;
+  /** Most audio files the model accepts, or null/undefined when it takes no audio. */
+  audioLimit?: number | null;
   /** False hides the @ elements tab (frame slots take a single image). */
   showElements?: boolean;
   uploads: UploadEntry[];
@@ -60,10 +86,8 @@ interface ReferencePickerProps {
   mentionedHandles: string[];
   generations: GenerationItem[];
   attachedGenerationIds: string[];
-  /** Shrinks and stores the files; resolves with the ids of the stored uploads. */
-  onUploadFiles: (
-    files: File[],
-  ) => Promise<{ ids: string[]; error: string | null }>;
+  /** Shrinks and stores the files (images and, when offered, MP3s); resolves with their ids. */
+  onUploadFiles: (files: File[]) => Promise<UploadResult>;
   onConfirm: (selection: PickerSelection) => void;
 }
 
@@ -96,6 +120,17 @@ function toggled<T>(set: Set<T>, value: T): Set<T> {
   if (next.has(value)) next.delete(value);
   else next.add(value);
   return next;
+}
+
+/** Splits the ids of the uploads into audio and image counts. */
+function countUploadKinds(ids: Iterable<string>, audioIds: ReadonlySet<string>) {
+  let audio = 0;
+  let total = 0;
+  for (const id of ids) {
+    total += 1;
+    if (audioIds.has(id)) audio += 1;
+  }
+  return { audio, image: total - audio };
 }
 
 function Tile({
@@ -149,6 +184,7 @@ export function ReferencePicker({
   onClose,
   canAttach,
   limit,
+  audioLimit = null,
   showElements = true,
   uploads,
   attachedUploadIds,
@@ -166,6 +202,7 @@ export function ReferencePicker({
   const [selGens, setSelGens] = useState(() => new Set(attachedGenerationIds));
   const [selHandles, setSelHandles] = useState(() => new Set(mentionedHandles));
   const [kind, setKind] = useState<"all" | ElementTag["kind"]>("all");
+  const [uploadKind, setUploadKind] = useState<UploadKindFilter>("all");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortOrder>("recent");
   const [notice, setNotice] = useState<string | null>(null);
@@ -181,11 +218,35 @@ export function ReferencePicker({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const imageCount = selUploads.size + selGens.size;
-  const total = imageCount + selHandles.size;
+  // Audio is offered only when the model takes it; then the Uploads tab opens even
+  // for a model that takes no images.
+  const audioOffered = audioLimit !== null;
+  const uploadsOpen = canAttach || audioOffered;
+  const uploadAccept = [
+    canAttach ? "image/png,image/jpeg,image/webp" : "",
+    audioOffered ? AUDIO_REFERENCE_MIME : "",
+  ]
+    .filter(Boolean)
+    .join(",");
+  const audioIdSet = useMemo(
+    () =>
+      new Set(uploads.filter((u) => u.kind === "audio").map((u) => u.id)),
+    [uploads],
+  );
 
-  const tryAddImage = (): boolean => {
-    if (imageCount >= limit) {
+  const selectedKinds = countUploadKinds(selUploads, audioIdSet);
+  const imageCount = selectedKinds.image + selGens.size;
+  const audioCount = selectedKinds.audio;
+  const total = selUploads.size + selGens.size + selHandles.size;
+
+  const tryAdd = (addKind: "image" | "audio"): boolean => {
+    if (addKind === "audio") {
+      const max = audioLimit ?? 0;
+      if (audioCount >= max) {
+        setNotice(`Máximo de ${max} áudios para este modelo.`);
+        return false;
+      }
+    } else if (imageCount >= limit) {
       setNotice(`Máximo de ${limit} imagens para este modelo.`);
       return false;
     }
@@ -194,34 +255,69 @@ export function ReferencePicker({
   };
 
   const toggleUpload = (id: string) => {
-    if (!selUploads.has(id) && !tryAddImage()) return;
+    if (!selUploads.has(id) && !tryAdd(audioIdSet.has(id) ? "audio" : "image")) {
+      return;
+    }
     setSelUploads((prev) => toggled(prev, id));
   };
   const toggleGeneration = (id: string) => {
-    if (!selGens.has(id) && !tryAddImage()) return;
+    if (!selGens.has(id) && !tryAdd("image")) return;
     setSelGens((prev) => toggled(prev, id));
   };
 
   const handleFiles = async (files: File[]) => {
-    const images = files.filter((file) => file.type.startsWith("image/"));
-    if (images.length === 0) return;
+    const images = canAttach
+      ? files.filter((file) => file.type.startsWith("image/"))
+      : [];
+    // Audio is checked here, so a refused MP3 says why instead of vanishing.
+    const audios: File[] = [];
+    let audioNotice: string | null = null;
+    if (audioOffered) {
+      for (const file of files) {
+        if (!isAudioCandidate(file)) continue;
+        const problem = audioFileError(file);
+        if (problem) audioNotice = problem;
+        else audios.push(file);
+      }
+    }
+    const accepted = [...images, ...audios];
+    if (accepted.length === 0) {
+      if (audioNotice) setNotice(audioNotice);
+      return;
+    }
     setUploading(true);
     try {
-      const { ids, error } = await onUploadFiles(images);
-      const baseCount = selUploads.size + selGens.size;
-      const overLimit = baseCount + ids.length > limit;
-      const limitNotice = overLimit
-        ? `Máximo de ${limit} imagens para este modelo.`
-        : null;
-      const message = [error, limitNotice].filter(Boolean).join(" ");
+      const { ids, audioIds, error } = await onUploadFiles(accepted);
+      const newAudio = new Set(audioIds);
+      const knownAudio = new Set([...audioIdSet, ...newAudio]);
+      const audioMax = audioLimit ?? 0;
+      const newImages = ids.length - audioIds.length;
+      const imageOver = imageCount + newImages > limit;
+      const audioOver = audioCount + audioIds.length > audioMax;
+      const limitNotice = [
+        imageOver ? `Máximo de ${limit} imagens para este modelo.` : null,
+        audioOver ? `Máximo de ${audioMax} áudios para este modelo.` : null,
+      ]
+        .filter(Boolean)
+        .join(" ");
+      const message = [error, audioNotice, limitNotice]
+        .filter(Boolean)
+        .join(" ");
       if (message) setNotice(message);
       setSelUploads((prev) => {
         const next = new Set(prev);
-        let count = next.size + selGens.size;
+        const counts = countUploadKinds(next, knownAudio);
+        let images = counts.image + selGens.size;
+        let audio = counts.audio;
         for (const id of ids) {
-          if (count >= limit) break;
+          if (newAudio.has(id)) {
+            if (audio >= audioMax) continue;
+            audio += 1;
+          } else {
+            if (images >= limit) continue;
+            images += 1;
+          }
           next.add(id);
-          count += 1;
         }
         return next;
       });
@@ -268,16 +364,23 @@ export function ReferencePicker({
       : filtered;
   }, [readyImages, tab, needle, sort]);
 
+  // Without image references only audio is listed. The kind filter shows only when both
+  // kinds can be picked.
+  const kindFilterShown = canAttach && audioOffered;
   const visibleUploads = useMemo(() => {
+    const byKind = uploads.filter(
+      (u) =>
+        (canAttach || u.kind === "audio") &&
+        (!kindFilterShown || uploadKind === "all" || u.kind === uploadKind),
+    );
     const filtered = needle
-      ? uploads.filter((u) => u.label.toLowerCase().includes(needle))
-      : uploads;
+      ? byKind.filter((u) => u.label.toLowerCase().includes(needle))
+      : byKind;
     return sort === "name"
       ? [...filtered].sort((a, b) => a.label.localeCompare(b.label))
       : filtered;
-  }, [uploads, needle, sort]);
+  }, [uploads, needle, sort, uploadKind, canAttach, kindFilterShown]);
 
-  const imageTabsDisabled = !canAttach;
   const tabs = showElements ? TABS : TABS.filter((item) => item.id !== "elements");
 
   // Portal: the composer is positioned with a transform, which would otherwise make this
@@ -302,7 +405,11 @@ export function ReferencePicker({
             role="tablist"
           >
             {tabs.map((item) => {
-              const disabled = imageTabsDisabled && item.id !== "elements";
+              // Uploads opens for audio alone; generations and liked only ever hold images.
+              const disabled =
+                item.id === "uploads"
+                  ? !uploadsOpen
+                  : !canAttach && item.id !== "elements";
               return (
                 <button
                   key={item.id}
@@ -373,8 +480,9 @@ export function ReferencePicker({
 
         {!canAttach && (
           <p className="border-b border-[#3A3A3A] bg-[#3ECF8E]/10 px-4 py-2 text-xs text-[#A7F3D0]">
-            Este modelo não aceita imagens de referência: só dá para citar
-            elementos como texto.
+            {audioOffered
+              ? "Este modelo não aceita imagens de referência: use áudio MP3 na aba Uploads ou cite elementos como texto."
+              : "Este modelo não aceita imagens de referência: só dá para citar elementos como texto."}
           </p>
         )}
 
@@ -409,7 +517,7 @@ export function ReferencePicker({
             onDragOver={(e) => {
               if (
                 tab === "uploads" &&
-                canAttach &&
+                uploadsOpen &&
                 Array.from(e.dataTransfer.types).includes("Files")
               ) {
                 e.preventDefault();
@@ -419,18 +527,43 @@ export function ReferencePicker({
             onDragLeave={() => setDragging(false)}
             onDrop={(e) => {
               setDragging(false);
-              if (tab !== "uploads" || !canAttach) return;
+              if (tab !== "uploads" || !uploadsOpen) return;
               e.preventDefault();
               void handleFiles(Array.from(e.dataTransfer.files));
             }}
           >
+            {tab === "uploads" && kindFilterShown && (
+              <div
+                role="group"
+                aria-label="Tipo de arquivo"
+                className="mb-3 flex flex-wrap gap-1.5"
+              >
+                {UPLOAD_KIND_FILTERS.map(({ id, label }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={uploadKind === id}
+                    onClick={() => setUploadKind(id)}
+                    className={cn(
+                      "rounded-full px-3 py-1 text-xs font-medium cursor-pointer transition-colors",
+                      uploadKind === id
+                        ? "bg-[#333333] text-white"
+                        : "text-[#8F8F8F] hover:bg-[#2A2A2A] hover:text-white",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-              {tab === "uploads" && canAttach && (
+              {tab === "uploads" && uploadsOpen && (
                 <>
                   <input
                     ref={fileRef}
                     type="file"
-                    accept="image/png,image/jpeg,image/webp"
+                    accept={uploadAccept}
                     multiple
                     className="hidden"
                     onChange={(e) => {
@@ -451,26 +584,50 @@ export function ReferencePicker({
                       ou arraste aqui
                     </span>
                   </button>
-                  {visibleUploads.map((item) => (
-                    <Tile
-                      key={item.id}
-                      selected={selUploads.has(item.id)}
-                      onClick={() => toggleUpload(item.id)}
-                      label={
-                        <span className="line-clamp-2 break-all">
-                          {item.label}
+                  {visibleUploads.map((item) =>
+                    item.kind === "audio" ? (
+                      <Tile
+                        key={item.id}
+                        selected={selUploads.has(item.id)}
+                        onClick={() => toggleUpload(item.id)}
+                        label={
+                          <>
+                            <span className="block truncate text-[#EDEDED]">
+                              {item.label}
+                            </span>
+                            {formatAudioDuration(item.durationSeconds) && (
+                              <span className="block text-[#666666]">
+                                {formatAudioDuration(item.durationSeconds)}
+                              </span>
+                            )}
+                          </>
+                        }
+                      >
+                        <span className="absolute inset-0 flex items-center justify-center text-[#8F8F8F]">
+                          <Music size={32} />
                         </span>
-                      }
-                    >
-                      <Image
-                        src={item.dataUrl}
-                        alt={item.label}
-                        fill
-                        sizes="160px"
-                        className="object-contain"
-                      />
-                    </Tile>
-                  ))}
+                      </Tile>
+                    ) : (
+                      <Tile
+                        key={item.id}
+                        selected={selUploads.has(item.id)}
+                        onClick={() => toggleUpload(item.id)}
+                        label={
+                          <span className="line-clamp-2 break-all">
+                            {item.label}
+                          </span>
+                        }
+                      >
+                        <Image
+                          src={item.dataUrl}
+                          alt={item.label}
+                          fill
+                          sizes="160px"
+                          className="object-contain"
+                        />
+                      </Tile>
+                    ),
+                  )}
                 </>
               )}
 
@@ -544,9 +701,11 @@ export function ReferencePicker({
                   Nada aqui ainda.
                 </p>
               )}
-            {tab === "uploads" && canAttach && visibleUploads.length === 0 && (
+            {tab === "uploads" && uploadsOpen && visibleUploads.length === 0 && (
               <p className="pt-4 text-center text-xs text-[#666666]">
-                As imagens carregadas ficam disponíveis só nesta sessão.
+                {audioOffered
+                  ? "Os arquivos carregados ficam disponíveis só nesta sessão."
+                  : "As imagens carregadas ficam disponíveis só nesta sessão."}
               </p>
             )}
           </div>

@@ -23,6 +23,7 @@ import {
   Clapperboard,
   Images,
   ArrowLeftRight,
+  Music,
 } from "lucide-react";
 import { AspectRatio, ElementTag, GenerationItem, ModelMode, ModelQuality, Skill } from "@/types";
 import { cn } from "@/lib/utils";
@@ -30,7 +31,13 @@ import { useRunwareCatalog } from "@/hooks/useRunwareCatalog";
 import { useRunwareSchema } from "@/hooks/useRunwareSchema";
 import { type UiModel } from "@/lib/runware/model-adapter";
 import { estimateConfiguredPrice, formatUsd } from "@/lib/runware/pricing";
-import { ReferencePicker, type PickerSelection, type PickerTab } from "@/components/ReferencePicker";
+import {
+  ReferencePicker,
+  type PickerSelection,
+  type PickerTab,
+  type UploadEntry,
+  type UploadResult,
+} from "@/components/ReferencePicker";
 import {
   Slider,
   SliderControl,
@@ -41,10 +48,18 @@ import {
 import { shrinkImage } from "@/lib/image-shrink";
 import {
   MAX_ATTACHMENTS,
-  MAX_ATTACHMENT_CHARS,
+  MAX_REQUEST_MEDIA_CHARS,
   isImageType,
+  totalMediaChars,
 } from "@/lib/attachments";
 import { imageFactsFromDataUrl } from "@/lib/image-facts";
+import {
+  audioFileError,
+  audioReferenceLimit,
+  isAudioCandidate,
+  readAudioDataUrl,
+  readAudioDuration,
+} from "@/lib/audio-reference";
 import { validateInputImages } from "@/lib/runware/constraints";
 import {
   MAX_FRAME_IMAGES,
@@ -79,12 +94,14 @@ import {
 
 interface PoolItem {
   id: string;
-  /** Images are shrunk into a data URL; videos keep the URL of the stored file. */
-  kind: "image" | "video";
+  /** Images are shrunk into a data URL; videos keep the URL of the stored file; audio is an MP3 data URL. */
+  kind: "image" | "video" | "audio";
   dataUrl: string;
   videoUrl?: string;
   label: string;
   genId?: string;
+  /** Audio only: from the file's metadata when it was stored. */
+  durationSeconds?: number;
 }
 
 /**
@@ -175,6 +192,11 @@ interface PromptComposerProps {
     referenceVideoIds?: string[],
     /** First and last frame, as image data URLs, when the frames mode is active. */
     frameImages?: string[],
+    /**
+     * Audio references (MP3 data URLs, in order), for models that take audio in video mode. The
+     * caller uploads them as files when the generation is sent; they are not in the JSON body.
+     */
+    referenceAudios?: string[],
   ) => void;
   isGenerating: boolean;
   aspectRatio: AspectRatio;
@@ -387,11 +409,18 @@ export function PromptComposer({
   const poolRef = useRef<PoolItem[]>([]);
   const [attachedIds, setAttachedIds] = useState<string[]>([]);
   const attachedRef = useRef<string[]>([]);
+  // The render-time drop of audio chips (below) changes the state without a handler: the ref follows the committed list.
+  useLayoutEffect(() => {
+    attachedRef.current = attachedIds;
+  }, [attachedIds]);
   const [picker, setPicker] = useState<PickerTab | null>(null);
   const attachments = attachedIds.flatMap((id) => {
     const item = pool.find((x) => x.id === id);
     return item ? [item] : [];
   });
+  /** `Áudio N` numbering: the position of an audio chip among the audio chips. */
+  const audioNumberOf = (item: PoolItem) =>
+    attachments.filter((x) => x.kind === "audio").indexOf(item) + 1;
   const [attaching, setAttaching] = useState(0);
   const [attachError, setAttachError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -593,6 +622,19 @@ export function PromptComposer({
     MAX_ATTACHMENTS,
   );
   const canAttachVideo = !!videoReferenceInput;
+  // Audio references: MP3 only, in video mode, when the model declares an audio input.
+  const audioLimit = mode === "video" ? audioReferenceLimit(schema?.request?.inputs ?? {}) : null;
+  const canAttachAudio = audioLimit !== null;
+  const audioAttachmentLimit = audioLimit ?? 0;
+  // Audio chips leave with the model that stopped taking audio. Adjusted during render,
+  // like the mention above, and only when a chip must go. Waits for the schema, so a
+  // model still loading does not cost the chips.
+  if (schemaLoaded && !canAttachAudio) {
+    const dropped = attachedIds.filter((id) => pool.find((x) => x.id === id)?.kind === "audio");
+    if (dropped.length > 0) {
+      setAttachedIds(attachedIds.filter((id) => !dropped.includes(id)));
+    }
+  }
 
   // Frame mode replaces the reference inputs: the model must declare frameImages.
   const frameInput = mode === "video" ? schema?.request?.inputs?.frameImages : undefined;
@@ -651,13 +693,19 @@ export function PromptComposer({
     [schema],
   );
 
-  /** Shrinks the files into the session pool without attaching them. */
+  /**
+   * Shrinks the files into the session pool without attaching them. Audio (MP3 only) is
+   * stored too when `acceptAudio` says the picker offers it; it is read, not shrunk.
+   */
   const storeFiles = async (
     files: File[],
     validate: (dataUrl: string) => string | null = attachmentConstraintError,
-  ): Promise<{ ids: string[]; error: string | null }> => {
+    acceptAudio = false,
+  ): Promise<UploadResult> => {
     const images = files.filter((file) => isImageType(file.type));
+    const audios = acceptAudio ? files.filter(isAudioCandidate) : [];
     const items: PoolItem[] = [];
+    const audioIds: string[] = [];
     let storeError: string | null = null;
     setAttaching((n) => n + images.length);
     for (const file of images) {
@@ -675,30 +723,75 @@ export function PromptComposer({
         setAttaching((n) => n - 1);
       }
     }
+    for (const file of audios) {
+      const problem = audioFileError(file);
+      if (problem) {
+        storeError = problem;
+        continue;
+      }
+      setAttaching((n) => n + 1);
+      try {
+        const dataUrl = await readAudioDataUrl(file);
+        const durationSeconds = await readAudioDuration(file);
+        const id = crypto.randomUUID();
+        items.push({ id, kind: "audio", dataUrl, label: file.name, durationSeconds });
+        audioIds.push(id);
+      } catch {
+        storeError = "Não foi possível ler o áudio.";
+      } finally {
+        setAttaching((n) => n - 1);
+      }
+    }
     addToPool(items);
     // The caller shows the error where the user is looking (composer or picker).
-    return { ids: items.map((item) => item.id), error: storeError };
+    return { ids: items.map((item) => item.id), audioIds, error: storeError };
   };
 
-  /** Attaches pool images after `base`, within the model count and the request size limits. */
+  // Frame images are in the request only in frames mode, and then no image or audio attachment is
+  // sent with them, so they count against the budget only there.
+  const frameChars = frameMode
+    ? frameItems
+        .slice(0, frameLimit)
+        .reduce((sum, frame) => sum + frame.dataUrl.length, 0)
+    : 0;
+
+  /**
+   * Attaches pool items after `base`, within the model counts and the request size limits.
+   * Images, videos and audio each have their own count. Only images and frames count against the
+   * byte budget: audio is uploaded as a file at generate time, so it is not in the JSON body.
+   */
   const attachIds = useCallback(
     (ids: string[], base: string[] = attachedRef.current) => {
       const next = [...base];
-      let chars = next.reduce(
-        (sum, id) => sum + (poolRef.current.find((x) => x.id === id)?.dataUrl.length ?? 0),
-        0,
-      );
+      let chars =
+        frameChars +
+        next.reduce((sum, id) => {
+          const attached = poolRef.current.find((x) => x.id === id);
+          return attached && attached.kind !== "audio" ? sum + attached.dataUrl.length : sum;
+        }, 0);
       let error: string | null = null;
+      const kindOf = (id: string) => poolRef.current.find((x) => x.id === id)?.kind;
       for (const id of ids) {
         if (next.includes(id)) continue;
         const item = poolRef.current.find((x) => x.id === id);
         if (!item) continue;
         if (item.kind === "video") {
-          const videos = next.filter(
-            (attached) => poolRef.current.find((x) => x.id === attached)?.kind === "video",
-          ).length;
+          const videos = next.filter((attached) => kindOf(attached) === "video").length;
           if (videos >= videoAttachmentLimit) {
             error = `Máximo de ${videoAttachmentLimit} vídeos para este modelo.`;
+            break;
+          }
+          next.push(id);
+          continue;
+        }
+        if (item.kind === "audio") {
+          if (!canAttachAudio) {
+            error = "Este modelo não aceita áudio de referência.";
+            continue;
+          }
+          const audios = next.filter((attached) => kindOf(attached) === "audio").length;
+          if (audios >= audioAttachmentLimit) {
+            error = `Máximo de ${audioAttachmentLimit} áudios para este modelo.`;
             break;
           }
           next.push(id);
@@ -710,14 +803,16 @@ export function PromptComposer({
           error = violation;
           continue;
         }
-        const images = next.filter(
-          (attached) => poolRef.current.find((x) => x.id === attached)?.kind !== "video",
-        ).length;
+        // Items without a known kind count as images, as before audio existed.
+        const images = next.filter((attached) => {
+          const attachedKind = kindOf(attached);
+          return attachedKind !== "video" && attachedKind !== "audio";
+        }).length;
         if (images >= attachmentLimit) {
           error = `Máximo de ${attachmentLimit} imagens para este modelo.`;
           break;
         }
-        if (chars + item.dataUrl.length > MAX_ATTACHMENT_CHARS) {
+        if (chars + item.dataUrl.length > MAX_REQUEST_MEDIA_CHARS) {
           error = "As imagens anexadas passam do tamanho máximo.";
           break;
         }
@@ -728,7 +823,14 @@ export function PromptComposer({
       if (error) setAttachError(error);
       return error;
     },
-    [attachmentConstraintError, attachmentLimit, videoAttachmentLimit],
+    [
+      attachmentConstraintError,
+      attachmentLimit,
+      videoAttachmentLimit,
+      audioAttachmentLimit,
+      canAttachAudio,
+      frameChars,
+    ],
   );
 
   // Paste, drop and the file picker attach straight away.
@@ -935,12 +1037,16 @@ export function PromptComposer({
     }
     next = addHandles(next, selection.handles);
     if (next !== prompt) setPrompt(next);
-    if (!canAttach) return;
+    // A model that takes only audio still gets the audio picked in the uploads tab.
+    if (!canAttach && !canAttachAudio) return;
     setAttachError(null);
 
-    const ids = [...selection.uploadIds];
+    // Without image references only the audio of the selection is kept.
+    const ids = [...selection.uploadIds].filter(
+      (id) => canAttach || poolRef.current.find((x) => x.id === id)?.kind === "audio",
+    );
     const missing: GenerationItem[] = [];
-    for (const genId of selection.generationIds) {
+    for (const genId of canAttach ? selection.generationIds : []) {
       const known = poolRef.current.find((x) => x.genId === genId);
       if (known) ids.push(known.id);
       else {
@@ -1313,6 +1419,17 @@ export function PromptComposer({
       setAttachError("Este modelo não aceita vídeos de referência.");
       return;
     }
+    const audioAttachments = attachments.filter((item) => item.kind === "audio");
+    if (!frameMode && audioAttachments.length > 0 && !canAttachAudio) {
+      setAttachError("Este modelo não aceita áudio de referência.");
+      return;
+    }
+    // Frames mode sends no audio. Block the submit and keep the chips, so the audio is never
+    // dropped without the user knowing.
+    if (frameMode && audioAttachments.length > 0) {
+      setAttachError("Áudio não é usado no modo Quadros: remova o áudio ou troque de modo.");
+      return;
+    }
     // More images than the model takes: the extra ones would be cut in
     // silence, leaving the prompt citing images that are not sent.
     const overflow = frameMode
@@ -1323,6 +1440,18 @@ export function PromptComposer({
         });
     if (overflow) {
       setAttachError(overflow);
+      return;
+    }
+    // The same total the server checks, over exactly what this mode sends in the JSON body (see
+    // onGenerate below). Audio is uploaded as files, so it is not part of this total.
+    const sentChars = totalMediaChars(
+      frameMode ? activeFrames.map((item) => item.dataUrl) : [],
+      !frameMode && canAttach && imageAttachments.length > 0
+        ? imageAttachments.slice(0, attachmentLimit).map((item) => item.dataUrl)
+        : [],
+    );
+    if (sentChars > MAX_REQUEST_MEDIA_CHARS) {
+      setAttachError("Os anexos passam do tamanho máximo.");
       return;
     }
     onGenerate(
@@ -1347,6 +1476,10 @@ export function PromptComposer({
             .flatMap((item) => (item.genId ? [item.genId] : []))
         : undefined,
       frameMode ? activeFrames.map((item) => item.dataUrl) : undefined,
+      // The prompt text is not changed for audio: the server adds the sentence about it.
+      !frameMode && canAttachAudio && audioAttachments.length > 0
+        ? audioAttachments.slice(0, audioAttachmentLimit).map((item) => item.dataUrl)
+        : undefined,
     );
     setPrompt("");
     setAttached([]);
@@ -1430,6 +1563,28 @@ export function PromptComposer({
   if (!mounted) {
     return null;
   }
+
+  // What the picker offers: audio only in the normal picker of a model that takes it.
+  const pickerAudio = !framePickerSlot && canAttachAudio;
+  const pickerUploads: UploadEntry[] = pool.flatMap((item) =>
+    item.genId || (item.kind === "audio" && !pickerAudio)
+      ? []
+      : [
+          {
+            id: item.id,
+            dataUrl: item.dataUrl,
+            label: item.label,
+            kind: item.kind === "audio" ? "audio" : "image",
+            durationSeconds: item.durationSeconds,
+          },
+        ],
+  );
+  const pickerAttachedUploadIds = framePickerSlot
+    ? []
+    : attachedIds.filter((id) => {
+        const item = pool.find((x) => x.id === id);
+        return !item?.genId && (item?.kind !== "audio" || pickerAudio);
+      });
 
   return (
     <div
@@ -1693,6 +1848,11 @@ export function PromptComposer({
                     preload="metadata"
                     className="h-full w-full object-cover"
                   />
+                ) : item.kind === "audio" ? (
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 bg-[#2E2E2E] text-[#8F8F8F]">
+                    <Music size={16} />
+                    <span className="text-[10px] leading-none">Áudio {audioNumberOf(item)}</span>
+                  </div>
                 ) : (
                   <Image
                     src={item.dataUrl}
@@ -1711,7 +1871,7 @@ export function PromptComposer({
                   type="button"
                   onClick={() => setAttached(attachedRef.current.filter((id) => id !== item.id))}
                   className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 cursor-pointer"
-                  aria-label={`Remover ${item.kind === "video" ? "vídeo" : "imagem"} anexado ${index + 1}`}
+                  aria-label={`Remover ${item.kind === "video" ? "vídeo" : item.kind === "audio" ? "áudio" : "imagem"} anexado ${index + 1}`}
                 >
                   <X size={10} />
                 </button>
@@ -1849,7 +2009,7 @@ export function PromptComposer({
                 {/* Imagens de referência: upload, geração, curtidos */}
                 <button
                   type="button"
-                  onClick={() => setPicker(canAttach ? "uploads" : "elements")}
+                  onClick={() => setPicker(canAttach || canAttachAudio ? "uploads" : "elements")}
                   className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#8F8F8F] hover:text-white hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/40 transition-all cursor-pointer"
                   title="Escolher imagens de referência (ou cole com Ctrl+V)"
                 >
@@ -2450,13 +2610,10 @@ export function PromptComposer({
           }}
           canAttach={framePickerSlot ? true : canAttach}
           limit={framePickerSlot ? 1 : attachmentLimit}
+          audioLimit={pickerAudio ? audioLimit : null}
           showElements={!framePickerSlot}
-          uploads={pool.filter((item) => !item.genId)}
-          attachedUploadIds={
-            framePickerSlot
-              ? []
-              : attachedIds.filter((id) => !pool.find((x) => x.id === id)?.genId)
-          }
+          uploads={pickerUploads}
+          attachedUploadIds={pickerAttachedUploadIds}
           elements={elements}
           mentionedHandles={mentionedHandles}
           generations={generations}
@@ -2466,7 +2623,11 @@ export function PromptComposer({
               : attachedIds.flatMap((id) => pool.find((x) => x.id === id)?.genId ?? [])
           }
           onUploadFiles={(files) =>
-            storeFiles(files, framePickerSlot ? frameConstraintError : attachmentConstraintError)
+            storeFiles(
+              files,
+              framePickerSlot ? frameConstraintError : attachmentConstraintError,
+              pickerAudio,
+            )
           }
           onConfirm={(selection) => void handlePickerConfirm(selection)}
         />

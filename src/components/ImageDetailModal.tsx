@@ -55,7 +55,9 @@ function ReferenceRow({ reference }: { reference: GenerationReference }) {
 
   return (
     <li className="flex items-center gap-2.5">
-      {reference.url ? (
+      {/* Only an image is a picture. A video or audio URL is a file next/image cannot decode,
+          so those rows always show their kind icon. */}
+      {reference.kind === "image" && reference.url ? (
         <Image
           src={reference.url}
           alt=""

@@ -148,6 +148,19 @@ export function describeVideoAttachments(count: number): string {
 }
 
 /**
+ * Sentence appended to the prompt for the audio the user attached as references. It is numbered
+ * on its own and carries no `@` label: `@audio1` would be read as an element handle.
+ */
+export function describeAudioAttachments(count: number): string {
+  if (count <= 0) return "";
+  const labels: string[] = [];
+  for (let index = 1; index <= count; index += 1) {
+    labels.push(`Audio ${index}`);
+  }
+  return `\n\nReference audio: ${labels.join(" and ")}.`;
+}
+
+/**
  * Sentence appended to the prompt for images the user attached directly (not
  * through an element). They come after the element images in the reference list.
  */

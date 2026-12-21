@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import * as z from "zod";
 
 import { STANDARD_SIZES } from "@/data/models";
-import { validAttachments } from "@/lib/attachments";
+import { MAX_REQUEST_MEDIA_CHARS, totalMediaChars, validAttachments } from "@/lib/attachments";
 import { imageFactsFromDataUrl } from "@/lib/image-facts";
 import { getRunwareKey, requireUser } from "@/lib/dal";
 import { toGenerationItem, type GenerationSource } from "@/lib/generations";
@@ -17,12 +17,26 @@ import {
   validateFrameImageCount,
 } from "@/lib/runware/frame-images";
 import { pickVideoSize } from "@/lib/runware/video-size";
-import { describeVideoAttachments, extractHandles } from "@/lib/runware/prompt-refs";
+import {
+  describeAudioAttachments,
+  describeVideoAttachments,
+  extractHandles,
+} from "@/lib/runware/prompt-refs";
 import { buildReferenceRequest, MAX_PROMPT_HANDLES } from "@/lib/runware/reference-request";
 import {
   removeReferenceObjects,
   uploadReferenceAttachments,
 } from "@/lib/runware/reference-storage";
+import {
+  AUDIO_BUCKET,
+  audioTaskInputs,
+  gateAudioReferences,
+  MAX_AUDIO_REFERENCES,
+  missingAudioPaths,
+  ownsAudioPaths,
+  signAudioReferences,
+  type AudioTaskTarget,
+} from "@/lib/runware/audio-references";
 import { resolveVideoReferences, type ResolvedVideoReference } from "@/lib/runware/video-references";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { AspectRatio, GenerationReference, RunwareModel } from "@/types";
@@ -34,6 +48,8 @@ const NO_STORE = { "Cache-Control": "private, no-store" };
 const ACK_TIMEOUT_MS = 15_000;
 const COLUMNS =
   "id, prompt, model_key, air, aspect_ratio, quality, image_path, image_url, video_path, video_url, cost_usd, seed, dimensions, negative_prompt, is_favorite, type, project_id, status, created_at, params";
+
+const AUDIO_PATH_INVALID_ERROR = "Áudio de referência inválido.";
 
 const aspectRatios = Object.keys(STANDARD_SIZES["1K"]) as [AspectRatio, ...AspectRatio[]];
 
@@ -51,10 +67,23 @@ const videoSchema = z.object({
   frameImages: z.array(z.string()).max(2).optional().default([]),
   // Ids of the caller's own videos, picked in the gallery as references.
   referenceVideoIds: z.array(z.uuid()).max(8).optional().default([]),
+  // Storage paths of MP3s the client uploaded to /api/runware/audio-upload. The file contents are
+  // never in this body; the paths are checked against the caller's own folder.
+  referenceAudioPaths: z.array(z.string()).max(MAX_AUDIO_REFERENCES).optional().default([]),
 });
 
 // A video task can start well after the request, so element image URLs live longer than for images.
 const REFERENCE_URL_TTL_S = 3_600;
+
+/**
+ * The audio paths of this request, once they are validated as the caller's own. They were uploaded
+ * for this request, so every exit removes them, except the two where Runware may still fetch them:
+ * an accepted task, and an acknowledgement that timed out (the task may already be running).
+ */
+interface AudioGrant {
+  paths: string[];
+  keep: boolean;
+}
 
 function jsonError(error: string, status: number, detail?: string) {
   return NextResponse.json(detail ? { error, detail } : { error }, {
@@ -68,6 +97,15 @@ function log(message: string, error: unknown): void {
 }
 
 export async function POST(request: Request) {
+  const grant: AudioGrant = { paths: [], keep: false };
+  try {
+    return await createVideo(request, grant);
+  } finally {
+    if (!grant.keep) await removeReferenceObjects(grant.paths);
+  }
+}
+
+async function createVideo(request: Request, grant: AudioGrant): Promise<Response> {
   const user = await requireUser();
   if (!user) return jsonError("Não autenticado.", 401);
 
@@ -99,7 +137,20 @@ export async function POST(request: Request) {
   const { projectId, modelId, prompt, negativePrompt, aspectRatio, ignoreMissing, attachments } =
     parsed.data;
   const referenceVideoIds = parsed.data.referenceVideoIds;
+  const referenceAudioPaths = parsed.data.referenceAudioPaths;
   const frameImages = parsed.data.frameImages;
+
+  // A path outside the caller's own folder is refused before anything else is read or removed.
+  // Only paths that pass this check are ever handed to the cleanup.
+  if (!ownsAudioPaths(user.userId, referenceAudioPaths)) {
+    return jsonError(AUDIO_PATH_INVALID_ERROR, 400);
+  }
+  grant.paths = referenceAudioPaths;
+
+  // Images and frame images share one budget: the body carries both. Audio is only a path.
+  if (totalMediaChars(attachments, frameImages) > MAX_REQUEST_MEDIA_CHARS) {
+    return jsonError("Os anexos passam do tamanho máximo.", 413);
+  }
   if (!validAttachments(attachments)) return jsonError("Imagens anexadas inválidas.", 400);
   if (!validAttachments(frameImages)) return jsonError("Quadros inválidos.", 400);
   if (extractHandles(prompt).length > MAX_PROMPT_HANDLES) {
@@ -172,6 +223,27 @@ export async function POST(request: Request) {
     }
   }
 
+  // Audio: the model must take it, and each object must exist. Frames do not block it: a model can
+  // take a first frame together with its audio. A missing object would give Runware a dead URL.
+  let audioTarget: AudioTaskTarget | null = null;
+  if (referenceAudioPaths.length > 0) {
+    const gate = gateAudioReferences(schema.request.inputs, referenceAudioPaths.length);
+    if (!gate.ok) return jsonError(gate.error, 422);
+    audioTarget = gate.target;
+
+    let missing: string[];
+    try {
+      missing = await missingAudioPaths(
+        referenceAudioPaths,
+        createAdminClient().storage.from(AUDIO_BUCKET),
+      );
+    } catch (error) {
+      log("runware video: audio lookup failed", error);
+      return jsonError("Não foi possível verificar os áudios de referência.", 500);
+    }
+    if (missing.length > 0) return jsonError("Áudio de referência não encontrado.", 422);
+  }
+
   // Duration comes from the schema; a model that declares none gets the model default.
   const durationSpec = video.duration;
   let duration: number | undefined;
@@ -239,7 +311,20 @@ export async function POST(request: Request) {
       return jsonError("Não foi possível salvar os quadros.", 500);
     }
   }
-  const referenceObjects = [...attachmentPaths, ...framePaths];
+  // The objects this request uploaded itself. The audio is not here: it came from the upload
+  // endpoint, and the cleanup in POST covers it.
+  const uploadedObjects = [...attachmentPaths, ...framePaths];
+
+  // Runware takes audio only as a URL, so each file goes to the task as a signed Storage URL.
+  let audioUrls: string[] = [];
+  if (referenceAudioPaths.length > 0) {
+    const signed = await signAudioReferences(user.userId, referenceAudioPaths, REFERENCE_URL_TTL_S);
+    if (!signed) {
+      await removeReferenceObjects(uploadedObjects);
+      return jsonError("Não foi possível preparar os áudios de referência.", 500);
+    }
+    audioUrls = signed;
+  }
 
   if (!useFrames && (extractHandles(prompt).length > 0 || attachments.length > 0)) {
     const references = await buildReferenceRequest({
@@ -253,7 +338,7 @@ export async function POST(request: Request) {
       urlTtlSeconds: REFERENCE_URL_TTL_S,
     });
     if (!references.ok) {
-      await removeReferenceObjects(referenceObjects);
+      await removeReferenceObjects(uploadedObjects);
       return jsonError(references.error, references.status, references.detail);
     }
     positivePrompt = references.positivePrompt;
@@ -262,11 +347,11 @@ export async function POST(request: Request) {
     const limits = schema.request.inputs.referenceImages;
     if (referenceUrls.length > 0 && limits) {
       if (limits.minItems !== undefined && referenceUrls.length < limits.minItems) {
-        await removeReferenceObjects(referenceObjects);
+        await removeReferenceObjects(uploadedObjects);
         return jsonError(`Este modelo precisa de pelo menos ${limits.minItems} imagens de referência.`, 422);
       }
       if (limits.maxItems !== undefined && referenceUrls.length > limits.maxItems) {
-        await removeReferenceObjects(referenceObjects);
+        await removeReferenceObjects(uploadedObjects);
         return jsonError("Muitas imagens de referência para este modelo.", 422);
       }
     }
@@ -283,19 +368,38 @@ export async function POST(request: Request) {
     });
   }
 
+  referenceAudioPaths.forEach((path, index) => {
+    referenceList.push({
+      path,
+      kind: "audio",
+      origin: "attachment",
+      label: `Áudio ${index + 1}`,
+    });
+  });
+
   // Videos picked as references are the caller's own generations: the URL comes
   // from Storage (signed) or the stored remote URL, never from the request body.
   let referenceVideos: ResolvedVideoReference[] = [];
   if (!useFrames && referenceVideoIds.length > 0) {
     const limits = schema.request.inputs.referenceVideos;
-    if (!limits) return jsonError("Este modelo não aceita vídeos de referência.", 422);
+    if (!limits) {
+      await removeReferenceObjects(uploadedObjects);
+      return jsonError("Este modelo não aceita vídeos de referência.", 422);
+    }
     const resolved = await resolveVideoReferences(user.userId, referenceVideoIds);
-    if (!resolved.ok) return jsonError(resolved.error, resolved.status);
+    if (!resolved.ok) {
+      await removeReferenceObjects(uploadedObjects);
+      return jsonError(resolved.error, resolved.status);
+    }
     if (limits.maxItems !== undefined && resolved.videos.length > limits.maxItems) {
+      await removeReferenceObjects(uploadedObjects);
       return jsonError("Muitos vídeos de referência para este modelo.", 422);
     }
     referenceVideos = resolved.videos;
     positivePrompt += describeVideoAttachments(referenceVideos.length);
+  }
+  if (referenceAudioPaths.length > 0) {
+    positivePrompt += describeAudioAttachments(referenceAudioPaths.length);
   }
 
   const frameTaskInputs = useFrames ? buildFrameImageInputs(frameImages, frameInput) : [];
@@ -307,7 +411,10 @@ export async function POST(request: Request) {
     model: model.air,
     positivePrompt,
     ...(negativeForTask !== undefined ? { negativePrompt: negativeForTask } : {}),
-    ...(referenceUrls.length > 0 || referenceVideos.length > 0 || frameTaskInputs.length > 0
+    ...(referenceUrls.length > 0 ||
+    referenceVideos.length > 0 ||
+    frameTaskInputs.length > 0 ||
+    audioUrls.length > 0
       ? {
           inputs: {
             ...(referenceUrls.length > 0 ? { referenceImages: referenceUrls } : {}),
@@ -315,6 +422,8 @@ export async function POST(request: Request) {
               ? { referenceVideos: referenceVideos.map((video) => video.url) }
               : {}),
             ...(frameTaskInputs.length > 0 ? { frameImages: frameTaskInputs } : {}),
+            // `referenceAudios` (list) or `audio` (one URL), as the model's schema declares it.
+            ...(audioTarget && audioUrls.length > 0 ? audioTaskInputs(audioTarget, audioUrls) : {}),
           },
         }
       : {}),
@@ -372,7 +481,7 @@ export async function POST(request: Request) {
 
   if (insertError || !inserted) {
     log("runware video: persist failed", insertError ?? new Error("no row returned"));
-    await removeReferenceObjects(referenceObjects);
+    await removeReferenceObjects(uploadedObjects);
     return jsonError("Não foi possível registrar o vídeo.", 500);
   }
 
@@ -398,8 +507,10 @@ export async function POST(request: Request) {
       // the row stays and the polling decides (it expires on its own if Runware never knew it).
       log("runware video: acknowledgement unresolved", error);
     } else {
-      // Definitive refusal: nothing was dispatched, so the placeholder row goes away.
+      // Definitive refusal: nothing was dispatched, so the placeholder row and the uploads made for
+      // it go away. The audio goes too, through the cleanup in POST.
       await discardRow();
+      await removeReferenceObjects(uploadedObjects);
       if (error instanceof RunwareApiError) {
         if (error.status === 401) return jsonError("Chave Runware inválida.", 422);
         log("runware video: dispatch failed", error);
@@ -409,6 +520,8 @@ export async function POST(request: Request) {
       return jsonError("Falha na geração.", 502);
     }
   }
+  // Accepted, or possibly accepted: Runware may still fetch the audio, so it must stay.
+  grant.keep = true;
 
   const { error: touchError } = await createAdminClient()
     .from("projects")

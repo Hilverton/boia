@@ -23,6 +23,7 @@ import {
   suggestElementDescription,
   suggestElementName,
 } from "@/lib/element-seed";
+import { audioDataUrlToBlob } from "@/lib/audio-reference";
 import { formatCreatedAt } from "@/lib/gallery-filters";
 import {
   projectIdFromPath,
@@ -47,6 +48,37 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const AUDIO_UPLOAD_FAILED = "Não foi possível enviar o áudio.";
+
+/**
+ * Uploads one reference audio (the picker's data URL) as a multipart `file` and resolves to the
+ * path the server stored it at. Rejects with the server's `error` message, or the fallback when the
+ * server gives none or cannot be reached.
+ */
+async function uploadReferenceAudio(dataUrl: string): Promise<string> {
+  let response: Response;
+  try {
+    const form = new FormData();
+    form.append(
+      "file",
+      new File([audioDataUrlToBlob(dataUrl)], "audio.mp3", { type: "audio/mpeg" }),
+    );
+    response = await fetch("/api/runware/audio-upload", { method: "POST", body: form });
+  } catch {
+    throw new Error(AUDIO_UPLOAD_FAILED);
+  }
+  const data = (await response.json().catch(() => null)) as {
+    path?: unknown;
+    error?: unknown;
+  } | null;
+  if (!response.ok || typeof data?.path !== "string") {
+    throw new Error(
+      typeof data?.error === "string" && data.error ? data.error : AUDIO_UPLOAD_FAILED,
+    );
+  }
+  return data.path;
+}
 
 export function StudioApp() {
   // The section lives in the URL too (/galeria, /elementos, /favoritos, /ajuda).
@@ -715,8 +747,22 @@ export function StudioApp() {
     negativePrompt?: string,
     referenceVideoIds?: string[],
     frameImages?: string[],
+    referenceAudios?: string[],
   ) => {
     try {
+      // Each audio goes up as its own file before the generation; the request then carries only the
+      // paths. A failed upload stops here: the server's message shows in the banner, no video request.
+      let referenceAudioPaths: string[] = [];
+      if (referenceAudios && referenceAudios.length > 0) {
+        try {
+          referenceAudioPaths = await Promise.all(
+            referenceAudios.map((dataUrl) => uploadReferenceAudio(dataUrl)),
+          );
+        } catch (error) {
+          setGenerateError(error instanceof Error ? error.message : AUDIO_UPLOAD_FAILED);
+          return;
+        }
+      }
       const response = await fetch("/api/runware/video", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -732,6 +778,7 @@ export function StudioApp() {
           ...(referenceVideoIds && referenceVideoIds.length > 0
             ? { referenceVideoIds }
             : {}),
+          ...(referenceAudioPaths.length > 0 ? { referenceAudioPaths } : {}),
           ...(negativePrompt ? { negativePrompt } : {}),
         }),
       });
@@ -875,6 +922,7 @@ export function StudioApp() {
     negativePrompt?: string,
     referenceVideoIds?: string[],
     frameImages?: string[],
+    referenceAudios?: string[],
   ) => {
     setIsGenerating(true);
     setGenerateError(null);
@@ -920,6 +968,7 @@ export function StudioApp() {
         negativePrompt,
         referenceVideoIds,
         frameImages,
+        referenceAudios,
       );
       return;
     }
