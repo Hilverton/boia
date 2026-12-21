@@ -1172,7 +1172,6 @@ export function StudioApp() {
           void handleTogglePinProject(project, pinned)
         }
         onDuplicateProject={(project) => void handleDuplicateProject(project)}
-        onShareProject={(project) => setSharingProject(project)}
         onArchiveProject={(project, archived) =>
           void handleArchiveProject(project, archived)
         }
