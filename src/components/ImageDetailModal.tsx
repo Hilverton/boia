@@ -201,16 +201,6 @@ function DetailView({
         ref={mediaRef}
         className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden bg-[#1C1C1C] p-3 sm:p-6 lg:p-10"
       >
-        {item.type === "image" && item.imageUrl && (
-          <Image
-            src={item.imageUrl}
-            alt=""
-            aria-hidden
-            fill
-            sizes="100vw"
-            className="scale-125 object-cover opacity-40 blur-3xl"
-          />
-        )}
         <div className="absolute inset-0 bg-[#1C1C1C]/50" />
 
         <div className="relative flex h-full w-full items-center justify-center">
