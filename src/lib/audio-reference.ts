@@ -1,7 +1,8 @@
 /**
  * Audio the user picks as a video reference. Only MP3 is accepted. The picker keeps the file
- * as a data URL (`data:audio/mpeg;base64,...`) for the duration and the chip; at generate time
- * each file is uploaded as a multipart file and the generation request carries only its path.
+ * as a data URL (`data:audio/mpeg;base64,...`) for the duration and the chip; persisted uploads
+ * are downloaded lazily from their signed URL when picked. At generate time each file is uploaded
+ * as a multipart file and the generation request carries only its path.
  */
 export const AUDIO_REFERENCE_MIME = "audio/mpeg";
 /** Per-file size limit: 4 MiB. */

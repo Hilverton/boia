@@ -9,7 +9,7 @@
 export const MIN_AGE_HOURS = 24;
 
 /** Private buckets whose unreferenced objects this cleanup may remove. */
-export const KNOWN_BUCKETS = ["generations", "elements", "skills"] as const;
+export const KNOWN_BUCKETS = ["generations", "elements", "skills", "uploads"] as const;
 
 /** Largest number of paths passed to one `storage.remove()` call. */
 export const DELETE_BATCH_SIZE = 100;

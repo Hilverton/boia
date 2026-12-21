@@ -1,5 +1,5 @@
-// Storage orphan cleanup (F6). Lists the objects of the `generations`, `elements`
-// and `skills` buckets that no database row references, and removes them only with `--apply`.
+// Storage orphan cleanup (F6). Lists the objects of the `generations`, `elements`,
+// `skills` and `uploads` buckets that no database row references, and removes them only with `--apply`.
 //
 // Default is a dry run. An object counts as an orphan only when it is strictly older
 // than the minimum age (24 h, or --min-age-hours <n>), so uploads in flight are kept.
@@ -120,6 +120,7 @@ async function loadReferenced(supabase) {
   const generations = new Set();
   const elements = new Set();
   const skills = new Set();
+  const uploads = new Set();
 
   await forEachRow(supabase, "generations", "id, image_path, video_path, params", (row) => {
     addPath(generations, row.image_path);
@@ -147,11 +148,16 @@ async function loadReferenced(supabase) {
   await forEachRow(supabase, "skill_materials", "id, storage_path", (row) => {
     addPath(skills, row.storage_path);
   });
+  // Uploads salvos no modal Uploads vivem no bucket `uploads` (src/lib/uploads.ts).
+  await forEachRow(supabase, "uploads", "id, storage_path", (row) => {
+    addPath(uploads, row.storage_path);
+  });
 
   return new Map([
     ["generations", generations],
     ["elements", elements],
     ["skills", skills],
+    ["uploads", uploads],
   ]);
 }
 

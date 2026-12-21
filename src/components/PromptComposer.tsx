@@ -24,7 +24,15 @@ import {
   ArrowLeftRight,
   Music,
 } from "lucide-react";
-import { AspectRatio, ElementTag, GenerationItem, ModelMode, ModelQuality, Skill } from "@/types";
+import {
+  AspectRatio,
+  ElementTag,
+  GenerationItem,
+  ModelMode,
+  ModelQuality,
+  Skill,
+  UploadItem,
+} from "@/types";
 import { cn } from "@/lib/utils";
 import { useRunwareCatalog } from "@/hooks/useRunwareCatalog";
 import { useRunwareSchema } from "@/hooks/useRunwareSchema";
@@ -53,6 +61,7 @@ import {
 } from "@/lib/attachments";
 import { imageFactsFromDataUrl } from "@/lib/image-facts";
 import {
+  audioDataUrlToBlob,
   audioFileError,
   audioReferenceLimit,
   isAudioCandidate,
@@ -107,6 +116,11 @@ interface PoolItem {
   genId?: string;
   /** Audio or uploaded video: from the file's metadata when it was stored. */
   durationSeconds?: number;
+  /** Persisted upload row id when the item lives in the `uploads` bucket (absent for generations/skills). */
+  uploadId?: string;
+  /** Signed URL of the persisted upload, used for preview and lazy download after reload. */
+  url?: string;
+  mimeType?: string;
 }
 
 /**
@@ -284,6 +298,78 @@ async function generationMediaFile(generation: GenerationItem): Promise<File> {
   return new File([blob], label, { type: blob.type || "image/png" });
 }
 
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      typeof reader.result === "string"
+        ? resolve(reader.result)
+        : reject(new Error("unexpected data URL"));
+    reader.onerror = () => reject(reader.error ?? new Error("read failed"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+const IMAGE_DATA_URL_RE = /^data:image\/(?:png|jpeg|webp);base64,/;
+
+/**
+ * Fetches a persisted upload from its signed URL and turns it into the same fields a fresh upload
+ * keeps in the pool: an image data URL, a video File, or an audio data URL.
+ */
+async function materializeUploadItem(item: PoolItem, url: string): Promise<PoolItem> {
+  const response = await fetch(url, { credentials: "omit", cache: "no-store" });
+  if (!response.ok) throw new Error("upload fetch failed");
+  const blob = await response.blob();
+  if (item.kind === "image") {
+    const typed = blob.type.startsWith("image/")
+      ? blob
+      : new Blob([await blob.arrayBuffer()], { type: item.mimeType || "image/webp" });
+    const dataUrl = await blobToDataUrl(typed);
+    if (!IMAGE_DATA_URL_RE.test(dataUrl)) throw new Error("unexpected image data");
+    return { ...item, dataUrl, url };
+  }
+  if (item.kind === "video") {
+    const type = blob.type.startsWith("video/") ? blob.type : item.mimeType || "video/mp4";
+    const videoFile = new File([blob], item.label || "Vídeo", { type });
+    return { ...item, videoFile, videoUrl: item.videoUrl || url, url };
+  }
+  const typed =
+    blob.type === "audio/mpeg"
+      ? blob
+      : new Blob([await blob.arrayBuffer()], { type: "audio/mpeg" });
+  const dataUrl = await readAudioDataUrl(typed);
+  return { ...item, dataUrl, url };
+}
+
+async function uploadToLibrary(
+  file: Blob,
+  label: string,
+  durationSeconds?: number,
+): Promise<UploadItem> {
+  const form = new FormData();
+  form.append("file", file, label || "upload");
+  form.append("label", label);
+  if (durationSeconds !== undefined && Number.isFinite(durationSeconds)) {
+    form.append("durationSeconds", String(durationSeconds));
+  }
+  let response: Response;
+  try {
+    response = await fetch("/api/uploads", { method: "POST", body: form });
+  } catch {
+    throw new Error("Não foi possível enviar o arquivo.");
+  }
+  const payload = (await response.json().catch(() => null)) as {
+    upload?: UploadItem;
+    error?: unknown;
+  } | null;
+  if (!response.ok || !payload?.upload) {
+    throw new Error(
+      typeof payload?.error === "string" ? payload.error : "Não foi possível salvar o arquivo.",
+    );
+  }
+  return payload.upload;
+}
+
 interface AttachMediaContext {
   addToPool: (items: PoolItem[]) => void;
   /** `base` undefined appends to the current attachments. */
@@ -294,7 +380,7 @@ interface AttachMediaContext {
   setAttachError: (message: string | null) => void;
 }
 
-/** Stores a generation in the session pool and attaches it (optionally replacing every other). */
+/** Stores a generation in the composer pool and attaches it (optionally replacing every other). */
 async function storeGenerationInPool(
   generation: GenerationItem,
   ctx: AttachMediaContext,
@@ -444,7 +530,8 @@ export function PromptComposer({
   const videoModeAnchorRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // Images attached by upload or paste; sent as reference images with the prompt.
-  // Every image loaded this session (uploads and generations); `attachedIds` are the ones sent.
+  // Uploads (persisted in Storage, hydrated on load), generations and skill materials in the
+  // composer pool; `attachedIds` are the ones sent with the next prompt.
   const [pool, setPool] = useState<PoolItem[]>([]);
   const poolRef = useRef<PoolItem[]>([]);
   const blobUrlsRef = useRef<string[]>([]);
@@ -716,10 +803,26 @@ export function PromptComposer({
     setAttachedIds(ids);
   };
 
-  /** Removes an upload from the session pool, detaching it and clearing any frame slot. */
-  const removeUpload = (id: string) => {
+  const removeUpload = async (id: string): Promise<string | null> => {
     const item = poolRef.current.find((x) => x.id === id);
-    if (!item) return;
+    if (!item) return null;
+    if (item.uploadId) {
+      try {
+        const response = await fetch(`/api/uploads/${item.uploadId}`, { method: "DELETE" });
+        if (!response.ok && response.status !== 404) {
+          const payload = (await response.json().catch(() => null)) as {
+            error?: unknown;
+          } | null;
+          return typeof payload?.error === "string"
+            ? payload.error
+            : "Não foi possível excluir o upload.";
+        }
+      } catch {
+        return "Não foi possível excluir o upload.";
+      }
+    }
+    // The pool may have changed while the delete request was in flight.
+    if (!poolRef.current.some((x) => x.id === id)) return null;
     if (item.videoUrl?.startsWith("blob:")) {
       URL.revokeObjectURL(item.videoUrl);
       blobUrlsRef.current = blobUrlsRef.current.filter((url) => url !== item.videoUrl);
@@ -734,7 +837,107 @@ export function PromptComposer({
       if (next.last === id) delete next.last;
       return next;
     });
+    return null;
   };
+
+  /** Merges persisted uploads into the pool, preserving any already-materialized media. */
+  const mergePersistedUploads = useCallback((uploads: UploadItem[]) => {
+    if (uploads.length === 0) return;
+    const remoteById = new Map(uploads.map((upload) => [upload.id, upload]));
+    let changed = false;
+    const next = poolRef.current.map((item) => {
+      const remote = remoteById.get(item.id);
+      if (!remote) return item;
+      const url = remote.url || item.url;
+      const mimeType = remote.mimeType || item.mimeType;
+      const durationSeconds = remote.durationSeconds ?? item.durationSeconds;
+      if (
+        url === item.url &&
+        mimeType === item.mimeType &&
+        durationSeconds === item.durationSeconds
+      ) {
+        return item;
+      }
+      changed = true;
+      return { ...item, url, mimeType, durationSeconds };
+    });
+    const additions: PoolItem[] = [];
+    for (const upload of uploads) {
+      if (poolRef.current.some((item) => item.id === upload.id)) continue;
+      additions.push({
+        id: upload.id,
+        uploadId: upload.id,
+        kind: upload.kind,
+        dataUrl: "",
+        url: upload.url,
+        label: upload.label,
+        mimeType: upload.mimeType,
+        durationSeconds: upload.durationSeconds,
+      });
+    }
+    if (!changed && additions.length === 0) return;
+    poolRef.current = [...next, ...additions];
+    setPool(poolRef.current);
+  }, []);
+
+  /** Loads the signed list of persisted uploads; failures keep the pool as it is. */
+  const loadUploads = useCallback(async () => {
+    try {
+      const response = await fetch("/api/uploads", { cache: "no-store" });
+      if (!response.ok) return;
+      const payload = (await response.json()) as { uploads?: UploadItem[] };
+      if (Array.isArray(payload.uploads)) mergePersistedUploads(payload.uploads);
+    } catch {
+      // Offline or unauthenticated: the pool keeps what it already has.
+    }
+  }, [mergePersistedUploads]);
+
+  useEffect(() => {
+    void loadUploads();
+  }, [loadUploads]);
+
+  useEffect(() => {
+    if (picker === "uploads") void loadUploads();
+  }, [picker, loadUploads]);
+
+  /**
+   * Downloads a persisted upload once, turning it into the data URL or File the generation
+   * request needs. Retries with a freshly signed URL when the first fetch fails.
+   */
+  const ensureItemReady = useCallback(
+    async (id: string): Promise<boolean> => {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const item = poolRef.current.find((x) => x.id === id);
+        if (!item) return false;
+        if (
+          (item.kind === "image" && item.dataUrl) ||
+          (item.kind === "video" && item.videoFile) ||
+          (item.kind === "audio" && item.dataUrl)
+        ) {
+          return true;
+        }
+        const url = item.url;
+        if (!url) {
+          if (attempt === 0) {
+            await loadUploads();
+            continue;
+          }
+          return false;
+        }
+        try {
+          const ready = await materializeUploadItem(item, url);
+          if (!poolRef.current.some((x) => x.id === id)) return false;
+          poolRef.current = poolRef.current.map((x) => (x.id === id ? ready : x));
+          setPool(poolRef.current);
+          return true;
+        } catch {
+          if (attempt === 0) await loadUploads();
+        }
+      }
+      return false;
+    },
+    [loadUploads],
+  );
 
   /** Constraint message for a shrunk image, or null when it may be attached. */
   const attachmentConstraintError = useCallback(
@@ -765,9 +968,9 @@ export function PromptComposer({
   );
 
   /**
-   * Stores files into the session pool without attaching them. Images are shrunk into data URLs;
-   * when `acceptMultiMedia` is true, videos (MP4/WebM) are kept as File + blob preview URL and
-   * audio (MP3) is read as data URL.
+   * Persists picked files in `/api/uploads` without attaching them. Images are shrunk and
+   * validated first; videos (MP4/WebM) and audio (MP3) are kept with the ready preview fields
+   * when `acceptMultiMedia` is true. The server returns the stored id and signed URL.
    */
   const storeFiles = async (
     files: File[],
@@ -783,16 +986,39 @@ export function PromptComposer({
     let storeError: string | null = null;
     setAttaching((n) => n + images.length);
     for (const file of images) {
+      const label = file.name || "Imagem colada";
       try {
-        const dataUrl = await shrinkImage(file);
+        let dataUrl: string;
+        try {
+          dataUrl = await shrinkImage(file);
+        } catch {
+          storeError = "Não foi possível ler uma das imagens.";
+          continue;
+        }
         const error = validate(dataUrl);
         if (error) {
           storeError = error;
           continue;
         }
-        items.push({ id: crypto.randomUUID(), kind: "image", dataUrl, label: file.name || "Imagem colada" });
-      } catch {
-        storeError = "Não foi possível ler uma das imagens.";
+        const blob = audioDataUrlToBlob(dataUrl);
+        const upload = await uploadToLibrary(
+          new File([blob], label, { type: blob.type }),
+          label,
+        );
+        items.push({
+          id: upload.id,
+          uploadId: upload.id,
+          kind: "image",
+          dataUrl,
+          url: upload.url || undefined,
+          mimeType: upload.mimeType,
+          label: upload.label || label,
+        });
+      } catch (error) {
+        storeError =
+          error instanceof Error && error.message
+            ? error.message
+            : "Não foi possível salvar a imagem.";
       } finally {
         setAttaching((n) => n - 1);
       }
@@ -804,23 +1030,33 @@ export function PromptComposer({
         continue;
       }
       setAttaching((n) => n + 1);
+      const label = file.name || "Vídeo";
       try {
         const durationSeconds = await readVideoDuration(file);
-        const previewUrl = URL.createObjectURL(file);
-        blobUrlsRef.current.push(previewUrl);
-        const id = crypto.randomUUID();
+        const upload = await uploadToLibrary(file, label, durationSeconds);
+        let previewUrl = upload.url;
+        if (!previewUrl) {
+          previewUrl = URL.createObjectURL(file);
+          blobUrlsRef.current.push(previewUrl);
+        }
         items.push({
-          id,
+          id: upload.id,
+          uploadId: upload.id,
           kind: "video",
           dataUrl: "",
           videoUrl: previewUrl,
           videoFile: file,
-          label: file.name,
-          durationSeconds,
+          url: upload.url || undefined,
+          mimeType: upload.mimeType,
+          label: upload.label || label,
+          durationSeconds: upload.durationSeconds ?? durationSeconds,
         });
-        videoIds.push(id);
-      } catch {
-        storeError = "Não foi possível ler o vídeo.";
+        videoIds.push(upload.id);
+      } catch (error) {
+        storeError =
+          error instanceof Error && error.message
+            ? error.message
+            : "Não foi possível enviar o vídeo.";
       } finally {
         setAttaching((n) => n - 1);
       }
@@ -832,14 +1068,33 @@ export function PromptComposer({
         continue;
       }
       setAttaching((n) => n + 1);
+      const label = file.name || "Áudio";
       try {
-        const dataUrl = await readAudioDataUrl(file);
+        let dataUrl: string;
+        try {
+          dataUrl = await readAudioDataUrl(file);
+        } catch {
+          storeError = "Não foi possível ler o áudio.";
+          continue;
+        }
         const durationSeconds = await readAudioDuration(file);
-        const id = crypto.randomUUID();
-        items.push({ id, kind: "audio", dataUrl, label: file.name, durationSeconds });
-        audioIds.push(id);
-      } catch {
-        storeError = "Não foi possível ler o áudio.";
+        const upload = await uploadToLibrary(file, label, durationSeconds);
+        items.push({
+          id: upload.id,
+          uploadId: upload.id,
+          kind: "audio",
+          dataUrl,
+          url: upload.url || undefined,
+          mimeType: upload.mimeType,
+          label: upload.label || label,
+          durationSeconds: upload.durationSeconds ?? durationSeconds,
+        });
+        audioIds.push(upload.id);
+      } catch (error) {
+        storeError =
+          error instanceof Error && error.message
+            ? error.message
+            : "Não foi possível enviar o áudio.";
       } finally {
         setAttaching((n) => n - 1);
       }
@@ -1108,6 +1363,18 @@ export function PromptComposer({
       setFramePickerSlot(null);
       const uploadId = selection.uploadIds[0];
       if (uploadId) {
+        setAttaching((n) => n + 1);
+        let ready = false;
+        try {
+          ready = await ensureItemReady(uploadId);
+        } finally {
+          setAttaching((n) => n - 1);
+        }
+        if (!ready) {
+          setAttachError("Não foi possível carregar a imagem.");
+          return;
+        }
+        if (!poolRef.current.some((x) => x.id === uploadId)) return;
         setFrameIds((prev) => ({ ...prev, [slot]: uploadId }));
         return;
       }
@@ -1148,13 +1415,24 @@ export function PromptComposer({
     if (!canAttach && !canAttachVideo && !canAttachAudio) return;
     setAttachError(null);
 
-    // Keep only uploads whose kind is accepted by the active model.
-    const ids = [...selection.uploadIds].filter((id) => {
-      const kind = poolRef.current.find((x) => x.id === id)?.kind;
-      if (kind === "video") return canAttachVideo;
-      if (kind === "audio") return canAttachAudio;
-      return canAttach;
-    });
+    // Keep only uploads whose kind is accepted by the active model, downloading persisted ones
+    // that are not in memory yet (after a reload).
+    const ids: string[] = [];
+    const failed: string[] = [];
+    setAttaching((n) => n + 1);
+    try {
+      for (const id of selection.uploadIds) {
+        const item = poolRef.current.find((x) => x.id === id);
+        const kind = item?.kind;
+        const accepted =
+          kind === "video" ? canAttachVideo : kind === "audio" ? canAttachAudio : canAttach;
+        if (!item || !accepted) continue;
+        if (await ensureItemReady(id)) ids.push(id);
+        else failed.push(item.label);
+      }
+    } finally {
+      setAttaching((n) => n - 1);
+    }
     const missing: GenerationItem[] = [];
     for (const genId of canAttach ? selection.generationIds : []) {
       const known = poolRef.current.find((x) => x.genId === genId);
@@ -1164,7 +1442,11 @@ export function PromptComposer({
         if (generation) missing.push(generation);
       }
     }
-    attachIds(ids, []);
+    const attachError = attachIds(ids, []);
+    const failedMessage =
+      failed.length > 0 ? `Não foi possível carregar: ${failed.join(", ")}.` : null;
+    const message = [failedMessage, attachError].filter(Boolean).join(" ");
+    if (message) setAttachError(message);
 
     // Generated media is fetched and shrunk like an upload.
     if (missing.length === 0) return;
@@ -1688,6 +1970,7 @@ export function PromptComposer({
           {
             id: item.id,
             dataUrl: item.dataUrl,
+            url: item.url,
             videoUrl: item.videoUrl,
             label: item.label,
             kind: item.kind,

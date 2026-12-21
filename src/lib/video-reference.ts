@@ -1,8 +1,8 @@
 /**
  * Video the user picks as a video reference. MP4 and WebM are accepted, matching the private
- * `generations` bucket. Unlike images and audio, uploaded videos are kept as File + blob preview
- * URL in the session pool (never base64-encoded into React state) and uploaded as multipart files
- * to `/api/runware/video-upload` when generating.
+ * `uploads` bucket. Uploaded videos are kept in the pool as File + preview URL (never
+ * base64-encoded into React state); persisted uploads are downloaded lazily from their signed
+ * URL when picked for a generation.
  */
 export const VIDEO_REFERENCE_MIMES = ["video/mp4", "video/webm"] as const;
 export const VIDEO_REFERENCE_ACCEPT = VIDEO_REFERENCE_MIMES.join(",");

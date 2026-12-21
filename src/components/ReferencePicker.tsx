@@ -60,6 +60,8 @@ const UPLOAD_KIND_FILTERS: Array<{ id: UploadKindFilter; label: string }> = [
 export interface UploadEntry {
   id: string;
   dataUrl: string;
+  /** Signed URL of a persisted upload; available before the file is downloaded into memory. */
+  url?: string;
   videoUrl?: string;
   label: string;
   kind: "image" | "video" | "audio";
@@ -102,10 +104,10 @@ interface ReferencePickerProps {
   mentionedHandles: string[];
   generations: GenerationItem[];
   attachedGenerationIds: string[];
-  /** Stores picked files (images, videos, MP3s) in the session pool; resolves with their ids. */
+  /** Persists picked files (images, videos, MP3s) and returns their ids. */
   onUploadFiles: (files: File[]) => Promise<UploadResult>;
-  /** Removes an upload from the session pool (it is not persisted in Storage before generating). */
-  onRemoveUpload: (id: string) => void;
+  /** Deletes the upload from the account; resolves with an error message or null on success. */
+  onRemoveUpload: (id: string) => Promise<string | null>;
   onConfirm: (selection: PickerSelection) => void;
 }
 
@@ -260,7 +262,7 @@ export function ReferencePicker({
   }, [onClose, previewUpload]);
 
   // In multi-media mode (normal Uploads tab), images, videos, and MP3s can always be uploaded
-  // to the session pool, while selection stays gated to the kinds the active model accepts.
+  // to the account's uploads, while selection stays gated to the kinds the active model accepts.
   const videoOffered = allowMultiMedia && videoLimit !== null;
   const audioOffered = allowMultiMedia && audioLimit !== null;
   const uploadsOpen = allowMultiMedia || canAttach || videoOffered || audioOffered;
@@ -333,8 +335,12 @@ export function ReferencePicker({
     setSelGens((prev) => toggled(prev, id));
   };
 
-  const handleRemoveUpload = (id: string) => {
-    onRemoveUpload(id);
+  const handleRemoveUpload = async (id: string) => {
+    const error = await onRemoveUpload(id);
+    if (error) {
+      setNotice(error);
+      return;
+    }
     setSelUploads((prev) => {
       if (!prev.has(id)) return prev;
       const next = new Set(prev);
@@ -393,13 +399,13 @@ export function ReferencePicker({
       const newImages = ids.length - videoIds.length - audioIds.length;
       const unsupportedNotes: string[] = [];
       if (newImages > 0 && !canAttach) {
-        unsupportedNotes.push("Imagem salva na sessão; este modelo não aceita imagens.");
+        unsupportedNotes.push("Imagem salva nos seus uploads; este modelo não aceita imagens.");
       }
       if (videoIds.length > 0 && !videoOffered) {
-        unsupportedNotes.push("Vídeo salvo na sessão; este modelo não aceita vídeos.");
+        unsupportedNotes.push("Vídeo salvo nos seus uploads; este modelo não aceita vídeos.");
       }
       if (audioIds.length > 0 && !audioOffered) {
-        unsupportedNotes.push("Áudio salvo na sessão; este modelo não aceita áudio MP3.");
+        unsupportedNotes.push("Áudio salvo nos seus uploads; este modelo não aceita áudio MP3.");
       }
 
       const imageOver = canAttach && imageCount + newImages > limit;
@@ -511,7 +517,7 @@ export function ReferencePicker({
       </button>
       <button
         type="button"
-        onClick={() => handleRemoveUpload(item.id)}
+        onClick={() => void handleRemoveUpload(item.id)}
         title="Excluir upload"
         aria-label={`Excluir ${item.label}`}
         className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-sm transition-colors hover:bg-red-500"
@@ -780,9 +786,9 @@ export function ReferencePicker({
                             </>
                           }
                         >
-                          {item.videoUrl ? (
+                          {item.videoUrl || item.url ? (
                             <video
-                              src={item.videoUrl}
+                              src={item.videoUrl || item.url}
                               muted
                               playsInline
                               preload="metadata"
@@ -816,7 +822,7 @@ export function ReferencePicker({
                         }
                       >
                         <Image
-                          src={item.dataUrl}
+                          src={item.dataUrl || item.url || ""}
                           alt={item.label}
                           fill
                           sizes="160px"
@@ -901,8 +907,8 @@ export function ReferencePicker({
             {tab === "uploads" && uploadsOpen && visibleUploads.length === 0 && (
               <p className="pt-4 text-center text-xs text-[#666666]">
                 {allowMultiMedia
-                  ? "Os arquivos carregados ficam disponíveis só nesta sessão."
-                  : "As imagens carregadas ficam disponíveis só nesta sessão."}
+                  ? "Os arquivos enviados ficam salvos na sua conta."
+                  : "As imagens enviadas ficam salvas na sua conta."}
               </p>
             )}
           </div>
@@ -967,16 +973,16 @@ export function ReferencePicker({
           <div className="relative h-[min(70vh,640px)] w-full bg-[#1C1C1C]">
             {previewUpload.kind === "image" ? (
               <Image
-                src={previewUpload.dataUrl}
+                src={previewUpload.dataUrl || previewUpload.url || ""}
                 alt={previewUpload.label}
                 fill
                 sizes="90vw"
                 className="object-contain"
               />
             ) : previewUpload.kind === "video" ? (
-              previewUpload.videoUrl ? (
+              previewUpload.videoUrl || previewUpload.url ? (
                 <video
-                  src={previewUpload.videoUrl}
+                  src={previewUpload.videoUrl || previewUpload.url}
                   controls
                   autoPlay
                   playsInline
@@ -986,7 +992,11 @@ export function ReferencePicker({
             ) : (
               <div className="flex h-full w-full flex-col items-center justify-center gap-4 p-6">
                 <Music size={48} className="text-[#8F8F8F]" />
-                <audio src={previewUpload.dataUrl} controls className="w-full max-w-md" />
+                <audio
+                  src={previewUpload.dataUrl || previewUpload.url}
+                  controls
+                  className="w-full max-w-md"
+                />
               </div>
             )}
           </div>
