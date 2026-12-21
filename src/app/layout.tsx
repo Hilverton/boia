@@ -4,9 +4,6 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Palette Studio · gere mais, gaste menos",
   description: "Estúdio de imagem e vídeo com IA em que você paga o preço real de cada geração, direto na sua conta da Runware. Gere mais, gaste menos.",
-  icons: {
-    icon: "/favicon.svg",
-  },
 };
 
 export default function RootLayout({

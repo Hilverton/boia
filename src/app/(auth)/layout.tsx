@@ -6,7 +6,8 @@ export default function AuthLayout({
   return (
     <main className="flex min-h-screen flex-col items-center justify-center px-4 py-10">
       <div className="mb-6">
-        <span className="text-2xl font-bold text-[#3ECF8E]">Palette Studio</span>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/web/primary-logo.png" alt="Palette Studio" className="h-12 w-auto" />
       </div>
       {children}
     </main>
