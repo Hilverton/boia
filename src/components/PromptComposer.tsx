@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import {
   Sparkles,
@@ -84,6 +85,80 @@ interface PoolItem {
   videoUrl?: string;
   label: string;
   genId?: string;
+}
+
+/**
+ * Popup that opens directly above its trigger. It renders into `document.body`
+ * with fixed positioning: the controls row is `overflow-x-auto` (an absolute
+ * child would be clipped) and the composer glass has a backdrop filter (a fixed
+ * child would be positioned against the glass, not the viewport). It follows the
+ * trigger on resize and on any scroll while open. Below `sm` it spans the
+ * viewport minus 8px margins. Opening and closing stay with the caller.
+ */
+function AnchoredMenu({
+  anchorRef,
+  open,
+  className,
+  children,
+}: {
+  anchorRef: React.RefObject<HTMLElement | null>;
+  open: boolean;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<{ left: number; bottom: number; mobile: boolean } | null>(
+    null,
+  );
+
+  const reposition = useCallback(() => {
+    const anchor = anchorRef.current;
+    if (!anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    const menuWidth = menuRef.current?.offsetWidth ?? 0;
+    setPlace({
+      // Left edge of the trigger, kept inside the viewport with 8px margins.
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8)),
+      // 8px above the trigger (the former `mb-2`). It never flips below.
+      bottom: window.innerHeight - rect.top + 8,
+      // Tailwind's `sm` breakpoint: below it the menu spans the viewport.
+      mobile: !window.matchMedia("(min-width: 40rem)").matches,
+    });
+  }, [anchorRef]);
+
+  // Layout effect: the position is known before the first paint.
+  useLayoutEffect(() => {
+    if (!open) return;
+    reposition();
+    window.addEventListener("resize", reposition);
+    // Capture: a scroll of the controls row does not bubble up to the window.
+    window.addEventListener("scroll", reposition, true);
+    return () => {
+      window.removeEventListener("resize", reposition);
+      window.removeEventListener("scroll", reposition, true);
+    };
+  }, [open, reposition]);
+
+  // Only mounted while open, so `document` is never touched during SSR.
+  if (!open || typeof document === "undefined") return null;
+
+  return createPortal(
+    <div
+      ref={menuRef}
+      className={cn("fixed z-30", className)}
+      style={
+        place === null
+          ? { visibility: "hidden" }
+          : place.mobile
+            ? // `width: auto` overrides the `w-full` of the popup below `sm`.
+              { left: 8, right: 8, width: "auto", bottom: place.bottom }
+            : { left: place.left, bottom: place.bottom }
+      }
+    >
+      {children}
+    </div>,
+    document.body,
+  );
 }
 
 interface PromptComposerProps {
@@ -299,6 +374,12 @@ export function PromptComposer({
   const [highlighted, setHighlighted] = useState(0);
   const [mentionDismissed, setMentionDismissed] = useState(false);
 
+  // Wrappers of the popups that open above their trigger (see AnchoredMenu).
+  const modelAnchorRef = useRef<HTMLDivElement>(null);
+  const aspectAnchorRef = useRef<HTMLDivElement>(null);
+  const qualityAnchorRef = useRef<HTMLDivElement>(null);
+  const videoAnchorRef = useRef<HTMLDivElement>(null);
+  const videoModeAnchorRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // Images attached by upload or paste; sent as reference images with the prompt.
   // Every image loaded this session (uploads and generations); `attachedIds` are the ones sent.
@@ -1757,12 +1838,12 @@ export function PromptComposer({
         {/* Action Controls Bar */}
         <div
           className={cn(
-            "mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#3A3A3A]/80 pt-2.5 px-1",
+            "mt-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 border-t border-[#3A3A3A]/80 pt-2.5 px-1",
             // The compact layout keeps everything on one line under the prompt.
             compact && "mt-1.5 pt-1.5",
           )}
         >
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mx-1 px-1 -my-1 py-1 [&>*]:shrink-0">
             {!frameMode && (
               <>
                 {/* Imagens de referência: upload, geração, curtidos */}
@@ -1819,7 +1900,7 @@ export function PromptComposer({
 
             {/* Video input mode: references (images/videos) or first/last frame */}
             {mode === "video" && canUseFrames && (
-              <div className="sm:relative">
+              <div ref={videoModeAnchorRef}>
                 <button
                   type="button"
                   onClick={() => {
@@ -1841,8 +1922,11 @@ export function PromptComposer({
                   <ChevronDown size={11} className="text-[#8F8F8F]" />
                 </button>
 
-                {showVideoModeMenu && (
-                  <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-64 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
+                  <AnchoredMenu
+                    anchorRef={videoModeAnchorRef}
+                    open={showVideoModeMenu}
+                    className="w-full sm:w-64 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] p-1.5 shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-150"
+                  >
                     <div className="px-2 py-1 text-[11px] font-semibold text-[#666666] uppercase tracking-wider">
                       Entrada do vídeo
                     </div>
@@ -1884,13 +1968,12 @@ export function PromptComposer({
                       </span>
                       {frameMode && <Check size={13} className="ml-auto text-[#3ECF8E]" />}
                     </button>
-                  </div>
-                )}
+                  </AnchoredMenu>
               </div>
             )}
 
             {/* Model Selector Pill */}
-            <div className="sm:relative">
+            <div ref={modelAnchorRef}>
               <button
                 type="button"
                 onClick={() => {
@@ -1913,8 +1996,11 @@ export function PromptComposer({
               </button>
 
               {/* Model Dropdown */}
-              {showModelMenu && (
-                <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-96 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] p-2 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 max-h-80 sm:max-h-96 flex flex-col">
+                <AnchoredMenu
+                  anchorRef={modelAnchorRef}
+                  open={showModelMenu}
+                  className="w-full sm:w-96 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] p-2 shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-150 max-h-80 sm:max-h-96 flex flex-col"
+                >
                   {/* Dropdown Header */}
                   <div className="px-2 pb-2 text-[11px] font-semibold text-[#666666] uppercase tracking-wider flex items-center justify-between border-b border-[#3A3A3A]">
                     <span>Modelos ({mode === "image" ? "Imagem" : "Vídeo"})</span>
@@ -2006,12 +2092,11 @@ export function PromptComposer({
                       ))
                     )}
                   </div>
-                </div>
-              )}
+                </AnchoredMenu>
             </div>
 
             {/* Aspect Ratio Selector Pill */}
-            <div className="sm:relative">
+            <div ref={aspectAnchorRef}>
               <button
                 type="button"
                 onClick={() => {
@@ -2030,8 +2115,11 @@ export function PromptComposer({
               </button>
 
               {/* Aspect Ratio Dropdown */}
-              {showAspectMenu && (
-                <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-60 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 max-h-72 overflow-y-auto">
+                <AnchoredMenu
+                  anchorRef={aspectAnchorRef}
+                  open={showAspectMenu}
+                  className="w-full sm:w-60 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] p-1.5 shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-150 max-h-72 overflow-y-auto"
+                >
                   <div className="px-2 py-1 text-[11px] font-semibold text-[#666666] uppercase tracking-wider">
                     Proporções
                   </div>
@@ -2063,13 +2151,12 @@ export function PromptComposer({
                       )}
                     </button>
                   ))}
-                </div>
-              )}
+                </AnchoredMenu>
             </div>
 
             {/* Quality Selector Pill (Imagem) */}
             {mode === "image" && (
-              <div className="sm:relative">
+              <div ref={qualityAnchorRef}>
                 <button
                   type="button"
                   onClick={() => {
@@ -2087,8 +2174,11 @@ export function PromptComposer({
                 </button>
 
                 {/* Quality Dropdown */}
-                {showQualityMenu && (
-                  <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-52 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
+                  <AnchoredMenu
+                    anchorRef={qualityAnchorRef}
+                    open={showQualityMenu}
+                    className="w-full sm:w-52 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] p-1.5 shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-150"
+                  >
                     <div className="px-2 py-1 text-[11px] font-semibold text-[#666666] uppercase tracking-wider">
                       Resolução
                     </div>
@@ -2114,14 +2204,13 @@ export function PromptComposer({
                         <span className="text-[10px] text-[#8F8F8F]">{q.desc}</span>
                       </button>
                     ))}
-                  </div>
-                )}
+                  </AnchoredMenu>
               </div>
             )}
 
             {/* Video options (duration / resolution), from the model schema */}
             {mode === "video" && videoSpec && (
-              <div className="sm:relative">
+              <div ref={videoAnchorRef}>
                 <button
                   type="button"
                   onClick={() => {
@@ -2143,8 +2232,12 @@ export function PromptComposer({
                   <ChevronDown size={11} className="text-[#8F8F8F]" />
                 </button>
 
-                {showVideoMenu && effectiveModel && (
-                  <div className="absolute bottom-full left-0 right-0 sm:right-auto mb-2 w-full sm:w-60 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] p-2.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
+                {effectiveModel && (
+                  <AnchoredMenu
+                    anchorRef={videoAnchorRef}
+                    open={showVideoMenu}
+                    className="w-full sm:w-60 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] p-2.5 shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-150"
+                  >
                     {durationSpec && (
                       <div className="mb-2">
                         <div className="flex items-center justify-between px-0.5 pb-1 text-[11px] font-semibold text-[#666666] tracking-wider">
@@ -2210,7 +2303,7 @@ export function PromptComposer({
                         </div>
                       </div>
                     )}
-                  </div>
+                  </AnchoredMenu>
                 )}
               </div>
             )}
@@ -2267,7 +2360,7 @@ export function PromptComposer({
             onClick={() => handleSubmit()}
             disabled={!prompt.trim() || isGenerating || !effectiveModel}
             className={cn(
-              "flex flex-col items-center justify-center h-10 px-4 rounded-xl font-bold text-xs uppercase tracking-wider fire-button disabled:opacity-40 disabled:pointer-events-none select-none cursor-pointer w-full sm:w-auto sm:min-w-[170px]"
+              "flex flex-col items-center justify-center h-10 px-4 rounded-xl font-bold text-xs uppercase tracking-wider fire-button disabled:opacity-40 disabled:pointer-events-none select-none cursor-pointer w-full sm:w-auto sm:min-w-[170px] shrink-0 whitespace-nowrap"
             )}
             title={effectiveModel ? `Gera pela ${effectiveModel.creator}` : "Selecione um modelo"}
           >
