@@ -67,7 +67,7 @@ export function HomeView({
                     />
                   ) : (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={src} alt="" className="h-32 object-cover" />
+                    <img src={src} alt="" className="h-full w-full object-cover" />
                   )}
                   {item.type === "video" && (
                     <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/30 text-white">
