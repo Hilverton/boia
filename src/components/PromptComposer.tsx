@@ -95,6 +95,7 @@ import {
   shouldConsumeSkill,
 } from "@/lib/skill-apply";
 import { SkillPickerMenu } from "@/components/SkillPickerMenu";
+import { Tooltip } from "@/components/ui/tooltip";
 import {
   addHandles,
   applyMention,
@@ -2406,56 +2407,59 @@ export function PromptComposer({
             {!frameMode && (
               <>
                 {/* Uploads de referência: imagens, vídeos e áudio MP3 */}
-                <button
-                  type="button"
-                  onClick={() => setPicker("uploads")}
-                  className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#8F8F8F] hover:text-white hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/40 transition-all cursor-pointer"
-                  title="Abrir uploads (imagens, vídeos ou áudio MP3; ou cole imagens com Ctrl+V)"
-                >
-                  <Paperclip size={13} />
-                  <span className="hidden sm:inline">Uploads</span>
-                </button>
+                <Tooltip content="Uploads: anexe imagens, vídeos ou áudio MP3 (ou cole imagens com Ctrl+V)">
+                  <button
+                    type="button"
+                    onClick={() => setPicker("uploads")}
+                    className="flex items-center justify-center h-8 w-8 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-[#8F8F8F] hover:text-white hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/40 transition-all cursor-pointer"
+                    aria-label="Uploads de referência"
+                  >
+                    <Paperclip size={15} />
+                  </button>
+                </Tooltip>
 
                 {/* Elementos (@) */}
-                <button
-                  type="button"
-                  onClick={() => setPicker("elements")}
-                  className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#8F8F8F] hover:text-white hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/40 transition-all cursor-pointer"
-                  title="Citar personagem, local ou objeto"
-                >
-                  <AtSign size={13} />
-                  <span className="hidden sm:inline">Elementos</span>
-                </button>
+                <Tooltip content="Elementos: cite personagem, local ou objeto com @">
+                  <button
+                    type="button"
+                    onClick={() => setPicker("elements")}
+                    className="flex items-center justify-center h-8 w-8 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-[#8F8F8F] hover:text-white hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/40 transition-all cursor-pointer"
+                    aria-label="Citar elementos"
+                  >
+                    <AtSign size={15} />
+                  </button>
+                </Tooltip>
               </>
             )}
 
             {/* Skills (preset: prompt, modo e materiais) */}
-            <button
-              type="button"
-              onClick={() => {
-                // A skill still downloading: the menu stays closed until it ends.
-                if (applyingSkill) return;
-                const opening = !showSkillMenu;
-                setShowSkillMenu(opening);
-                setSlashDismissed(false);
-                setShowModelMenu(false);
-                setShowAspectMenu(false);
-                setShowQualityMenu(false);
-                setShowVideoMenu(false);
-                setShowVideoModeMenu(false);
-                if (opening) {
-                  setSkillHighlighted(0);
-                  ensureSkillsLoaded();
-                }
-              }}
-              disabled={applyingSkill}
-              className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#8F8F8F] hover:text-white hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/40 transition-all cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
-              title={applyingSkill ? "Aplicando a skill…" : "Aplicar uma skill"}
-              aria-expanded={showSkillMenu}
-            >
-              <WandSparkles size={13} />
-              <span className="hidden sm:inline">Skills</span>
-            </button>
+            <Tooltip content={applyingSkill ? "Aplicando a skill…" : "Skills: aplique um preset de prompt, modo e materiais"}>
+              <button
+                type="button"
+                onClick={() => {
+                  // A skill still downloading: the menu stays closed until it ends.
+                  if (applyingSkill) return;
+                  const opening = !showSkillMenu;
+                  setShowSkillMenu(opening);
+                  setSlashDismissed(false);
+                  setShowModelMenu(false);
+                  setShowAspectMenu(false);
+                  setShowQualityMenu(false);
+                  setShowVideoMenu(false);
+                  setShowVideoModeMenu(false);
+                  if (opening) {
+                    setSkillHighlighted(0);
+                    ensureSkillsLoaded();
+                  }
+                }}
+                aria-disabled={applyingSkill}
+                className="flex items-center justify-center h-8 w-8 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-[#8F8F8F] hover:text-white hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/40 transition-all cursor-pointer aria-disabled:opacity-40 aria-disabled:cursor-default aria-disabled:hover:text-[#8F8F8F] aria-disabled:hover:bg-[#333333]/70 aria-disabled:hover:border-[#4A4A4A]"
+                aria-label="Aplicar uma skill"
+                aria-expanded={showSkillMenu}
+              >
+                <WandSparkles size={15} />
+              </button>
+            </Tooltip>
 
             {/* Video input mode: references (images/videos) or first/last frame */}
             {mode === "video" && canUseFrames && (
