@@ -297,6 +297,7 @@ export async function POST(request: Request) {
           width,
           height,
           count,
+          ...(modelQuality === undefined ? {} : { modelQuality }),
           ...(referenceList.length > 0 ? { references: referenceList } : {}),
         },
         status: "generating" as const,

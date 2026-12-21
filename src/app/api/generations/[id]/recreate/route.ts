@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import * as z from "zod";
 
+import { POST as createImage } from "@/app/api/runware/generate/route";
 import { POST as createVideo } from "@/app/api/runware/video/route";
 import { requireUser } from "@/lib/dal";
 import { GENERATIONS_BUCKET } from "@/lib/generations";
@@ -40,10 +41,11 @@ function replayStorage(): ReplayStorage {
 }
 
 /**
- * Re-runs a finished video generation as it was sent. The body is built from the caller's own row
- * and handed to the video route's POST in-process, so that route's validation, rate limit, model
- * gate, charge and cleanup apply unchanged. Its answer is returned as it is: 202 with `{ generation }`
- * on success, or its own `{ error }`.
+ * Re-runs a finished image or video generation as it was sent. The body is built from the caller's own
+ * row and handed in-process to the POST of the route that made it (the generate route for an image, the
+ * video route for a video), so that route's validation, rate limit, model gate, charge and cleanup apply
+ * unchanged. Its answer is returned as it is: on success 202 with that route's body (`{ generations }`
+ * for an image, `{ generation }` for a video), or its own `{ error }`.
  */
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -54,7 +56,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     return jsonError("Dados de geração inválidos.", 415);
   }
 
-  // Cheap guard before the Storage downloads; the video route applies its own limit after this.
+  // Cheap guard before the Storage downloads; the replayed route applies its own limit after this.
   const limited = rateLimit({ key: `recreate:${user.userId}`, limit: 12, windowMs: 60_000 });
   if (!limited.ok) {
     return NextResponse.json(
@@ -89,12 +91,16 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   });
   if (!built.ok) return jsonError(built.error, built.status);
 
-  // The video route takes the caller from the session of the current request (requireUser reads the
+  // The replayed route takes the caller from the session of the current request (requireUser reads the
   // cookies, not this header). The cookie is forwarded anyway so the call carries what a browser's would.
   const headers: Record<string, string> = { "content-type": "application/json" };
   const cookie = request.headers.get("cookie");
   if (cookie) headers.cookie = cookie;
-  const videoRequest = new Request(new URL("/api/runware/video", request.url), {
+  const replay =
+    built.target === "image"
+      ? { path: "/api/runware/generate", post: createImage }
+      : { path: "/api/runware/video", post: createVideo };
+  const replayRequest = new Request(new URL(replay.path, request.url), {
     method: "POST",
     headers,
     body: JSON.stringify(built.body),
@@ -102,16 +108,16 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
 
   let response: Response;
   try {
-    response = await createVideo(videoRequest);
+    response = await replay.post(replayRequest);
   } catch (error) {
     // The copies are left in place on a throw: it can come after Runware accepted the task, and the
     // task may still read them. Unreferenced copies are what the orphan cleanup removes.
-    logError("recreate: video route failed", error);
+    logError(`recreate: ${built.target} route failed`, error);
     return jsonError("Falha na geração.", 500);
   }
 
-  // 202 means the video route accepted the task, or could not tell whether it did: the copies stay.
-  // Any other answer means nothing was dispatched, so the copies go.
+  // 202 means the replayed route accepted the task, or could not tell whether it did: the copies stay.
+  // Any other answer means nothing was dispatched, so the copies go. An image replay has none.
   if (response.status !== 202) await discardReplayCopies(storage, built.copies);
   return response;
 }

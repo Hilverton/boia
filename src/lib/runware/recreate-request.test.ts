@@ -12,10 +12,12 @@ import {
   RECREATE_COPY_ERROR,
   RECREATE_INSUFFICIENT_ERROR,
   RECREATE_NOT_READY_ERROR,
-  RECREATE_NOT_VIDEO_ERROR,
   RECREATE_READ_ERROR,
+  RECREATE_UNSUPPORTED_TYPE_ERROR,
+  type RecreatePlanResult,
   type RecreateSource,
   type ReplayStorage,
+  type VideoReplayPlan,
 } from "./recreate-request.ts";
 
 const USER = "5f0c6a2e-1b7d-4c1a-9e2b-3d4f5a6b7c8d";
@@ -54,6 +56,28 @@ function videoRow(params: unknown, overrides: Partial<RecreateSource> = {}): Rec
     params,
     ...overrides,
   };
+}
+
+function imageRow(params: unknown, overrides: Partial<RecreateSource> = {}): RecreateSource {
+  return {
+    type: "image",
+    status: "ready",
+    prompt: PROMPT,
+    negative_prompt: null,
+    model_key: MODEL,
+    aspect_ratio: "16:9",
+    project_id: PROJECT,
+    quality: "2K",
+    params,
+    ...overrides,
+  };
+}
+
+/** The video plan of a row that must plan; fails the test when it refuses or plans an image. */
+function videoPlanOf(planned: RecreatePlanResult): VideoReplayPlan {
+  assert.equal(planned.ok, true);
+  if (!planned.ok || planned.plan.kind !== "video") throw new Error("a video plan is expected");
+  return planned.plan;
 }
 
 function dataUrl(mime: string, bytes: Uint8Array): string {
@@ -146,6 +170,7 @@ test("buildRecreateRequest: attachments, frames, audio and video references beco
   assert.equal(built.ok, true);
   if (!built.ok) return;
   const body = built.body;
+  assert.equal(built.target, "video");
 
   assert.equal(body.modelId, MODEL);
   assert.equal(body.prompt, PROMPT, "the prompt is replayed raw, with its @handles");
@@ -266,18 +291,18 @@ test("imageMimeFromPath: png, jpeg and webp only, read from the extension", () =
   assert.equal(imageMimeFromPath("u.png/references/a"), null);
 });
 
-test("planRecreate: a video row that is not video is refused, and nothing is read", async () => {
-  for (const type of ["image", "audio", ""]) {
+test("planRecreate: a row that is neither video nor image is refused, and nothing is read", async () => {
+  for (const type of ["audio", "", "text"]) {
     const planned = planRecreate(videoRow({}, { type }), USER);
-    assert.deepEqual(planned, { ok: false, status: 422, error: RECREATE_NOT_VIDEO_ERROR });
+    assert.deepEqual(planned, { ok: false, status: 422, error: RECREATE_UNSUPPORTED_TYPE_ERROR });
   }
   const { storage, calls } = fakeStorage([]);
   const built = await buildRecreateRequest({
-    row: videoRow({}, { type: "image" }),
+    row: videoRow({}, { type: "audio" }),
     userId: USER,
     storage,
   });
-  assert.deepEqual(built, { ok: false, status: 422, error: RECREATE_NOT_VIDEO_ERROR });
+  assert.deepEqual(built, { ok: false, status: 422, error: RECREATE_UNSUPPORTED_TYPE_ERROR });
   assert.equal(untouched(calls), true);
 });
 
@@ -309,23 +334,19 @@ test("planRecreate: a row missing a field the video request needs is refused as 
 });
 
 test("planRecreate: a missing duration is left to the model default; resolution falls back to quality", () => {
-  const withoutDuration = planRecreate(videoRow({ resolution: "1080p" }, { quality: "720p" }), USER);
-  assert.equal(withoutDuration.ok, true);
-  if (!withoutDuration.ok) return;
-  assert.equal("duration" in withoutDuration.plan.fields, false);
-  assert.equal(withoutDuration.plan.fields.resolution, "1080p");
+  const withoutDuration = videoPlanOf(
+    planRecreate(videoRow({ resolution: "1080p" }, { quality: "720p" }), USER),
+  );
+  assert.equal("duration" in withoutDuration.fields, false);
+  assert.equal(withoutDuration.fields.resolution, "1080p");
 
-  const fromQuality = planRecreate(videoRow({}, { quality: "720p" }), USER);
-  assert.equal(fromQuality.ok, true);
-  if (!fromQuality.ok) return;
-  assert.equal("duration" in fromQuality.plan.fields, false);
-  assert.equal(fromQuality.plan.fields.resolution, "720p");
+  const fromQuality = videoPlanOf(planRecreate(videoRow({}, { quality: "720p" }), USER));
+  assert.equal("duration" in fromQuality.fields, false);
+  assert.equal(fromQuality.fields.resolution, "720p");
 
-  const bare = planRecreate(videoRow({ duration: "5" }), USER);
-  assert.equal(bare.ok, true);
-  if (!bare.ok) return;
-  assert.equal("duration" in bare.plan.fields, false, "a non-number duration is not sent");
-  assert.equal("resolution" in bare.plan.fields, false);
+  const bare = videoPlanOf(planRecreate(videoRow({ duration: "5" }), USER));
+  assert.equal("duration" in bare.fields, false, "a non-number duration is not sent");
+  assert.equal("resolution" in bare.fields, false);
 });
 
 test("planRecreate: a legacy row with no params replays from its columns alone", async () => {
@@ -471,4 +492,217 @@ test("discardReplayCopies: removes the copies it is given and never throws", asy
     },
   };
   await assert.doesNotReject(discardReplayCopies(failing, [`${USER}/references/y.mp3`]));
+});
+
+/** The generate body of an image row, read from a storage that holds nothing. */
+async function imageBody(row: RecreateSource): Promise<Record<string, unknown>> {
+  const built = await buildRecreateRequest({ row, userId: USER, storage: fakeStorage([]).storage });
+  assert.equal(built.ok, true);
+  if (!built.ok) throw new Error("an image body is expected");
+  return built.body;
+}
+
+test("buildRecreateRequest: an image row becomes the generate body: one image, its attachments in order, no frames or audio", async () => {
+  const element = `${OTHER}/element-1/front.png`;
+  const a1 = attachmentPath("png");
+  const a2 = attachmentPath("webp");
+  const labelledAsFrame = attachmentPath("jpg");
+  const row = imageRow(
+    {
+      width: 1024,
+      height: 1024,
+      count: 4,
+      modelQuality: "hd",
+      references: [
+        ref("@Herói", "image", "element", element),
+        ref("Anexo 1", "image", "attachment", a1),
+        ref("Anexo 2", "image", "attachment", a2),
+        ref("Primeiro quadro", "image", "attachment", labelledAsFrame),
+      ],
+    },
+    { quality: "2K", negative_prompt: "sem texto" },
+  );
+  const { storage, calls, objects } = fakeStorage([
+    [a1, PNG],
+    [a2, WEBP],
+    [labelledAsFrame, JPG],
+  ]);
+
+  const built = await buildRecreateRequest({ row, userId: USER, storage });
+  assert.equal(built.ok, true);
+  if (!built.ok) return;
+  assert.equal(built.target, "image");
+  assert.deepEqual(built.body, {
+    modelId: MODEL,
+    prompt: PROMPT,
+    projectId: PROJECT,
+    aspectRatio: "16:9",
+    count: 1,
+    ignoreMissing: false,
+    negativePrompt: "sem texto",
+    quality: "2K",
+    modelQuality: "hd",
+    attachments: [
+      dataUrl("image/png", PNG),
+      dataUrl("image/webp", WEBP),
+      dataUrl("image/jpeg", JPG),
+    ],
+  });
+  assert.deepEqual(built.copies, [], "an image replay has no copies");
+  assert.deepEqual(calls.copy, [], "an image replay copies nothing");
+  assert.deepEqual(calls.remove, []);
+  assert.deepEqual(new Set(calls.download), new Set([a1, a2, labelledAsFrame]));
+  assert.equal(calls.exists.includes(element), false, "element objects are never checked");
+  assert.equal(objects.size, 3, "no object is added to Storage");
+});
+
+test("buildRecreateRequest: an image's element references are skipped and their objects never read", async () => {
+  const row = imageRow({
+    references: [ref("@Herói", "image", "element", `${OTHER}/element-9/front.png`)],
+  });
+  const { storage, calls } = fakeStorage([]);
+
+  const built = await buildRecreateRequest({ row, userId: USER, storage });
+  assert.equal(built.ok, true);
+  if (!built.ok) return;
+  assert.equal(built.target, "image");
+  assert.equal("attachments" in built.body, false);
+  assert.equal(untouched(calls), true);
+});
+
+test("planRecreate: an image's foreign, malformed or non-image attachment path refuses before any Storage call", async () => {
+  const hostile = [
+    `${OTHER}/references/${randomUUID()}.png`,
+    `${USER}/../${OTHER}/references/${randomUUID()}.png`,
+    `${USER}/references/../../${OTHER}/x.png`,
+    `${USER}x/references/${randomUUID()}.png`,
+    `${USER}/`,
+    `${USER}\\references\\${randomUUID()}.png`,
+    `/${USER}/references/${randomUUID()}.png`,
+    `${USER}/references/${randomUUID()}.gif`,
+    `${USER}/references/clip.mp3`,
+  ];
+  for (const path of hostile) {
+    const row = imageRow({ references: [ref("Anexo 1", "image", "attachment", path)] });
+    assert.deepEqual(
+      planRecreate(row, USER),
+      { ok: false, status: 422, error: RECREATE_INSUFFICIENT_ERROR },
+      path,
+    );
+
+    const { storage, calls } = fakeStorage([[path, PNG]]);
+    const built = await buildRecreateRequest({ row, userId: USER, storage });
+    assert.deepEqual(built, { ok: false, status: 422, error: RECREATE_INSUFFICIENT_ERROR }, path);
+    assert.equal(untouched(calls), true, `no Storage call for ${path}`);
+  }
+});
+
+test("buildRecreateRequest: an image's quality is sent only when it is 1K, 2K or 4K; a batch replays as one image", async () => {
+  for (const quality of ["1K", "2K", "4K"]) {
+    const body = await imageBody(imageRow({ count: 4 }, { quality }));
+    assert.equal(body.quality, quality);
+    assert.equal(body.count, 1, "each row of a batch is one image");
+  }
+  for (const quality of ["720p", "", null]) {
+    const body = await imageBody(imageRow({}, { quality }));
+    assert.equal("quality" in body, false, `quality ${JSON.stringify(quality)} is omitted`);
+  }
+});
+
+test("buildRecreateRequest: a legacy image row with no params replays from its columns alone", async () => {
+  for (const params of [null, undefined, "legado", []]) {
+    const { storage, calls } = fakeStorage([]);
+    const built = await buildRecreateRequest({
+      row: imageRow(params, { quality: "1K" }),
+      userId: USER,
+      storage,
+    });
+    assert.equal(built.ok, true, `params ${JSON.stringify(params)}`);
+    if (!built.ok) continue;
+    assert.equal(built.target, "image");
+    assert.deepEqual(built.body, {
+      modelId: MODEL,
+      prompt: PROMPT,
+      projectId: PROJECT,
+      aspectRatio: "16:9",
+      count: 1,
+      ignoreMissing: false,
+      quality: "1K",
+    });
+    assert.deepEqual(built.copies, []);
+    assert.equal(untouched(calls), true);
+  }
+});
+
+test("buildRecreateRequest: an image's modelQuality is replayed only when stored as a non-empty string", async () => {
+  assert.equal((await imageBody(imageRow({ modelQuality: "hd" }))).modelQuality, "hd");
+  for (const modelQuality of [5, "   ", "", null, ["hd"]]) {
+    const body = await imageBody(imageRow({ modelQuality }));
+    assert.equal("modelQuality" in body, false, JSON.stringify(modelQuality));
+  }
+  assert.equal("modelQuality" in (await imageBody(imageRow({}))), false, "absent: model default");
+});
+
+test("buildRecreateRequest: the negative prompt of an image is replayed when stored and omitted when not", async () => {
+  assert.equal((await imageBody(imageRow({}, { negative_prompt: "sem texto" }))).negativePrompt, "sem texto");
+  assert.equal("negativePrompt" in (await imageBody(imageRow({}, { negative_prompt: null }))), false);
+});
+
+test("planRecreate: an image row is refused unless ready, and when a field the generate request needs is missing", () => {
+  for (const status of ["generating", "failed", "pending"]) {
+    assert.deepEqual(planRecreate(imageRow({}, { status }), USER), {
+      ok: false,
+      status: 422,
+      error: RECREATE_NOT_READY_ERROR,
+    });
+  }
+  const broken: Array<Partial<RecreateSource>> = [
+    { model_key: null },
+    { prompt: "   " },
+    { aspect_ratio: null },
+    { project_id: null },
+  ];
+  for (const overrides of broken) {
+    assert.deepEqual(planRecreate(imageRow({}, overrides), USER), {
+      ok: false,
+      status: 422,
+      error: RECREATE_INSUFFICIENT_ERROR,
+    });
+  }
+});
+
+test("buildRecreateRequest: an image whose attachment is gone refuses with no download; a failed read refuses with no copy", async () => {
+  const gone = attachmentPath("png");
+  const missing = fakeStorage([]);
+  const refusedMissing = await buildRecreateRequest({
+    row: imageRow({ references: [ref("Anexo 1", "image", "attachment", gone)] }),
+    userId: USER,
+    storage: missing.storage,
+  });
+  assert.deepEqual(refusedMissing, { ok: false, status: 422, error: RECREATE_INSUFFICIENT_ERROR });
+  assert.deepEqual(missing.calls.download, []);
+
+  const first = attachmentPath("png");
+  const second = attachmentPath("webp");
+  const failing = fakeStorage(
+    [
+      [first, PNG],
+      [second, WEBP],
+    ],
+    { failDownload: first },
+  );
+  const refusedRead = await buildRecreateRequest({
+    row: imageRow({
+      references: [
+        ref("Anexo 1", "image", "attachment", first),
+        ref("Anexo 2", "image", "attachment", second),
+      ],
+    }),
+    userId: USER,
+    storage: failing.storage,
+  });
+  assert.deepEqual(refusedRead, { ok: false, status: 500, error: RECREATE_READ_ERROR });
+  assert.deepEqual(failing.calls.copy, []);
+  assert.deepEqual(failing.calls.remove, []);
+  assert.equal(failing.objects.size, 2);
 });

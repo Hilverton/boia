@@ -126,6 +126,10 @@ function DetailView({
 
   const mediaUrl = item.type === "video" ? item.videoUrl : item.imageUrl;
   const isLongPrompt = item.prompt.length > 220;
+  // "Recriar" re-sends a finished image or video; a row still generating or failed cannot be re-sent.
+  const canRecreate =
+    (item.type === "image" || item.type === "video") &&
+    item.status === "ready";
 
   const handleCopyPrompt = () => {
     void navigator.clipboard.writeText(item.prompt);
@@ -361,8 +365,7 @@ function DetailView({
 
         {/* Actions */}
         <div className="mt-auto grid grid-cols-[1fr_auto_auto] gap-2 pt-2">
-          {/* Only a finished video can be re-sent; image rows do not offer it yet. */}
-          {item.type === "video" && item.status === "ready" && (
+          {canRecreate && (
             <button
               type="button"
               onClick={() => {

@@ -1,15 +1,18 @@
-// "Recriar": the video request a finished generation is replayed with. The recreate route loads the
-// caller's row, builds the body here and hands it to the video route's POST in-process, so validation,
-// rate limit, model gate, charge and cleanup all stay in that one handler.
+// "Recriar": the request a finished generation is replayed with. The recreate route loads the caller's
+// row, builds the body here and hands it to the POST of the route that made the row (the video route for
+// a video, the generate route for an image) in-process, so validation, rate limit, model gate, charge and
+// cleanup all stay in that handler.
 //
-// Nothing here needs Supabase: Storage is injected (ReplayStorage) and the only "@/" import is
+// Nothing here needs Supabase: Storage is injected (ReplayStorage) and the only "@/" imports are
 // type-only, so `node --test` loads this file the way it loads audio-references.ts.
+
+import type { ModelQuality } from "@/types";
 
 import { logError } from "../safe-log.ts";
 import { ownsAudioPaths } from "./audio-references.ts";
 import { frameImageLabel } from "./frame-images.ts";
 
-export const RECREATE_NOT_VIDEO_ERROR = "Só é possível recriar gerações de vídeo.";
+export const RECREATE_UNSUPPORTED_TYPE_ERROR = "Só é possível recriar gerações de imagem ou vídeo.";
 export const RECREATE_NOT_READY_ERROR = "Só é possível recriar gerações prontas.";
 export const RECREATE_INSUFFICIENT_ERROR = "Esta geração não pode ser recriada.";
 export const RECREATE_LOOKUP_ERROR = "Não foi possível verificar os anexos da geração.";
@@ -52,8 +55,22 @@ export interface ReplayFields {
   referenceVideoIds?: string[];
 }
 
-/** What a replay needs from Storage, decided from the row before any object is read. */
-export interface ReplayPlan {
+/** The fields of the image request that come straight from the stored row. */
+export interface ImageReplayFields {
+  modelId: string;
+  prompt: string;
+  negativePrompt?: string;
+  projectId: string;
+  aspectRatio: string;
+  /** The `quality` column, when it is one of the generate route's values; omitted otherwise. */
+  quality?: ModelQuality;
+  /** `params.modelQuality`, when the original request had one. */
+  modelQuality?: string;
+}
+
+/** What a video replay needs from Storage, decided from the row before any object is read. */
+export interface VideoReplayPlan {
+  kind: "video";
   fields: ReplayFields;
   /** Image attachments ("Anexo N"), in the order they were sent. */
   attachmentPaths: string[];
@@ -63,6 +80,15 @@ export interface ReplayPlan {
   audioPaths: string[];
 }
 
+/** What an image replay needs from Storage: the caller's attachments, in the order they were sent. */
+export interface ImageReplayPlan {
+  kind: "image";
+  fields: ImageReplayFields;
+  attachmentPaths: string[];
+}
+
+export type ReplayPlan = VideoReplayPlan | ImageReplayPlan;
+
 export interface RecreateRefusal {
   ok: false;
   status: number;
@@ -71,8 +97,11 @@ export interface RecreateRefusal {
 
 export type RecreatePlanResult = { ok: true; plan: ReplayPlan } | RecreateRefusal;
 
+/** The route an accepted replay is handed to: the video route, or the generate route for an image. */
+export type RecreateTarget = "video" | "image";
+
 export type RecreateBuild =
-  | { ok: true; body: Record<string, unknown>; copies: string[] }
+  | { ok: true; target: RecreateTarget; body: Record<string, unknown>; copies: string[] }
   | RecreateRefusal;
 
 const IMAGE_MIME_BY_EXTENSION = new Map<string, string>([
@@ -81,6 +110,9 @@ const IMAGE_MIME_BY_EXTENSION = new Map<string, string>([
   ["jpeg", "image/jpeg"],
   ["webp", "image/webp"],
 ]);
+
+/** The `quality` values the generate route accepts. */
+const IMAGE_QUALITIES: readonly ModelQuality[] = ["1K", "2K", "4K"];
 
 /** MIME type of a stored image, from its file extension; null for anything but png, jpeg and webp. */
 export function imageMimeFromPath(path: string): string | null {
@@ -127,7 +159,7 @@ function paramsRecord(params: unknown): Record<string, unknown> {
  * the whole replay rather than dropping it.
  */
 export function planRecreate(row: RecreateSource, userId: string): RecreatePlanResult {
-  if (row.type !== "video") return refuse(RECREATE_NOT_VIDEO_ERROR);
+  if (row.type !== "video" && row.type !== "image") return refuse(RECREATE_UNSUPPORTED_TYPE_ERROR);
   if (row.status !== "ready") return refuse(RECREATE_NOT_READY_ERROR);
 
   const modelId = nonEmptyString(row.model_key);
@@ -139,6 +171,10 @@ export function planRecreate(row: RecreateSource, userId: string): RecreatePlanR
   }
 
   const params = paramsRecord(row.params);
+  if (row.type === "image") {
+    return planImageRecreate(row, userId, { modelId, prompt, aspectRatio, projectId }, params);
+  }
+
   const storedDuration = params.duration;
   const duration =
     typeof storedDuration === "number" && Number.isInteger(storedDuration)
@@ -199,6 +235,7 @@ export function planRecreate(row: RecreateSource, userId: string): RecreatePlanR
   return {
     ok: true,
     plan: {
+      kind: "video",
       fields: {
         modelId,
         prompt,
@@ -213,6 +250,72 @@ export function planRecreate(row: RecreateSource, userId: string): RecreatePlanR
       framePaths,
       audioPaths,
     },
+  };
+}
+
+/**
+ * Decides what an image replay sends from one row. Only the caller's own image attachments are replayed,
+ * in the order they were sent: an image has no frames and no audio. Element references are skipped, as
+ * for a video. Every path is checked before any Storage call.
+ */
+function planImageRecreate(
+  row: RecreateSource,
+  userId: string,
+  common: { modelId: string; prompt: string; aspectRatio: string; projectId: string },
+  params: Record<string, unknown>,
+): RecreatePlanResult {
+  const attachmentPaths: string[] = [];
+  const references: unknown[] = Array.isArray(params.references) ? params.references : [];
+  for (const entry of references) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const reference = entry as Record<string, unknown>;
+    if (reference.origin !== "attachment" || reference.kind !== "image") continue;
+
+    const path = reference.path;
+    if (!isOwnStoragePath(userId, path) || imageMimeFromPath(path) === null) {
+      return refuse(RECREATE_INSUFFICIENT_ERROR);
+    }
+    attachmentPaths.push(path);
+  }
+
+  const negativePrompt = nonEmptyString(row.negative_prompt);
+  const quality = IMAGE_QUALITIES.find((value) => value === row.quality);
+  const modelQuality = nonEmptyString(params.modelQuality);
+  return {
+    ok: true,
+    plan: {
+      kind: "image",
+      fields: {
+        ...common,
+        ...(negativePrompt !== undefined ? { negativePrompt } : {}),
+        ...(quality !== undefined ? { quality } : {}),
+        ...(modelQuality !== undefined ? { modelQuality } : {}),
+      },
+      attachmentPaths,
+    },
+  };
+}
+
+/**
+ * The JSON body the generate route takes for one image: the row's fields, `count` 1 (each row of a batch
+ * is one image) and the caller's attachments as data URLs. Element references are not sent: the route
+ * re-resolves the `@handles` of the prompt.
+ */
+export function imageRequestBody(
+  fields: ImageReplayFields,
+  attachments: string[],
+): Record<string, unknown> {
+  return {
+    modelId: fields.modelId,
+    prompt: fields.prompt,
+    projectId: fields.projectId,
+    aspectRatio: fields.aspectRatio,
+    count: 1,
+    ignoreMissing: false,
+    ...(fields.negativePrompt !== undefined ? { negativePrompt: fields.negativePrompt } : {}),
+    ...(fields.quality !== undefined ? { quality: fields.quality } : {}),
+    ...(fields.modelQuality !== undefined ? { modelQuality: fields.modelQuality } : {}),
+    ...(attachments.length > 0 ? { attachments } : {}),
   };
 }
 
@@ -262,11 +365,43 @@ export async function discardReplayCopies(storage: ReplayStorage, copies: string
 }
 
 /**
+ * Checks that every stored attachment of an image is still there and reads the images back as data
+ * URLs. An image replay creates no Storage object, so there is nothing to copy or to clean up.
+ */
+async function buildImageReplay(
+  plan: ImageReplayPlan,
+  storage: ReplayStorage,
+): Promise<RecreateBuild> {
+  try {
+    const found = await Promise.all(plan.attachmentPaths.map((path) => storage.exists(path)));
+    if (found.some((entry) => !entry.data)) return refuse(RECREATE_INSUFFICIENT_ERROR);
+  } catch (error) {
+    logError("recreate: storage lookup failed", error);
+    return refuse(RECREATE_LOOKUP_ERROR, 500);
+  }
+
+  let attachments: string[];
+  try {
+    attachments = await Promise.all(plan.attachmentPaths.map((path) => imageDataUrl(storage, path)));
+  } catch (error) {
+    logError("recreate: attachment read failed", error);
+    return refuse(RECREATE_READ_ERROR, 500);
+  }
+
+  return {
+    ok: true,
+    target: "image",
+    body: imageRequestBody(plan.fields, attachments),
+    copies: [],
+  };
+}
+
+/**
  * Plans the replay, checks that every stored object is still there, reads the images back as data
  * URLs and copies each audio object to a new `<userId>/references/<uuid>.mp3`. Refusals come before
  * any copy. A failed copy removes the copies already made, so nothing is left behind on failure.
- * On success the caller owns `copies`: it keeps them when the video route accepts the task and
- * discards them otherwise.
+ * On success the caller owns `copies`: it keeps them when the replayed route accepts the task and
+ * discards them otherwise. An image replay has no copies.
  */
 export async function buildRecreateRequest(input: {
   row: RecreateSource;
@@ -275,8 +410,11 @@ export async function buildRecreateRequest(input: {
 }): Promise<RecreateBuild> {
   const planned = planRecreate(input.row, input.userId);
   if (!planned.ok) return planned;
-  const { fields, attachmentPaths, framePaths, audioPaths } = planned.plan;
+  const plan = planned.plan;
   const { storage, userId } = input;
+
+  if (plan.kind === "image") return buildImageReplay(plan, storage);
+  const { fields, attachmentPaths, framePaths, audioPaths } = plan;
 
   try {
     const found = await Promise.all(
@@ -314,6 +452,7 @@ export async function buildRecreateRequest(input: {
 
   return {
     ok: true,
+    target: "video",
     body: videoRequestBody(fields, {
       attachments,
       frameImages,

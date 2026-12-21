@@ -644,6 +644,50 @@ export function StudioApp() {
     ? generations.filter((g) => g.projectId === activeProjectId)
     : generations;
 
+  // The answer of an image request is the same for a new image and for a recreate: the server saved one
+  // "generating" row per image, which joins the gallery and is then followed by the polling effect. A
+  // failed answer shows its message in the error banner. The rows count toward the project they belong to.
+  const receiveImageResponse = async (
+    response: Response,
+    projectId: string | undefined,
+  ) => {
+    const data = (await response.json().catch(() => null)) as {
+      error?: unknown;
+      detail?: unknown;
+      generations?: GenerationItem[];
+    } | null;
+
+    if (!response.ok || !data || !Array.isArray(data.generations)) {
+      const base =
+        typeof data?.error === "string"
+          ? data.error
+          : "Não foi possível gerar a imagem.";
+      const detail =
+        typeof data?.detail === "string" && data.detail
+          ? ` ${data.detail}`
+          : "";
+      setGenerateError(`${base}${detail}`);
+      return;
+    }
+
+    // The server saved one "generating" row per image; the polling effect follows them.
+    const created = data.generations;
+    setGenerations((prev) => [...created, ...prev]);
+    if (projectId) {
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === projectId
+            ? {
+                ...p,
+                itemsCount: p.itemsCount + created.length,
+                updatedAt: new Date().toISOString(),
+              }
+            : p,
+        ),
+      );
+    }
+  };
+
   // Real image generation through the server route (the key never reaches the browser).
   const generateImage = async (
     promptText: string,
@@ -696,39 +740,7 @@ export function StudioApp() {
           ...(negativePrompt ? { negativePrompt } : {}),
         }),
       });
-      const data = (await response.json().catch(() => null)) as {
-        error?: unknown;
-        detail?: unknown;
-        generations?: GenerationItem[];
-      } | null;
-
-      if (!response.ok || !data || !Array.isArray(data.generations)) {
-        const base =
-          typeof data?.error === "string"
-            ? data.error
-            : "Não foi possível gerar a imagem.";
-        const detail =
-          typeof data?.detail === "string" && data.detail
-            ? ` ${data.detail}`
-            : "";
-        setGenerateError(`${base}${detail}`);
-        return;
-      }
-
-      // The server saved one "generating" row per image; the polling effect follows them.
-      const created = data.generations;
-      setGenerations((prev) => [...created, ...prev]);
-      setProjects((prev) =>
-        prev.map((p) =>
-          p.id === targetProjectId
-            ? {
-                ...p,
-                itemsCount: p.itemsCount + created.length,
-                updatedAt: new Date().toISOString(),
-              }
-            : p,
-        ),
-      );
+      await receiveImageResponse(response, targetProjectId);
     } catch {
       setGenerateError("Não foi possível gerar a imagem.");
     } finally {
@@ -1065,20 +1077,29 @@ export function StudioApp() {
         : currentProjectGenerations
   ).filter((g) => !g.pending && g.status === "ready");
 
-  // "Recriar" on a ready video: the server re-sends the item's whole generation as a new row. The
-  // composer and the active tab stay as they are; the row joins the item's own project.
+  // "Recriar" on a ready image or video: the server re-sends the item's whole generation as a new row.
+  // The composer and the active tab stay as they are; the row joins the item's own project.
   const handleRemix = async (item: GenerationItem) => {
     if (recreatingIdsRef.current.has(item.id)) return;
     recreatingIdsRef.current.add(item.id);
     setGenerateError(null);
+    const isImage = item.type === "image";
     try {
       const response = await fetch(`/api/generations/${item.id}/recreate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
       });
-      await receiveVideoResponse(response, item.projectId);
+      if (isImage) {
+        await receiveImageResponse(response, item.projectId);
+      } else {
+        await receiveVideoResponse(response, item.projectId);
+      }
     } catch {
-      setGenerateError("Não foi possível gerar o vídeo.");
+      setGenerateError(
+        isImage
+          ? "Não foi possível gerar a imagem."
+          : "Não foi possível gerar o vídeo.",
+      );
     } finally {
       recreatingIdsRef.current.delete(item.id);
     }
