@@ -136,6 +136,8 @@ export function StudioApp() {
 
   // Projects & Elements state
   const [projects, setProjects] = useState<ProjectItem[]>([]);
+  // True until the first load finishes, so the home shelf shows a skeleton instead of "0 projetos".
+  const [homeLoading, setHomeLoading] = useState(true);
   // The open project lives in the URL (/projetos/<id>); history.pushState keeps this page mounted.
   const pathname = usePathname();
   const activeProjectId = projectIdFromPath(pathname);
@@ -217,6 +219,8 @@ export function StudioApp() {
         }
       } catch {
         // Offline or unauthenticated: the lists stay empty.
+      } finally {
+        if (!cancelled) setHomeLoading(false);
       }
     }
 
@@ -1299,6 +1303,7 @@ export function StudioApp() {
           <HomeView
             projects={projects}
             generations={generations}
+            loading={homeLoading}
             onSelectProject={handleSelectProject}
             onCreateProject={() => setIsNewProjectModalOpen(true)}
             onSelectGeneration={handleOpenItem}
