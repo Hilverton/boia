@@ -1,7 +1,6 @@
 "use client";
 
 import { Play } from "lucide-react";
-import Image from "next/image";
 import React from "react";
 
 import { ProjectGrid } from "@/components/ProjectGrid";
@@ -33,7 +32,7 @@ export function HomeView({
   // The strip shows what the user made last; failures have nothing to show.
   const recent = generations
     .filter((item) => item.status === "ready" && !item.pending)
-    .slice(0, 4);
+    .slice(0, 3);
 
   return (
     <div className="flex min-w-0 flex-col gap-10">
@@ -67,14 +66,8 @@ export function HomeView({
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <Image
-                      src={src}
-                      alt=""
-                      fill
-                      quality={100}
-                      sizes="120px"
-                      className="object-cover"
-                    />
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={src} alt="" className="h-32 object-cover" />
                   )}
                   {item.type === "video" && (
                     <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/30 text-white">
