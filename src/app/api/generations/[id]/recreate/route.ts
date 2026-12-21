@@ -1,0 +1,117 @@
+import { NextResponse } from "next/server";
+import * as z from "zod";
+
+import { POST as createVideo } from "@/app/api/runware/video/route";
+import { requireUser } from "@/lib/dal";
+import { GENERATIONS_BUCKET } from "@/lib/generations";
+import {
+  buildRecreateRequest,
+  discardReplayCopies,
+  type RecreateSource,
+  type ReplayStorage,
+} from "@/lib/runware/recreate-request";
+import { rateLimit } from "@/lib/rate-limit";
+import { removeReferenceObjects } from "@/lib/runware/reference-storage";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { logError } from "@/lib/safe-log";
+
+export const maxDuration = 120;
+
+const NO_STORE = { "Cache-Control": "private, no-store" };
+const COLUMNS =
+  "id, type, status, prompt, negative_prompt, model_key, aspect_ratio, quality, project_id, params";
+
+function jsonError(error: string, status: number) {
+  return NextResponse.json({ error }, { status, headers: NO_STORE });
+}
+
+/** The caller's `generations` bucket, as the replay reads and copies it. */
+function replayStorage(): ReplayStorage {
+  const bucket = createAdminClient().storage.from(GENERATIONS_BUCKET);
+  return {
+    exists: (path) => bucket.exists(path),
+    download: async (path) => {
+      const { data, error } = await bucket.download(path);
+      return { data, error };
+    },
+    copy: (fromPath, toPath) => bucket.copy(fromPath, toPath),
+    remove: (paths) => removeReferenceObjects(paths),
+  };
+}
+
+/**
+ * Re-runs a finished video generation as it was sent. The body is built from the caller's own row
+ * and handed to the video route's POST in-process, so that route's validation, rate limit, model
+ * gate, charge and cleanup apply unchanged. Its answer is returned as it is: 202 with `{ generation }`
+ * on success, or its own `{ error }`.
+ */
+export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
+  const user = await requireUser();
+  if (!user) return jsonError("Não autenticado.", 401);
+
+  // Requiring JSON forces a CORS preflight on a cross-site caller, like the sibling routes.
+  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+    return jsonError("Dados de geração inválidos.", 415);
+  }
+
+  // Cheap guard before the Storage downloads; the video route applies its own limit after this.
+  const limited = rateLimit({ key: `recreate:${user.userId}`, limit: 12, windowMs: 60_000 });
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: "Muitas gerações em pouco tempo. Tente novamente em instantes." },
+      {
+        status: 429,
+        headers: { ...NO_STORE, "Retry-After": String(limited.retryAfterS) },
+      },
+    );
+  }
+
+  const { id } = await ctx.params;
+  if (!z.uuid().safeParse(id).success) return jsonError("Geração inválida.", 400);
+
+  const { data, error } = await createAdminClient()
+    .from("generations")
+    .select(COLUMNS)
+    .eq("id", id)
+    .eq("user_id", user.userId)
+    .maybeSingle();
+  if (error) {
+    logError("recreate: load failed", error);
+    return jsonError("Não foi possível carregar a geração.", 500);
+  }
+  if (!data) return jsonError("Geração não encontrada.", 404);
+
+  const storage = replayStorage();
+  const built = await buildRecreateRequest({
+    row: data as RecreateSource,
+    userId: user.userId,
+    storage,
+  });
+  if (!built.ok) return jsonError(built.error, built.status);
+
+  // The video route takes the caller from the session of the current request (requireUser reads the
+  // cookies, not this header). The cookie is forwarded anyway so the call carries what a browser's would.
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  const cookie = request.headers.get("cookie");
+  if (cookie) headers.cookie = cookie;
+  const videoRequest = new Request(new URL("/api/runware/video", request.url), {
+    method: "POST",
+    headers,
+    body: JSON.stringify(built.body),
+  });
+
+  let response: Response;
+  try {
+    response = await createVideo(videoRequest);
+  } catch (error) {
+    // The copies are left in place on a throw: it can come after Runware accepted the task, and the
+    // task may still read them. Unreferenced copies are what the orphan cleanup removes.
+    logError("recreate: video route failed", error);
+    return jsonError("Falha na geração.", 500);
+  }
+
+  // 202 means the video route accepted the task, or could not tell whether it did: the copies stay.
+  // Any other answer means nothing was dispatched, so the copies go.
+  if (response.status !== 202) await discardReplayCopies(storage, built.copies);
+  return response;
+}

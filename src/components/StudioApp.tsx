@@ -153,6 +153,8 @@ export function StudioApp() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [generateError, setGenerateError] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<GenerationItem | null>(null);
+  // Ids of the items whose "Recriar" request is pending: a second click on the same item does nothing.
+  const recreatingIdsRef = useRef(new Set<string>());
 
   // Projects and generations come from the server (the default project is created on first load).
   useEffect(() => {
@@ -735,6 +737,49 @@ export function StudioApp() {
     }
   };
 
+  // The answer of a video request is the same for a new video and for a recreate: the server saved a
+  // "generating" row, which joins the gallery and is then followed by the polling effect. A failed
+  // answer shows its message in the error banner. The row counts toward the project it belongs to.
+  const receiveVideoResponse = async (
+    response: Response,
+    projectId: string | undefined,
+  ) => {
+    const data = (await response.json().catch(() => null)) as {
+      error?: unknown;
+      detail?: unknown;
+      generation?: GenerationItem;
+    } | null;
+
+    if (!response.ok || !data?.generation) {
+      const base =
+        typeof data?.error === "string"
+          ? data.error
+          : "Não foi possível gerar o vídeo.";
+      const detail =
+        typeof data?.detail === "string" && data.detail
+          ? ` ${data.detail}`
+          : "";
+      setGenerateError(`${base}${detail}`);
+      return;
+    }
+
+    const created = data.generation;
+    setGenerations((prev) => [created, ...prev]);
+    if (projectId) {
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === projectId
+            ? {
+                ...p,
+                itemsCount: p.itemsCount + 1,
+                updatedAt: new Date().toISOString(),
+              }
+            : p,
+        ),
+      );
+    }
+  };
+
   // Real video generation: the server starts an async task and saves a "generating" row;
   // the polling effect below follows it until it is ready, failed or cancelled.
   const generateVideo = async (
@@ -782,38 +827,7 @@ export function StudioApp() {
           ...(negativePrompt ? { negativePrompt } : {}),
         }),
       });
-      const data = (await response.json().catch(() => null)) as {
-        error?: unknown;
-        detail?: unknown;
-        generation?: GenerationItem;
-      } | null;
-
-      if (!response.ok || !data?.generation) {
-        const base =
-          typeof data?.error === "string"
-            ? data.error
-            : "Não foi possível gerar o vídeo.";
-        const detail =
-          typeof data?.detail === "string" && data.detail
-            ? ` ${data.detail}`
-            : "";
-        setGenerateError(`${base}${detail}`);
-        return;
-      }
-
-      const created = data.generation;
-      setGenerations((prev) => [created, ...prev]);
-      setProjects((prev) =>
-        prev.map((p) =>
-          p.id === targetProjectId
-            ? {
-                ...p,
-                itemsCount: p.itemsCount + 1,
-                updatedAt: new Date().toISOString(),
-              }
-            : p,
-        ),
-      );
+      await receiveVideoResponse(response, targetProjectId);
     } catch {
       setGenerateError("Não foi possível gerar o vídeo.");
     } finally {
@@ -1051,8 +1065,23 @@ export function StudioApp() {
         : currentProjectGenerations
   ).filter((g) => !g.pending && g.status === "ready");
 
-  const handleRemix = () => {
-    setActiveTab("studio");
+  // "Recriar" on a ready video: the server re-sends the item's whole generation as a new row. The
+  // composer and the active tab stay as they are; the row joins the item's own project.
+  const handleRemix = async (item: GenerationItem) => {
+    if (recreatingIdsRef.current.has(item.id)) return;
+    recreatingIdsRef.current.add(item.id);
+    setGenerateError(null);
+    try {
+      const response = await fetch(`/api/generations/${item.id}/recreate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      await receiveVideoResponse(response, item.projectId);
+    } catch {
+      setGenerateError("Não foi possível gerar o vídeo.");
+    } finally {
+      recreatingIdsRef.current.delete(item.id);
+    }
   };
 
   return (

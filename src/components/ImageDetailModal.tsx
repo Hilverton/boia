@@ -31,7 +31,8 @@ interface ImageDetailModalProps {
   items?: GenerationItem[];
   onSelectItem?: (item: GenerationItem) => void;
   onClose: () => void;
-  onRemix: (prompt: string) => void;
+  /** "Recriar": receives the whole item so the parent can re-send its generation. */
+  onRemix: (item: GenerationItem) => void;
   onToggleFavorite: (id: string) => void;
   /** Called after the file was saved to the device. */
   onDownloaded?: (item: GenerationItem) => void;
@@ -360,17 +361,20 @@ function DetailView({
 
         {/* Actions */}
         <div className="mt-auto grid grid-cols-[1fr_auto_auto] gap-2 pt-2">
-          <button
-            type="button"
-            onClick={() => {
-              onRemix(item.prompt);
-              onClose();
-            }}
-            className="col-span-3 flex h-10 items-center justify-center gap-2 rounded-xl border border-[#4A4A4A] bg-[#333333] text-xs font-bold text-white hover:bg-[#3D3D3D] transition-colors cursor-pointer"
-          >
-            <RefreshCw size={14} />
-            Recriar
-          </button>
+          {/* Only a finished video can be re-sent; image rows do not offer it yet. */}
+          {item.type === "video" && item.status === "ready" && (
+            <button
+              type="button"
+              onClick={() => {
+                onRemix(item);
+                onClose();
+              }}
+              className="col-span-3 flex h-10 items-center justify-center gap-2 rounded-xl border border-[#4A4A4A] bg-[#333333] text-xs font-bold text-white hover:bg-[#3D3D3D] transition-colors cursor-pointer"
+            >
+              <RefreshCw size={14} />
+              Recriar
+            </button>
+          )}
 
           {downloadError && (
             <span
