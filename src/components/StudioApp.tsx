@@ -50,6 +50,31 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const AUDIO_UPLOAD_FAILED = "Não foi possível enviar o áudio.";
+const VIDEO_UPLOAD_FAILED = "Não foi possível enviar o vídeo.";
+
+/**
+ * Uploads one reference video (MP4/WebM) as a multipart `file` and resolves to its Storage path.
+ */
+async function uploadReferenceVideo(file: File): Promise<string> {
+  let response: Response;
+  try {
+    const form = new FormData();
+    form.append("file", file);
+    response = await fetch("/api/runware/video-upload", { method: "POST", body: form });
+  } catch {
+    throw new Error(VIDEO_UPLOAD_FAILED);
+  }
+  const data = (await response.json().catch(() => null)) as {
+    path?: unknown;
+    error?: unknown;
+  } | null;
+  if (!response.ok || typeof data?.path !== "string") {
+    throw new Error(
+      typeof data?.error === "string" && data.error ? data.error : VIDEO_UPLOAD_FAILED,
+    );
+  }
+  return data.path;
+}
 
 /**
  * Uploads one reference audio (the picker's data URL) as a multipart `file` and resolves to the
@@ -805,8 +830,22 @@ export function StudioApp() {
     referenceVideoIds?: string[],
     frameImages?: string[],
     referenceAudios?: string[],
+    referenceVideoFiles?: File[],
   ) => {
     try {
+      // Uploaded videos and audio go up as multipart files before the video request, which carries
+      // only their Storage paths.
+      let referenceVideoPaths: string[] = [];
+      if (referenceVideoFiles && referenceVideoFiles.length > 0) {
+        try {
+          referenceVideoPaths = await Promise.all(
+            referenceVideoFiles.map((file) => uploadReferenceVideo(file)),
+          );
+        } catch (error) {
+          setGenerateError(error instanceof Error ? error.message : VIDEO_UPLOAD_FAILED);
+          return;
+        }
+      }
       // Each audio goes up as its own file before the generation; the request then carries only the
       // paths. A failed upload stops here: the server's message shows in the banner, no video request.
       let referenceAudioPaths: string[] = [];
@@ -835,6 +874,7 @@ export function StudioApp() {
           ...(referenceVideoIds && referenceVideoIds.length > 0
             ? { referenceVideoIds }
             : {}),
+          ...(referenceVideoPaths.length > 0 ? { referenceVideoPaths } : {}),
           ...(referenceAudioPaths.length > 0 ? { referenceAudioPaths } : {}),
           ...(negativePrompt ? { negativePrompt } : {}),
         }),
@@ -949,6 +989,7 @@ export function StudioApp() {
     referenceVideoIds?: string[],
     frameImages?: string[],
     referenceAudios?: string[],
+    referenceVideoFiles?: File[],
   ) => {
     setIsGenerating(true);
     setGenerateError(null);
@@ -995,6 +1036,7 @@ export function StudioApp() {
         referenceVideoIds,
         frameImages,
         referenceAudios,
+        referenceVideoFiles,
       );
       return;
     }

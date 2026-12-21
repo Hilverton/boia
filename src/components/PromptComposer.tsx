@@ -60,6 +60,11 @@ import {
   readAudioDataUrl,
   readAudioDuration,
 } from "@/lib/audio-reference";
+import {
+  isVideoCandidate,
+  readVideoDuration,
+  videoFileError,
+} from "@/lib/video-reference";
 import { validateInputImages } from "@/lib/runware/constraints";
 import {
   MAX_FRAME_IMAGES,
@@ -94,13 +99,14 @@ import {
 
 interface PoolItem {
   id: string;
-  /** Images are shrunk into a data URL; videos keep the URL of the stored file; audio is an MP3 data URL. */
+  /** Images are shrunk data URLs; videos keep preview URL (plus File for uploads); audio is an MP3 data URL. */
   kind: "image" | "video" | "audio";
   dataUrl: string;
   videoUrl?: string;
+  videoFile?: File;
   label: string;
   genId?: string;
-  /** Audio only: from the file's metadata when it was stored. */
+  /** Audio or uploaded video: from the file's metadata when it was stored. */
   durationSeconds?: number;
 }
 
@@ -197,6 +203,11 @@ interface PromptComposerProps {
      * caller uploads them as files when the generation is sent; they are not in the JSON body.
      */
     referenceAudios?: string[],
+    /**
+     * Uploaded video references (MP4/WebM Files, in order), for models that take `referenceVideos`.
+     * The caller uploads them to `/api/runware/video-upload` when generating.
+     */
+    referenceVideoFiles?: File[],
   ) => void;
   isGenerating: boolean;
   aspectRatio: AspectRatio;
@@ -407,6 +418,13 @@ export function PromptComposer({
   // Every image loaded this session (uploads and generations); `attachedIds` are the ones sent.
   const [pool, setPool] = useState<PoolItem[]>([]);
   const poolRef = useRef<PoolItem[]>([]);
+  const blobUrlsRef = useRef<string[]>([]);
+  useEffect(() => {
+    const urls = blobUrlsRef.current;
+    return () => {
+      for (const url of urls) URL.revokeObjectURL(url);
+    };
+  }, []);
   const [attachedIds, setAttachedIds] = useState<string[]>([]);
   const attachedRef = useRef<string[]>([]);
   // The render-time drop of audio chips (below) changes the state without a handler: the ref follows the committed list.
@@ -616,7 +634,8 @@ export function PromptComposer({
   // Only models that declare a reference image input take image attachments.
   const canAttach = !!referenceInput;
   // Video references are a separate model input: same rules, no byte budget.
-  const videoReferenceInput = schema?.request?.inputs?.referenceVideos;
+  const videoReferenceInput =
+    mode === "video" ? schema?.request?.inputs?.referenceVideos : undefined;
   const videoAttachmentLimit = Math.min(
     videoReferenceInput?.maxItems ?? MAX_ATTACHMENTS,
     MAX_ATTACHMENTS,
@@ -626,11 +645,14 @@ export function PromptComposer({
   const audioLimit = mode === "video" ? audioReferenceLimit(schema?.request?.inputs ?? {}) : null;
   const canAttachAudio = audioLimit !== null;
   const audioAttachmentLimit = audioLimit ?? 0;
-  // Audio chips leave with the model that stopped taking audio. Adjusted during render,
-  // like the mention above, and only when a chip must go. Waits for the schema, so a
-  // model still loading does not cost the chips.
-  if (schemaLoaded && !canAttachAudio) {
-    const dropped = attachedIds.filter((id) => pool.find((x) => x.id === id)?.kind === "audio");
+  // Audio and video chips leave with a model that stopped taking them. Adjusted during render,
+  // like the mention above, and only when a chip must go. Waits for the schema, so a model still
+  // loading does not drop chips prematurely.
+  if (schemaLoaded && (!canAttachAudio || !canAttachVideo)) {
+    const dropped = attachedIds.filter((id) => {
+      const kind = pool.find((x) => x.id === id)?.kind;
+      return (!canAttachAudio && kind === "audio") || (!canAttachVideo && kind === "video");
+    });
     if (dropped.length > 0) {
       setAttachedIds(attachedIds.filter((id) => !dropped.includes(id)));
     }
@@ -694,17 +716,20 @@ export function PromptComposer({
   );
 
   /**
-   * Shrinks the files into the session pool without attaching them. Audio (MP3 only) is
-   * stored too when `acceptAudio` says the picker offers it; it is read, not shrunk.
+   * Stores files into the session pool without attaching them. Images are shrunk into data URLs;
+   * when `acceptMultiMedia` is true, videos (MP4/WebM) are kept as File + blob preview URL and
+   * audio (MP3) is read as data URL.
    */
   const storeFiles = async (
     files: File[],
     validate: (dataUrl: string) => string | null = attachmentConstraintError,
-    acceptAudio = false,
+    acceptMultiMedia = false,
   ): Promise<UploadResult> => {
     const images = files.filter((file) => isImageType(file.type));
-    const audios = acceptAudio ? files.filter(isAudioCandidate) : [];
+    const videos = acceptMultiMedia ? files.filter(isVideoCandidate) : [];
+    const audios = acceptMultiMedia ? files.filter(isAudioCandidate) : [];
     const items: PoolItem[] = [];
+    const videoIds: string[] = [];
     const audioIds: string[] = [];
     let storeError: string | null = null;
     setAttaching((n) => n + images.length);
@@ -719,6 +744,34 @@ export function PromptComposer({
         items.push({ id: crypto.randomUUID(), kind: "image", dataUrl, label: file.name || "Imagem colada" });
       } catch {
         storeError = "Não foi possível ler uma das imagens.";
+      } finally {
+        setAttaching((n) => n - 1);
+      }
+    }
+    for (const file of videos) {
+      const problem = videoFileError(file);
+      if (problem) {
+        storeError = problem;
+        continue;
+      }
+      setAttaching((n) => n + 1);
+      try {
+        const durationSeconds = await readVideoDuration(file);
+        const previewUrl = URL.createObjectURL(file);
+        blobUrlsRef.current.push(previewUrl);
+        const id = crypto.randomUUID();
+        items.push({
+          id,
+          kind: "video",
+          dataUrl: "",
+          videoUrl: previewUrl,
+          videoFile: file,
+          label: file.name,
+          durationSeconds,
+        });
+        videoIds.push(id);
+      } catch {
+        storeError = "Não foi possível ler o vídeo.";
       } finally {
         setAttaching((n) => n - 1);
       }
@@ -744,7 +797,7 @@ export function PromptComposer({
     }
     addToPool(items);
     // The caller shows the error where the user is looking (composer or picker).
-    return { ids: items.map((item) => item.id), audioIds, error: storeError };
+    return { ids: items.map((item) => item.id), videoIds, audioIds, error: storeError };
   };
 
   // Frame images are in the request only in frames mode, and then no image or audio attachment is
@@ -776,6 +829,10 @@ export function PromptComposer({
         const item = poolRef.current.find((x) => x.id === id);
         if (!item) continue;
         if (item.kind === "video") {
+          if (!canAttachVideo) {
+            error = "Este modelo não aceita vídeos de referência.";
+            continue;
+          }
           const videos = next.filter((attached) => kindOf(attached) === "video").length;
           if (videos >= videoAttachmentLimit) {
             error = `Máximo de ${videoAttachmentLimit} vídeos para este modelo.`;
@@ -829,6 +886,7 @@ export function PromptComposer({
       videoAttachmentLimit,
       audioAttachmentLimit,
       canAttachAudio,
+      canAttachVideo,
       frameChars,
     ],
   );
@@ -1037,14 +1095,17 @@ export function PromptComposer({
     }
     next = addHandles(next, selection.handles);
     if (next !== prompt) setPrompt(next);
-    // A model that takes only audio still gets the audio picked in the uploads tab.
-    if (!canAttach && !canAttachAudio) return;
+    // Models that take video or audio still receive those picked in the Uploads tab.
+    if (!canAttach && !canAttachVideo && !canAttachAudio) return;
     setAttachError(null);
 
-    // Without image references only the audio of the selection is kept.
-    const ids = [...selection.uploadIds].filter(
-      (id) => canAttach || poolRef.current.find((x) => x.id === id)?.kind === "audio",
-    );
+    // Keep only uploads whose kind is accepted by the active model.
+    const ids = [...selection.uploadIds].filter((id) => {
+      const kind = poolRef.current.find((x) => x.id === id)?.kind;
+      if (kind === "video") return canAttachVideo;
+      if (kind === "audio") return canAttachAudio;
+      return canAttach;
+    });
     const missing: GenerationItem[] = [];
     for (const genId of canAttach ? selection.generationIds : []) {
       const known = poolRef.current.find((x) => x.genId === genId);
@@ -1454,6 +1515,14 @@ export function PromptComposer({
       setAttachError("Os anexos passam do tamanho máximo.");
       return;
     }
+    const selectedVideoAttachments =
+      !frameMode && canAttachVideo ? videoAttachments.slice(0, videoAttachmentLimit) : [];
+    const referenceVideoIds = selectedVideoAttachments.flatMap((item) =>
+      item.genId ? [item.genId] : [],
+    );
+    const referenceVideoFiles = selectedVideoAttachments.flatMap((item) =>
+      item.videoFile ? [item.videoFile] : [],
+    );
     onGenerate(
       prompt.trim(),
       effectiveModel,
@@ -1470,16 +1539,13 @@ export function PromptComposer({
           }
         : undefined,
       supportsNegativePrompt && negativePrompt.trim() ? negativePrompt.trim() : undefined,
-      !frameMode && canAttachVideo && videoAttachments.length > 0
-        ? videoAttachments
-            .slice(0, videoAttachmentLimit)
-            .flatMap((item) => (item.genId ? [item.genId] : []))
-        : undefined,
+      referenceVideoIds.length > 0 ? referenceVideoIds : undefined,
       frameMode ? activeFrames.map((item) => item.dataUrl) : undefined,
       // The prompt text is not changed for audio: the server adds the sentence about it.
       !frameMode && canAttachAudio && audioAttachments.length > 0
         ? audioAttachments.slice(0, audioAttachmentLimit).map((item) => item.dataUrl)
         : undefined,
+      referenceVideoFiles.length > 0 ? referenceVideoFiles : undefined,
     );
     setPrompt("");
     setAttached([]);
@@ -1564,17 +1630,18 @@ export function PromptComposer({
     return null;
   }
 
-  // What the picker offers: audio only in the normal picker of a model that takes it.
-  const pickerAudio = !framePickerSlot && canAttachAudio;
+  // Normal picker allows uploading images, videos, and MP3s; frame picker takes only images.
+  const pickerMultiMedia = !framePickerSlot;
   const pickerUploads: UploadEntry[] = pool.flatMap((item) =>
-    item.genId || (item.kind === "audio" && !pickerAudio)
+    item.genId || (!pickerMultiMedia && item.kind !== "image")
       ? []
       : [
           {
             id: item.id,
             dataUrl: item.dataUrl,
+            videoUrl: item.videoUrl,
             label: item.label,
-            kind: item.kind === "audio" ? "audio" : "image",
+            kind: item.kind,
             durationSeconds: item.durationSeconds,
           },
         ],
@@ -1583,7 +1650,7 @@ export function PromptComposer({
     ? []
     : attachedIds.filter((id) => {
         const item = pool.find((x) => x.id === id);
-        return !item?.genId && (item?.kind !== "audio" || pickerAudio);
+        return !item?.genId;
       });
 
   return (
@@ -2006,15 +2073,15 @@ export function PromptComposer({
           <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mx-1 px-1 -my-1 py-1 [&>*]:shrink-0">
             {!frameMode && (
               <>
-                {/* Imagens de referência: upload, geração, curtidos */}
+                {/* Uploads de referência: imagens, vídeos e áudio MP3 */}
                 <button
                   type="button"
-                  onClick={() => setPicker(canAttach || canAttachAudio ? "uploads" : "elements")}
+                  onClick={() => setPicker("uploads")}
                   className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#8F8F8F] hover:text-white hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/40 transition-all cursor-pointer"
-                  title="Escolher imagens de referência (ou cole com Ctrl+V)"
+                  title="Abrir uploads (imagens, vídeos ou áudio MP3; ou cole imagens com Ctrl+V)"
                 >
                   <Paperclip size={13} />
-                  <span className="hidden sm:inline">Imagem</span>
+                  <span className="hidden sm:inline">Uploads</span>
                 </button>
 
                 {/* Elementos (@) */}
@@ -2610,7 +2677,9 @@ export function PromptComposer({
           }}
           canAttach={framePickerSlot ? true : canAttach}
           limit={framePickerSlot ? 1 : attachmentLimit}
-          audioLimit={pickerAudio ? audioLimit : null}
+          videoLimit={pickerMultiMedia && canAttachVideo ? videoAttachmentLimit : null}
+          audioLimit={pickerMultiMedia && canAttachAudio ? audioLimit : null}
+          allowMultiMedia={pickerMultiMedia}
           showElements={!framePickerSlot}
           uploads={pickerUploads}
           attachedUploadIds={pickerAttachedUploadIds}
@@ -2626,7 +2695,7 @@ export function PromptComposer({
             storeFiles(
               files,
               framePickerSlot ? frameConstraintError : attachmentConstraintError,
-              pickerAudio,
+              pickerMultiMedia,
             )
           }
           onConfirm={(selection) => void handlePickerConfirm(selection)}

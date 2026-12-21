@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 
 import { ownsAudioPaths } from "./audio-references.ts";
+import { ownsVideoPaths } from "./video-reference-uploads.ts";
 import {
   buildRecreateRequest,
   discardReplayCopies,
@@ -30,6 +31,7 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
 const JPG = new Uint8Array([0xff, 0xd8, 0xff, 4, 5]);
 const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 6, 7, 8]);
 const MP3 = new Uint8Array([0x49, 0x44, 0x33, 9, 9]);
+const MP4 = new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 1, 2]);
 
 function attachmentPath(ext = "png", owner = USER): string {
   return `${owner}/references/${randomUUID()}.${ext}`;
@@ -37,6 +39,10 @@ function attachmentPath(ext = "png", owner = USER): string {
 
 function audioPath(owner = USER): string {
   return `${owner}/references/${randomUUID()}.mp3`;
+}
+
+function videoPath(ext = "mp4", owner = USER): string {
+  return `${owner}/references/${randomUUID()}.${ext}`;
 }
 
 function ref(label: string, kind: string, origin: string, path?: string) {
@@ -139,6 +145,7 @@ test("buildRecreateRequest: attachments, frames, audio and video references beco
   const first = attachmentPath("webp");
   const last = attachmentPath("png");
   const audio = audioPath();
+  const uploadedVideo = videoPath("webm");
   const videoIds = [randomUUID()];
   const row = videoRow(
     {
@@ -153,6 +160,7 @@ test("buildRecreateRequest: attachments, frames, audio and video references beco
         ref("Último quadro", "image", "attachment", last),
         ref("Anexo 2", "image", "attachment", a2),
         ref("Áudio 1", "audio", "attachment", audio),
+        ref("Vídeo 2", "video", "attachment", uploadedVideo),
       ],
       referenceVideoIds: videoIds,
     },
@@ -164,6 +172,7 @@ test("buildRecreateRequest: attachments, frames, audio and video references beco
     [first, WEBP],
     [last, PNG],
     [audio, MP3],
+    [uploadedVideo, MP4],
   ]);
 
   const built = await buildRecreateRequest({ row, userId: USER, storage });
@@ -190,9 +199,19 @@ test("buildRecreateRequest: attachments, frames, audio and video references beco
   assert.equal(copyPaths.length, 1);
   assert.notEqual(copyPaths[0], audio);
   assert.equal(ownsAudioPaths(USER, copyPaths), true, "the copy is in the caller's audio shape");
-  assert.deepEqual(calls.copy, [[audio, copyPaths[0]]]);
-  assert.deepEqual(built.copies, copyPaths);
+  // Uploaded video goes the same way: copied to a new own path, keeping its extension.
+  const videoCopyPaths = body.referenceVideoPaths as string[];
+  assert.equal(videoCopyPaths.length, 1);
+  assert.notEqual(videoCopyPaths[0], uploadedVideo);
+  assert.equal(ownsVideoPaths(USER, videoCopyPaths), true, "the copy is in the caller's video shape");
+  assert.equal(videoCopyPaths[0].endsWith(".webm"), true);
+  assert.deepEqual(calls.copy, [
+    [audio, copyPaths[0]],
+    [uploadedVideo, videoCopyPaths[0]],
+  ]);
+  assert.deepEqual(built.copies, [...copyPaths, ...videoCopyPaths]);
   assert.equal(objects.has(audio), true, "the original audio object is untouched");
+  assert.equal(objects.has(uploadedVideo), true, "the original video object is untouched");
 
   // Element references are re-resolved from the prompt: never read, never sent.
   assert.equal(calls.exists.includes(element), false);
@@ -220,6 +239,7 @@ test("buildRecreateRequest: element references are skipped and their objects nev
   assert.equal("attachments" in built.body, false);
   assert.equal("frameImages" in built.body, false);
   assert.equal("referenceAudioPaths" in built.body, false);
+  assert.equal("referenceVideoPaths" in built.body, false);
   assert.equal(untouched(calls), true);
 });
 
@@ -258,6 +278,21 @@ test("planRecreate: a foreign or malformed stored path refuses the replay before
     `${USER}/references/${randomUUID().toUpperCase()}.mp3`,
   ]) {
     const row = videoRow({ references: [ref("Áudio 1", "audio", "attachment", path)] });
+    assert.deepEqual(planRecreate(row, USER), {
+      ok: false,
+      status: 422,
+      error: RECREATE_INSUFFICIENT_ERROR,
+    }, path);
+  }
+
+  for (const path of [
+    `${OTHER}/references/${randomUUID()}.mp4`,
+    `${USER}/references/${randomUUID()}.mov`,
+    `${USER}/references/clip.mp4`,
+    `${USER}/references/${randomUUID()}.MP4`,
+    `${USER}/images/${randomUUID()}.mp4`,
+  ]) {
+    const row = videoRow({ references: [ref("Vídeo 1", "video", "attachment", path)] });
     assert.deepEqual(planRecreate(row, USER), {
       ok: false,
       status: 422,

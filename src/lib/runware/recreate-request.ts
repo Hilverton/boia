@@ -11,13 +11,14 @@ import type { ModelQuality } from "@/types";
 import { logError } from "../safe-log.ts";
 import { ownsAudioPaths } from "./audio-references.ts";
 import { frameImageLabel } from "./frame-images.ts";
+import { ownsVideoPaths } from "./video-reference-uploads.ts";
 
 export const RECREATE_UNSUPPORTED_TYPE_ERROR = "Só é possível recriar gerações de imagem ou vídeo.";
 export const RECREATE_NOT_READY_ERROR = "Só é possível recriar gerações prontas.";
 export const RECREATE_INSUFFICIENT_ERROR = "Esta geração não pode ser recriada.";
 export const RECREATE_LOOKUP_ERROR = "Não foi possível verificar os anexos da geração.";
 export const RECREATE_READ_ERROR = "Não foi possível ler os anexos da geração.";
-export const RECREATE_COPY_ERROR = "Não foi possível copiar os áudios de referência.";
+export const RECREATE_COPY_ERROR = "Não foi possível copiar as referências de mídia.";
 
 /** The `generations` columns a replay reads. */
 export interface RecreateSource {
@@ -78,6 +79,8 @@ export interface VideoReplayPlan {
   framePaths: string[];
   /** Stored audio objects. The replay sends copies of them, never these paths. */
   audioPaths: string[];
+  /** Stored uploaded video objects. The replay sends copies of them, never these paths. */
+  videoPaths: string[];
 }
 
 /** What an image replay needs from Storage: the caller's attachments, in the order they were sent. */
@@ -197,6 +200,7 @@ export function planRecreate(row: RecreateSource, userId: string): RecreatePlanR
 
   const attachmentPaths: string[] = [];
   const audioPaths: string[] = [];
+  const videoPaths: string[] = [];
   const frameSlots: { first?: string; last?: string } = {};
   const references: unknown[] = Array.isArray(params.references) ? params.references : [];
   for (const entry of references) {
@@ -218,6 +222,12 @@ export function planRecreate(row: RecreateSource, userId: string): RecreatePlanR
         return refuse(RECREATE_INSUFFICIENT_ERROR);
       }
       audioPaths.push(path);
+    } else if (reference.kind === "video") {
+      const path = reference.path;
+      if (typeof path !== "string" || !ownsVideoPaths(userId, [path])) {
+        return refuse(RECREATE_INSUFFICIENT_ERROR);
+      }
+      videoPaths.push(path);
     }
   }
 
@@ -249,6 +259,7 @@ export function planRecreate(row: RecreateSource, userId: string): RecreatePlanR
       attachmentPaths,
       framePaths,
       audioPaths,
+      videoPaths,
     },
   };
 }
@@ -325,7 +336,12 @@ export function imageRequestBody(
  */
 export function videoRequestBody(
   fields: ReplayFields,
-  media: { attachments: string[]; frameImages: string[]; referenceAudioPaths: string[] },
+  media: {
+    attachments: string[];
+    frameImages: string[];
+    referenceAudioPaths: string[];
+    referenceVideoPaths: string[];
+  },
 ): Record<string, unknown> {
   return {
     modelId: fields.modelId,
@@ -340,6 +356,9 @@ export function videoRequestBody(
     ...(fields.referenceVideoIds ? { referenceVideoIds: fields.referenceVideoIds } : {}),
     ...(media.referenceAudioPaths.length > 0
       ? { referenceAudioPaths: media.referenceAudioPaths }
+      : {}),
+    ...(media.referenceVideoPaths.length > 0
+      ? { referenceVideoPaths: media.referenceVideoPaths }
       : {}),
   };
 }
@@ -398,10 +417,10 @@ async function buildImageReplay(
 
 /**
  * Plans the replay, checks that every stored object is still there, reads the images back as data
- * URLs and copies each audio object to a new `<userId>/references/<uuid>.mp3`. Refusals come before
- * any copy. A failed copy removes the copies already made, so nothing is left behind on failure.
- * On success the caller owns `copies`: it keeps them when the replayed route accepts the task and
- * discards them otherwise. An image replay has no copies.
+ * URLs and copies each audio/video object to a new path under `<userId>/references/`. Refusals come
+ * before any copy. A failed copy removes the copies already made, so nothing is left behind on
+ * failure. On success the caller owns `copies`: it keeps them when the replayed route accepts the
+ * task and discards them otherwise. An image replay has no copies.
  */
 export async function buildRecreateRequest(input: {
   row: RecreateSource;
@@ -414,11 +433,13 @@ export async function buildRecreateRequest(input: {
   const { storage, userId } = input;
 
   if (plan.kind === "image") return buildImageReplay(plan, storage);
-  const { fields, attachmentPaths, framePaths, audioPaths } = plan;
+  const { fields, attachmentPaths, framePaths, audioPaths, videoPaths } = plan;
 
   try {
     const found = await Promise.all(
-      [...attachmentPaths, ...framePaths, ...audioPaths].map((path) => storage.exists(path)),
+      [...attachmentPaths, ...framePaths, ...audioPaths, ...videoPaths].map((path) =>
+        storage.exists(path),
+      ),
     );
     if (found.some((entry) => !entry.data)) return refuse(RECREATE_INSUFFICIENT_ERROR);
   } catch (error) {
@@ -436,16 +457,27 @@ export async function buildRecreateRequest(input: {
     return refuse(RECREATE_READ_ERROR, 500);
   }
 
+  const audioCopies: string[] = [];
+  const videoCopies: string[] = [];
   const copies: string[] = [];
   try {
     for (const source of audioPaths) {
       const target = `${userId}/references/${crypto.randomUUID()}.mp3`;
       const { error } = await storage.copy(source, target);
       if (error) throw error;
+      audioCopies.push(target);
+      copies.push(target);
+    }
+    for (const source of videoPaths) {
+      const ext = source.endsWith(".webm") ? "webm" : "mp4";
+      const target = `${userId}/references/${crypto.randomUUID()}.${ext}`;
+      const { error } = await storage.copy(source, target);
+      if (error) throw error;
+      videoCopies.push(target);
       copies.push(target);
     }
   } catch (error) {
-    logError("recreate: audio copy failed", error);
+    logError("recreate: media copy failed", error);
     await discardReplayCopies(storage, copies);
     return refuse(RECREATE_COPY_ERROR, 500);
   }
@@ -456,7 +488,8 @@ export async function buildRecreateRequest(input: {
     body: videoRequestBody(fields, {
       attachments,
       frameImages,
-      referenceAudioPaths: copies,
+      referenceAudioPaths: audioCopies,
+      referenceVideoPaths: videoCopies,
     }),
     copies,
   };
