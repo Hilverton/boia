@@ -21,6 +21,7 @@ import { NavTab, Sidebar } from "@/components/Sidebar";
 import { SkillsView } from "@/components/SkillsView";
 import { useLocale, useMessages } from "@/i18n/client";
 import { studioAppMessages } from "@/i18n/messages/studio-app";
+import { generationsMessages } from "@/i18n/messages/app-lib-generations";
 import { useRunwareAccount } from "@/hooks/useRunwareAccount";
 import {
   suggestElementDescription,
@@ -948,7 +949,9 @@ export function StudioApp() {
               g.id === id && g.status === "generating" ? next : g,
             ),
           );
-          if (next.status === "failed" && !next.error?.includes("cancelada")) {
+          // The server sends the cancel text in the request's language, which may differ from the current one.
+          const cancelled = Object.values(generationsMessages).some((m) => m.cancelled === next.error);
+          if (next.status === "failed" && !cancelled) {
             // The card leaves the gallery: tell the user why and where the failure is kept.
             setGenerateError(
               t.failedNotice(
