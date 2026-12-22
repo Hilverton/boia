@@ -6,6 +6,7 @@ import {
   ELEMENT_KINDS,
   ELEMENT_STATUSES,
   IMAGE_COLUMNS,
+  MAX_ELEMENT_IMAGES,
   defaultHandle,
   groupImagesByElement,
   isValidHandle,
@@ -21,6 +22,7 @@ import { logError } from "../../safe-log.ts";
 import type { McpContext } from "../types.ts";
 
 import { errorResult, MCP_LINK_TTL_S, okResult, READ_ONLY, WRITE } from "./_shared.ts";
+import { loadAssetImages } from "./element-assets.ts";
 
 /** Ferramentas de elementos: `list_elements` e `create_element`. Lógica de `src/app/api/elements/route.ts`. */
 export function registerElementTools(server: McpServer, ctx: McpContext): void {
@@ -60,8 +62,8 @@ export function registerElementTools(server: McpServer, ctx: McpContext): void {
         const urls = await signElementPaths(
           ctx.userId,
           imageRows.map((image) => image.storage_path),
-        MCP_LINK_TTL_S,
-      );
+          MCP_LINK_TTL_S,
+        );
         const grouped = groupImagesByElement(imageRows);
         const elements = rows.map((row) => toElementTag(row, grouped.get(row.id) ?? [], urls));
         return okResult({ elements });
@@ -77,7 +79,7 @@ export function registerElementTools(server: McpServer, ctx: McpContext): void {
     {
       title: "Criar elemento",
       description:
-        "Cria um elemento do usuário. As imagens são data URLs (image/png, jpeg ou webp), até 8. Não há outra forma de enviar imagens nesta ferramenta.",
+        "Cria um elemento do usuário com até 8 imagens. assetIds: ids de gerações ou uploads de imagem do próprio usuário (preferido); o elemento guarda uma cópia. images: data URLs (image/png, jpeg ou webp). Cada imagem tem no máximo 5 MB; a capa é a primeira (assetIds vêm antes de images).",
       inputSchema: {
         name: z.string().trim().min(1).max(80),
         version: z.string().trim().min(1).max(10).optional().default("01"),
@@ -85,16 +87,31 @@ export function registerElementTools(server: McpServer, ctx: McpContext): void {
         kind: z.enum(ELEMENT_KINDS),
         status: z.enum(ELEMENT_STATUSES).optional().default("Sem status"),
         description: z.string().max(1000).optional(),
-        images: z.array(z.string()).max(8).optional().default([]),
+        assetIds: z.array(z.uuid()).max(MAX_ELEMENT_IMAGES).optional().default([]),
+        images: z.array(z.string()).max(MAX_ELEMENT_IMAGES).optional().default([]),
       },
       annotations: WRITE,
     },
-    async ({ name, version, handle: rawHandle, kind, status, description, images }) => {
+    async ({ name, version, handle: rawHandle, kind, status, description, assetIds, images }) => {
       const handle = rawHandle ?? defaultHandle(name);
       if (!isValidHandle(handle)) return errorResult("Identificador inválido.");
 
-      const prepared = prepareImages(images);
-      if (!prepared) return errorResult("Imagem inválida.");
+      if (assetIds.length + images.length > MAX_ELEMENT_IMAGES) {
+        return errorResult(`Use no máximo ${MAX_ELEMENT_IMAGES} imagens.`);
+      }
+      const fromData = prepareImages(images);
+      if (!fromData) return errorResult("Imagem inválida.");
+
+      // Todos os assets são conferidos antes de criar o elemento.
+      let prepared = fromData;
+      try {
+        const fromAssets = await loadAssetImages(ctx.userId, assetIds);
+        if (!fromAssets.ok) return errorResult(fromAssets.message);
+        prepared = [...fromAssets.images, ...fromData];
+      } catch (error) {
+        logError("mcp create_element: asset read failed", error);
+        return errorResult("Não foi possível ler as referências.");
+      }
 
       const { createAdminClient } = await import("../../supabase/admin.ts");
       const admin = createAdminClient();
@@ -158,8 +175,8 @@ export function registerElementTools(server: McpServer, ctx: McpContext): void {
       const urls = await signElementPaths(
         ctx.userId,
         imageRows.map((image) => image.storage_path),
-      MCP_LINK_TTL_S,
-    );
+        MCP_LINK_TTL_S,
+      );
       const element = toElementTag(
         created as ElementRow,
         groupImagesByElement(imageRows).get(created.id) ?? [],
