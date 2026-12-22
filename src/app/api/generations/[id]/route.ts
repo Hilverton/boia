@@ -20,6 +20,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/safe-log";
 
 import { isActivityPatch, parseActivityPatch, type ActivityPatch } from "../activity";
+import { getLocale, getMessages } from "@/i18n/server";
+import { apiGenerationsMessages } from "@/i18n/messages/app-api-generations";
 
 export const maxDuration = 120;
 
@@ -144,6 +146,7 @@ async function fetchRow(id: string, userId: string): Promise<{ row: Row | null; 
 
 /** The item the panel renders: signed media and reference URLs, plus progress while generating. */
 async function generationItem(row: Row, userId: string, progress?: number) {
+  const locale = await getLocale();
   const paths = [row.image_path, row.video_path].filter((path): path is string => !!path);
   const urls = await signPaths(userId, paths);
   // The references live in their own buckets and need their own signed URLs.
@@ -151,7 +154,7 @@ async function generationItem(row: Row, userId: string, progress?: number) {
     userId,
     referencePathsFromParams(row.params),
   );
-  const generation = toGenerationItem(row, urls, referenceUrls);
+  const generation = toGenerationItem(row, urls, referenceUrls, locale);
   if (progress !== undefined) generation.progress = progress;
   return generation;
 }
@@ -286,6 +289,7 @@ async function failRow(row: Row, userId: string, message: string) {
  * download or view keeps its time. Answers with the updated item.
  */
 async function markActivity(id: string, userId: string, patch: ActivityPatch) {
+  const t = await getMessages(apiGenerationsMessages);
   const now = new Date().toISOString();
   if (patch.downloaded) {
     const { error } = await createAdminClient()
@@ -296,7 +300,7 @@ async function markActivity(id: string, userId: string, patch: ActivityPatch) {
       .is("downloaded_at", null);
     if (error) {
       log("generations: download mark failed", error);
-      return jsonError("Não foi possível atualizar a geração.", 500);
+      return jsonError(t.updateFailed, 500);
     }
   }
   if (patch.viewed) {
@@ -308,33 +312,34 @@ async function markActivity(id: string, userId: string, patch: ActivityPatch) {
       .is("viewed_at", null);
     if (error) {
       log("generations: view mark failed", error);
-      return jsonError("Não foi possível atualizar a geração.", 500);
+      return jsonError(t.updateFailed, 500);
     }
   }
 
   const { row, error: loadError } = await fetchRow(id, userId);
   if (loadError) {
     log("generations: activity reload failed", loadError);
-    return jsonError("Não foi possível atualizar a geração.", 500);
+    return jsonError(t.updateFailed, 500);
   }
-  if (!row) return jsonError("Geração não encontrada.", 404);
+  if (!row) return jsonError(t.notFound, 404);
   const generation = await generationItem(row, userId);
   return NextResponse.json({ ok: true, generation }, { headers: NO_STORE });
 }
 
 export async function GET(_request: Request, ctx: RouteContext<"/api/generations/[id]">) {
+  const t = await getMessages(apiGenerationsMessages);
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
 
   const { id } = await ctx.params;
-  if (!z.uuid().safeParse(id).success) return jsonError("Geração inválida.", 400);
+  if (!z.uuid().safeParse(id).success) return jsonError(t.invalidGeneration, 400);
 
   const { row: loaded, error: loadError } = await fetchRow(id, user.userId);
   if (loadError) {
     log("generations: load failed", loadError);
-    return jsonError("Não foi possível carregar a geração.", 500);
+    return jsonError(t.loadFailed, 500);
   }
-  if (!loaded) return jsonError("Geração não encontrada.", 404);
+  if (!loaded) return jsonError(t.notFound, 404);
 
   let row = loaded;
   if (row.status === "generating" && row.task_uuid) {
@@ -422,42 +427,43 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/generations
 }
 
 export async function PATCH(request: Request, ctx: RouteContext<"/api/generations/[id]">) {
+  const t = await getMessages(apiGenerationsMessages);
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
 
   // Requiring JSON forces a CORS preflight for cross-site callers.
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
-    return jsonError("Dados de geração inválidos.", 415);
+    return jsonError(t.invalidGenerationData, 415);
   }
 
   const { id } = await ctx.params;
   if (!z.uuid().safeParse(id).success) {
-    return jsonError("Geração inválida.", 400);
+    return jsonError(t.invalidGeneration, 400);
   }
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return jsonError("Dados de geração inválidos.", 400);
+    return jsonError(t.invalidGenerationData, 400);
   }
   if (isActivityPatch(body)) {
     const patch = parseActivityPatch(body);
-    if (!patch) return jsonError("Dados de geração inválidos.", 400);
+    if (!patch) return jsonError(t.invalidGenerationData, 400);
     return markActivity(id, user.userId, patch);
   }
 
   const parsed = patchSchema.safeParse(body);
-  if (!parsed.success) return jsonError("Dados de geração inválidos.", 400);
+  if (!parsed.success) return jsonError(t.invalidGenerationData, 400);
 
   if ("cancel" in parsed.data) {
     const { row, error: loadError } = await fetchRow(id, user.userId);
     if (loadError) {
       log("generations: cancel lookup failed", loadError);
-      return jsonError("Não foi possível atualizar a geração.", 500);
+      return jsonError(t.updateFailed, 500);
     }
     if (!row || row.status !== "generating") {
-      return jsonError("A geração não pode ser cancelada.", row ? 409 : 404);
+      return jsonError(t.cannotCancel, row ? 409 : 404);
     }
 
     const { data, error: updateError } = await createAdminClient()
@@ -472,10 +478,10 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/generation
       .select("id");
     if (updateError) {
       log("generations: cancel update failed", updateError);
-      return jsonError("Não foi possível atualizar a geração.", 500);
+      return jsonError(t.updateFailed, 500);
     }
     if (!data || data.length === 0) {
-      return jsonError("A geração não pode ser cancelada.", 409);
+      return jsonError(t.cannotCancel, 409);
     }
     // The Runware task may still be billed: there is no remote cancellation here.
     return NextResponse.json({ ok: true }, { headers: NO_STORE });
@@ -490,10 +496,10 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/generation
 
   if (error) {
     log("generations: favorite update failed", error);
-    return jsonError("Não foi possível atualizar a geração.", 500);
+    return jsonError(t.updateFailed, 500);
   }
   if (!data || data.length === 0) {
-    return jsonError("Geração não encontrada.", 404);
+    return jsonError(t.notFound, 404);
   }
 
   return NextResponse.json({ ok: true }, { headers: NO_STORE });

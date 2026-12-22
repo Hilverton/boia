@@ -15,6 +15,8 @@ import { rateLimit } from "@/lib/rate-limit";
 import { removeReferenceObjects } from "@/lib/runware/reference-storage";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/safe-log";
+import { getLocale, getMessages } from "@/i18n/server";
+import { apiGenerationsMessages } from "@/i18n/messages/app-api-generations";
 
 export const maxDuration = 120;
 
@@ -48,19 +50,21 @@ function replayStorage(): ReplayStorage {
  * for an image, `{ generation }` for a video), or its own `{ error }`.
  */
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
+  const t = await getMessages(apiGenerationsMessages);
+  const locale = await getLocale();
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
 
   // Requiring JSON forces a CORS preflight on a cross-site caller, like the sibling routes.
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
-    return jsonError("Dados de geração inválidos.", 415);
+    return jsonError(t.invalidGenerationData, 415);
   }
 
   // Cheap guard before the Storage downloads; the replayed route applies its own limit after this.
   const limited = rateLimit({ key: `recreate:${user.userId}`, limit: 12, windowMs: 60_000 });
   if (!limited.ok) {
     return NextResponse.json(
-      { error: "Muitas gerações em pouco tempo. Tente novamente em instantes." },
+      { error: t.rateLimited },
       {
         status: 429,
         headers: { ...NO_STORE, "Retry-After": String(limited.retryAfterS) },
@@ -69,7 +73,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   }
 
   const { id } = await ctx.params;
-  if (!z.uuid().safeParse(id).success) return jsonError("Geração inválida.", 400);
+  if (!z.uuid().safeParse(id).success) return jsonError(t.invalidGeneration, 400);
 
   const { data, error } = await createAdminClient()
     .from("generations")
@@ -79,15 +83,16 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     .maybeSingle();
   if (error) {
     logError("recreate: load failed", error);
-    return jsonError("Não foi possível carregar a geração.", 500);
+    return jsonError(t.loadFailed, 500);
   }
-  if (!data) return jsonError("Geração não encontrada.", 404);
+  if (!data) return jsonError(t.notFound, 404);
 
   const storage = replayStorage();
   const built = await buildRecreateRequest({
     row: data as RecreateSource,
     userId: user.userId,
     storage,
+    locale,
   });
   if (!built.ok) return jsonError(built.error, built.status);
 
@@ -113,7 +118,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     // The copies are left in place on a throw: it can come after Runware accepted the task, and the
     // task may still read them. Unreferenced copies are what the orphan cleanup removes.
     logError(`recreate: ${built.target} route failed`, error);
-    return jsonError("Falha na geração.", 500);
+    return jsonError(t.generationFailed, 500);
   }
 
   // 202 means the replayed route accepted the task, or could not tell whether it did: the copies stay.

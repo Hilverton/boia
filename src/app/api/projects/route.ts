@@ -10,6 +10,8 @@ import {
 import { requireUser } from "@/lib/dal";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/safe-log";
+import { getMessages } from "@/i18n/server";
+import { apiProjectsMessages } from "@/i18n/messages/app-api-projects";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
@@ -38,8 +40,9 @@ async function sharedProjectIds(userId: string): Promise<string[]> {
 }
 
 export async function GET() {
+  const t = await getMessages(apiProjectsMessages);
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
 
   try {
     await ensureDefaultProject(user.userId);
@@ -85,27 +88,28 @@ export async function GET() {
     return NextResponse.json({ projects }, { headers: NO_STORE });
   } catch (error) {
     logError("projects: load failed", error);
-    return jsonError("Não foi possível carregar os projetos.", 500);
+    return jsonError(t.loadFailed, 500);
   }
 }
 
 export async function POST(request: Request) {
+  const t = await getMessages(apiProjectsMessages);
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
 
   // Requiring JSON forces a CORS preflight for cross-site callers.
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
-    return jsonError("Dados do projeto inválidos.", 415);
+    return jsonError(t.invalidProjectData, 415);
   }
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return jsonError("Dados do projeto inválidos.", 400);
+    return jsonError(t.invalidProjectData, 400);
   }
   const parsed = projectSchema.safeParse(body);
-  if (!parsed.success) return jsonError("Dados do projeto inválidos.", 400);
+  if (!parsed.success) return jsonError(t.invalidProjectData, 400);
 
   const { name, isPrivate } = parsed.data;
   const { data, error } = await createAdminClient()
@@ -116,7 +120,7 @@ export async function POST(request: Request) {
 
   if (error || !data) {
     logError("projects: create failed", error);
-    return jsonError("Não foi possível criar o projeto.", 500);
+    return jsonError(t.createFailed, 500);
   }
 
   return NextResponse.json(

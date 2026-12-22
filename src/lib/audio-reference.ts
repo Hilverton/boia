@@ -1,3 +1,6 @@
+import type { Locale } from "../i18n/config.ts";
+import { referenceFilesMessages } from "../i18n/messages/app-lib-reference-files.ts";
+
 /**
  * Audio the user picks as a video reference. Only MP3 is accepted. The picker keeps the file
  * as a data URL (`data:audio/mpeg;base64,...`) for the duration and the chip; persisted uploads
@@ -14,8 +17,9 @@ export const AUDIO_REFERENCE_MAX_BYTES = 4 * 1024 * 1024;
  */
 export const AUDIO_REFERENCE_HARD_CAP = 5;
 
-export const AUDIO_TYPE_MESSAGE = "Use um áudio MP3 (.mp3) como referência.";
-export const AUDIO_SIZE_MESSAGE = "O áudio passa do limite de 4 MB.";
+// pt-BR texts, kept as named constants for existing importers.
+export const AUDIO_TYPE_MESSAGE = referenceFilesMessages["pt-BR"].audioType;
+export const AUDIO_SIZE_MESSAGE = referenceFilesMessages["pt-BR"].audioSize;
 
 const MP3_NAME = /\.mp3$/i;
 
@@ -25,11 +29,15 @@ export function isAudioCandidate(file: { name: string; type: string }): boolean 
 }
 
 /** Why the file cannot be an audio reference, or null when it can. */
-export function audioFileError(file: { name: string; type: string; size: number }): string | null {
+export function audioFileError(
+  file: { name: string; type: string; size: number },
+  locale: Locale = "pt-BR",
+): string | null {
+  const t = referenceFilesMessages[locale];
   if (file.type !== AUDIO_REFERENCE_MIME || !MP3_NAME.test(file.name)) {
-    return AUDIO_TYPE_MESSAGE;
+    return t.audioType;
   }
-  if (file.size > AUDIO_REFERENCE_MAX_BYTES) return AUDIO_SIZE_MESSAGE;
+  if (file.size > AUDIO_REFERENCE_MAX_BYTES) return t.audioSize;
   return null;
 }
 

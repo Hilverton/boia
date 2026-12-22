@@ -4,6 +4,8 @@ import React from "react";
 import Image from "next/image";
 import { Folder, Plus, Lock } from "lucide-react";
 
+import { useMessages } from "@/i18n/client";
+import { projectGridMessages } from "@/i18n/messages/app-project-grid";
 import { ProjectItem } from "@/types";
 
 interface ProjectGridProps {
@@ -23,6 +25,7 @@ export function ProjectGrid({
   onSelectProject,
   onCreateProject,
 }: ProjectGridProps) {
+  const t = useMessages(projectGridMessages);
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
       <button
@@ -33,7 +36,7 @@ export function ProjectGrid({
         <span className="flex h-9 w-9 items-center justify-center rounded-full border border-[#4A4A4A] bg-[#242424] transition-colors group-hover:border-[#3ECF8E]/50 group-hover:bg-[#3ECF8E]/10">
           <Plus size={16} className="text-[#3ECF8E]" />
         </span>
-        <span className="text-[11px] font-medium">Criar novo projeto</span>
+        <span className="text-[11px] font-medium">{t.createNew}</span>
       </button>
 
       {loading &&
@@ -76,7 +79,7 @@ export function ProjectGrid({
               <div className="absolute inset-0 bg-gradient-to-t from-[#1C1C1C] via-transparent to-transparent opacity-70" />
               {project.pinned && (
                 <span
-                  title="Projeto fixado"
+                  title={t.pinnedProject}
                   className="absolute left-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-[#1C1C1C]/80 text-[#3ECF8E]"
                 >
                   <Lock size={10} className="rotate-45" />
@@ -87,7 +90,7 @@ export function ProjectGrid({
             <div className="flex items-center justify-between gap-2 px-2.5 py-2">
               <span className="truncate text-[11px] font-medium text-[#EDEDED]">{project.name}</span>
               {project.isPrivate && (
-                <Lock size={10} className="shrink-0 text-[#666666]" aria-label="Projeto privado" />
+                <Lock size={10} className="shrink-0 text-[#666666]" aria-label={t.privateProject} />
               )}
             </div>
           </button>

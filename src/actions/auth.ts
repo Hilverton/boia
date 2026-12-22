@@ -5,26 +5,16 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { ZodError } from "zod";
 
+import { authActionMessages } from "@/i18n/messages/app-auth-actions";
+import { getLocale, getMessages } from "@/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import {
-  loginSchema,
-  newPasswordSchema,
-  profileSchema,
-  signupSchema,
+  createLoginSchema,
+  createPasswordSchema,
+  createProfileSchema,
+  createSignupSchema,
 } from "@/lib/validation";
 import type { AuthFormState, ProfileFormState } from "@/lib/validation";
-
-const LOGIN_ERROR = "E-mail ou senha incorretos.";
-const SIGNUP_ERROR =
-  "Não foi possível criar a conta. Verifique os dados e tente novamente.";
-const RATE_LIMIT_ERROR =
-  "Muitas tentativas. Aguarde alguns minutos e tente de novo.";
-const SERVICE_ERROR =
-  "Serviço indisponível no momento. Tente novamente em instantes.";
-const SIGNUP_PASSWORD_WEAK =
-  "A senha deve ter no mínimo 8 caracteres, com letra, número e caractere especial.";
-const NO_SESSION_ERROR =
-  "Conta criada, mas não foi possível iniciar a sessão. Entre pela tela de login.";
 
 function formString(formData: FormData, key: string): string {
   const value = formData.get(key);
@@ -73,7 +63,9 @@ export async function signup(
   _prevState: AuthFormState,
   formData: FormData
 ): Promise<AuthFormState> {
-  const parsed = signupSchema.safeParse({
+  const t = await getMessages(authActionMessages);
+  const locale = await getLocale();
+  const parsed = createSignupSchema(locale).safeParse({
     name: formString(formData, "name"),
     email: formString(formData, "email"),
     password: formString(formData, "password"),
@@ -94,21 +86,21 @@ export async function signup(
 
   if (error) {
     if (error.code === "weak_password") {
-      return { fieldErrors: { password: SIGNUP_PASSWORD_WEAK }, values };
+      return { fieldErrors: { password: t.passwordWeak }, values };
     }
     if (isServiceFailure(error)) {
       // Log only code/status: never the e-mail, password or error message.
       console.error("signup: auth service failure", error.code, error.status);
-      return { error: SERVICE_ERROR, values };
+      return { error: t.serviceError, values };
     }
     return {
-      error: isRateLimit(error) ? RATE_LIMIT_ERROR : SIGNUP_ERROR,
+      error: isRateLimit(error) ? t.rateLimit : t.signupError,
       values,
     };
   }
 
   if (!data.session) {
-    return { error: NO_SESSION_ERROR, values };
+    return { error: t.noSession, values };
   }
 
   redirect("/");
@@ -118,7 +110,9 @@ export async function login(
   _prevState: AuthFormState,
   formData: FormData
 ): Promise<AuthFormState> {
-  const parsed = loginSchema.safeParse({
+  const t = await getMessages(authActionMessages);
+  const locale = await getLocale();
+  const parsed = createLoginSchema(locale).safeParse({
     email: formString(formData, "email"),
     password: formString(formData, "password"),
   });
@@ -137,10 +131,10 @@ export async function login(
   if (error) {
     if (isServiceFailure(error)) {
       console.error("login: auth service failure", error.code, error.status);
-      return { error: SERVICE_ERROR, values };
+      return { error: t.serviceError, values };
     }
     return {
-      error: isRateLimit(error) ? RATE_LIMIT_ERROR : LOGIN_ERROR,
+      error: isRateLimit(error) ? t.rateLimit : t.loginError,
       values,
     };
   }
@@ -158,17 +152,13 @@ export async function logout(): Promise<void> {
   redirect("/login");
 }
 
-const PROFILE_CURRENT_PASSWORD_REQUIRED =
-  "Informe a senha atual para alterar e-mail ou senha.";
-const PROFILE_CURRENT_PASSWORD_WRONG = "Senha atual incorreta.";
-const PROFILE_ERROR = "Não foi possível atualizar o perfil. Tente novamente.";
-const NOT_SIGNED_IN = "Sessão expirada. Entre novamente.";
-
 export async function updateProfile(
   _prevState: ProfileFormState,
   formData: FormData
 ): Promise<ProfileFormState> {
-  const parsed = profileSchema.safeParse({
+  const t = await getMessages(authActionMessages);
+  const locale = await getLocale();
+  const parsed = createProfileSchema(locale).safeParse({
     name: formString(formData, "name"),
     email: formString(formData, "email"),
     currentPassword: formString(formData, "currentPassword"),
@@ -187,7 +177,7 @@ export async function updateProfile(
 
   const { name, email, currentPassword, newPassword } = parsed.data;
   if (newPassword) {
-    const pw = newPasswordSchema.safeParse(newPassword);
+    const pw = createPasswordSchema(locale).safeParse(newPassword);
     if (!pw.success) {
       return { fieldErrors: { newPassword: pw.error.issues[0].message } };
     }
@@ -196,26 +186,26 @@ export async function updateProfile(
   const supabase = await createClient();
   const { data: userData } = await supabase.auth.getUser();
   const user = userData.user;
-  if (!user) return { error: NOT_SIGNED_IN };
+  if (!user) return { error: t.notSignedIn };
 
   const emailChanged = email !== (user.email ?? "").toLowerCase();
   const passwordChanged = newPassword.length > 0;
 
   if (emailChanged || passwordChanged) {
     if (!currentPassword) {
-      return { fieldErrors: { currentPassword: PROFILE_CURRENT_PASSWORD_REQUIRED } };
+      return { fieldErrors: { currentPassword: t.profileCurrentPasswordRequired } };
     }
     const { error: verifyError } = await supabase.auth.signInWithPassword({
       email: user.email ?? "",
       password: currentPassword,
     });
     if (verifyError) {
-      if (isServiceFailure(verifyError)) return { error: SERVICE_ERROR };
+      if (isServiceFailure(verifyError)) return { error: t.serviceError };
       return {
         fieldErrors: {
           currentPassword: isRateLimit(verifyError)
-            ? RATE_LIMIT_ERROR
-            : PROFILE_CURRENT_PASSWORD_WRONG,
+            ? t.rateLimit
+            : t.profileCurrentPasswordWrong,
         },
       };
     }
@@ -227,7 +217,7 @@ export async function updateProfile(
     .eq("id", user.id);
   if (nameError) {
     console.error("updateProfile: name update failed", nameError.code);
-    return { error: PROFILE_ERROR };
+    return { error: t.profileError };
   }
 
   const attrs: { data: { name: string }; email?: string; password?: string } = {
@@ -239,28 +229,26 @@ export async function updateProfile(
   const { error: updateError } = await supabase.auth.updateUser(attrs);
   if (updateError) {
     if (updateError.code === "weak_password") {
-      return { fieldErrors: { newPassword: SIGNUP_PASSWORD_WEAK } };
+      return { fieldErrors: { newPassword: t.passwordWeak } };
     }
     if (updateError.code === "same_password") {
-      return { fieldErrors: { newPassword: "A nova senha deve ser diferente da atual." } };
+      return { fieldErrors: { newPassword: t.passwordSameAsCurrent } };
     }
     if (updateError.code === "email_exists") {
-      return { fieldErrors: { email: "Este e-mail já está em uso." } };
+      return { fieldErrors: { email: t.emailInUse } };
     }
     console.error("updateProfile: auth update failed", updateError.code, updateError.status);
     return {
       error: isServiceFailure(updateError)
-        ? SERVICE_ERROR
+        ? t.serviceError
         : isRateLimit(updateError)
-          ? RATE_LIMIT_ERROR
-          : PROFILE_ERROR,
+          ? t.rateLimit
+          : t.profileError,
     };
   }
 
   revalidatePath("/", "layout");
   return {
-    success: emailChanged
-      ? "Perfil atualizado. Confirme a mudança de e-mail pelo link enviado ao novo endereço."
-      : "Perfil atualizado.",
+    success: emailChanged ? t.profileUpdatedConfirmEmail : t.profileUpdated,
   };
 }

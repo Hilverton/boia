@@ -48,6 +48,8 @@ import { resolveVideoReferences, type ResolvedVideoReference } from "@/lib/runwa
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { AspectRatio, GenerationReference, RunwareModel } from "@/types";
 import { logError } from "@/lib/safe-log";
+import { getLocale, getMessages } from "@/i18n/server";
+import { apiRunwareGenerateMessages } from "@/i18n/messages/app-api-runware-generate";
 
 export const maxDuration = 120;
 
@@ -56,8 +58,6 @@ const ACK_TIMEOUT_MS = 15_000;
 const COLUMNS =
   "id, prompt, model_key, air, aspect_ratio, quality, image_path, image_url, video_path, video_url, cost_usd, seed, dimensions, negative_prompt, is_favorite, type, project_id, status, created_at, params";
 
-const AUDIO_PATH_INVALID_ERROR = "Áudio de referência inválido.";
-const VIDEO_PATH_INVALID_ERROR = "Vídeo de referência inválido.";
 
 const aspectRatios = Object.keys(STANDARD_SIZES["1K"]) as [AspectRatio, ...AspectRatio[]];
 
@@ -116,13 +116,15 @@ export async function POST(request: Request) {
 }
 
 async function createVideo(request: Request, grant: AudioGrant): Promise<Response> {
+  const t = await getMessages(apiRunwareGenerateMessages);
+  const locale = await getLocale();
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
 
   const limited = rateLimit({ key: `video:${user.userId}`, limit: 12, windowMs: 60_000 });
   if (!limited.ok) {
     return NextResponse.json(
-      { error: "Muitas gerações em pouco tempo. Tente novamente em instantes." },
+      { error: t.rateLimited },
       {
         status: 429,
         headers: { ...NO_STORE, "Retry-After": String(limited.retryAfterS) },
@@ -132,17 +134,17 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
 
   // Requiring JSON forces a CORS preflight for cross-site callers.
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
-    return jsonError("Dados de geração inválidos.", 415);
+    return jsonError(t.invalidGenerationData, 415);
   }
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return jsonError("Dados de geração inválidos.", 400);
+    return jsonError(t.invalidGenerationData, 400);
   }
   const parsed = videoSchema.safeParse(body);
-  if (!parsed.success) return jsonError("Dados de geração inválidos.", 400);
+  if (!parsed.success) return jsonError(t.invalidGenerationData, 400);
 
   const { projectId, modelId, prompt, negativePrompt, aspectRatio, ignoreMissing, attachments } =
     parsed.data;
@@ -154,21 +156,21 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
   // A path outside the caller's own folder is refused before anything else is read or removed.
   // Only paths that pass these checks are ever handed to the cleanup.
   if (!ownsAudioPaths(user.userId, referenceAudioPaths)) {
-    return jsonError(AUDIO_PATH_INVALID_ERROR, 400);
+    return jsonError(t.audioPathInvalid, 400);
   }
   if (!ownsVideoPaths(user.userId, referenceVideoPaths)) {
-    return jsonError(VIDEO_PATH_INVALID_ERROR, 400);
+    return jsonError(t.videoPathInvalid, 400);
   }
   grant.paths = [...referenceAudioPaths, ...referenceVideoPaths];
 
   // Images and frame images share one budget: the body carries both. Audio is only a path.
   if (totalMediaChars(attachments, frameImages) > MAX_REQUEST_MEDIA_CHARS) {
-    return jsonError("Os anexos passam do tamanho máximo.", 413);
+    return jsonError(t.attachmentsTooLarge, 413);
   }
-  if (!validAttachments(attachments)) return jsonError("Imagens anexadas inválidas.", 400);
-  if (!validAttachments(frameImages)) return jsonError("Quadros inválidos.", 400);
+  if (!validAttachments(attachments)) return jsonError(t.invalidAttachments, 400);
+  if (!validAttachments(frameImages)) return jsonError(t.invalidFrames, 400);
   if (extractHandles(prompt).length > MAX_PROMPT_HANDLES) {
-    return jsonError("Muitos elementos citados no prompt.", 422);
+    return jsonError(t.tooManyPromptElements, 422);
   }
 
   const { data: project, error: projectError } = await createAdminClient()
@@ -180,19 +182,19 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
     .maybeSingle();
   if (projectError) {
     log("runware video: project lookup failed", projectError);
-    return jsonError("Falha na geração.", 500);
+    return jsonError(t.generationFailed, 500);
   }
-  if (!project) return jsonError("Projeto não encontrado.", 404);
+  if (!project) return jsonError(t.projectNotFound, 404);
 
   let model: RunwareModel | undefined;
   try {
     model = (await getCatalog()).find((m) => m.id === modelId);
   } catch (error) {
     log("runware video: catalog unavailable", error);
-    return jsonError("Falha na geração.", 502);
+    return jsonError(t.generationFailed, 502);
   }
   if (!model || !model.air || model.outputKind !== "video" || model.status !== "live") {
-    return jsonError("Modelo não encontrado.", 404);
+    return jsonError(t.modelNotFound, 404);
   }
 
   let schema;
@@ -200,7 +202,7 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
     schema = await getModelSchema(modelId);
   } catch (error) {
     log("runware video: schema unavailable", error);
-    return jsonError("Falha na geração.", 502);
+    return jsonError(t.generationFailed, 502);
   }
 
   // A schema that does not declare negativePrompt ignores the value silently.
@@ -208,7 +210,7 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
     schema.properties.includes("negativePrompt") && negativePrompt ? negativePrompt : undefined;
 
   const video = schema.video;
-  if (!video) return jsonError("Modelo sem suporte a vídeo.", 400);
+  if (!video) return jsonError(t.modelNoVideo, 400);
 
   // Frame inputs and reference inputs are alternatives: a request that mixes them
   // would depend on model-specific x-modes this route does not select from.
@@ -221,16 +223,16 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
       referenceVideoIds.length > 0 ||
       referenceVideoPaths.length > 0
     ) {
-      return jsonError("Escolha entre referências e quadros.", 422);
+      return jsonError(t.chooseRefsOrFrames, 422);
     }
-    if (!frameInput) return jsonError("Este modelo não aceita quadros.", 422);
-    const countError = validateFrameImageCount(frameImages.length, frameInput);
+    if (!frameInput) return jsonError(t.modelNoFrames, 422);
+    const countError = validateFrameImageCount(frameImages.length, frameInput, locale);
     if (countError) return jsonError(countError, 422);
     const facts = attachmentImageFacts(frameImages, imageFactsFromDataUrl);
-    const violations = validateInputImages(schema.constraints, "frameImages", facts);
+    const violations = validateInputImages(schema.constraints, "frameImages", facts, undefined, locale);
     if (violations.length > 0) {
       return jsonError(
-        "Quadro fora dos limites do modelo.",
+        t.frameOutOfBounds,
         422,
         violations.map((violation) => violation.message).join("; "),
       );
@@ -245,7 +247,7 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
   // take a first frame together with its audio. A missing object would give Runware a dead URL.
   let audioTarget: AudioTaskTarget | null = null;
   if (referenceAudioPaths.length > 0) {
-    const gate = gateAudioReferences(schema.request.inputs, referenceAudioPaths.length);
+    const gate = gateAudioReferences(schema.request.inputs, referenceAudioPaths.length, locale);
     if (!gate.ok) return jsonError(gate.error, 422);
     audioTarget = gate.target;
 
@@ -257,21 +259,21 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
       );
     } catch (error) {
       log("runware video: audio lookup failed", error);
-      return jsonError("Não foi possível verificar os áudios de referência.", 500);
+      return jsonError(t.audioLookupFailed, 500);
     }
-    if (missing.length > 0) return jsonError("Áudio de referência não encontrado.", 422);
+    if (missing.length > 0) return jsonError(t.audioNotFound, 422);
   }
 
   // Uploaded videos: the model must take reference videos, stay within maxItems, and each object
   // must exist before any image upload or Storage signing for this request.
   if (!useFrames && referenceVideoPaths.length > 0) {
     const limits = schema.request.inputs.referenceVideos;
-    if (!limits) return jsonError("Este modelo não aceita vídeos de referência.", 422);
+    if (!limits) return jsonError(t.modelNoReferenceVideos, 422);
     if (
       limits.maxItems !== undefined &&
       referenceVideoIds.length + referenceVideoPaths.length > limits.maxItems
     ) {
-      return jsonError("Muitos vídeos de referência para este modelo.", 422);
+      return jsonError(t.tooManyReferenceVideos, 422);
     }
     let missingVideos: string[];
     try {
@@ -281,9 +283,9 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
       );
     } catch (error) {
       log("runware video: video upload lookup failed", error);
-      return jsonError("Não foi possível verificar os vídeos de referência.", 500);
+      return jsonError(t.videoLookupFailed, 500);
     }
-    if (missingVideos.length > 0) return jsonError("Vídeo de referência não encontrado.", 422);
+    if (missingVideos.length > 0) return jsonError(t.videoNotFound, 422);
   }
 
   // Duration comes from the schema; a model that declares none gets the model default.
@@ -292,7 +294,7 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
   if (durationSpec) {
     duration = parsed.data.duration ?? durationSpec.default;
     if (duration < durationSpec.min || duration > durationSpec.max) {
-      return jsonError("Duração inválida para este modelo.", 400);
+      return jsonError(t.invalidDuration, 400);
     }
   }
 
@@ -306,7 +308,7 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
   if (resolutions.length > 0) {
     resolution = parsed.data.resolution ?? resolutions[0];
     if (!resolutions.includes(resolution)) {
-      return jsonError("Resolução inválida para este modelo.", 400);
+      return jsonError(t.invalidResolution, 400);
     }
     // A bare `resolution` ignores the chosen aspect ratio (it follows the input media, else the
     // model default). When the model also publishes sizes for that resolution, send those instead.
@@ -320,7 +322,7 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
   }
 
   const credential = await getRunwareKey(user.userId);
-  if (!credential) return jsonError("Nenhuma chave Runware configurada.", 404);
+  if (!credential) return jsonError(t.noKeyConfigured, 404);
 
   let positivePrompt = prompt;
   let referenceUrls: string[] = [];
@@ -337,7 +339,7 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
         "runware video: reference upload failed",
         error,
       );
-      return jsonError("Não foi possível salvar as imagens anexadas.", 500);
+      return jsonError(t.attachmentsSaveFailed, 500);
     }
   }
 
@@ -350,7 +352,7 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
     } catch (error) {
       logError("runware video: frame upload failed", error);
       await removeReferenceObjects(attachmentPaths);
-      return jsonError("Não foi possível salvar os quadros.", 500);
+      return jsonError(t.framesSaveFailed, 500);
     }
   }
   // The objects this request uploaded itself. The audio is not here: it came from the upload
@@ -363,7 +365,7 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
     const signed = await signAudioReferences(user.userId, referenceAudioPaths, REFERENCE_URL_TTL_S);
     if (!signed) {
       await removeReferenceObjects(uploadedObjects);
-      return jsonError("Não foi possível preparar os áudios de referência.", 500);
+      return jsonError(t.audioPrepareFailed, 500);
     }
     audioUrls = signed;
   }
@@ -378,6 +380,7 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
       constraints: schema.constraints,
       ignoreMissing,
       urlTtlSeconds: REFERENCE_URL_TTL_S,
+      locale,
     });
     if (!references.ok) {
       await removeReferenceObjects(uploadedObjects);
@@ -390,11 +393,11 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
     if (referenceUrls.length > 0 && limits) {
       if (limits.minItems !== undefined && referenceUrls.length < limits.minItems) {
         await removeReferenceObjects(uploadedObjects);
-        return jsonError(`Este modelo precisa de pelo menos ${limits.minItems} imagens de referência.`, 422);
+        return jsonError(t.modelNeedsMinImages(limits.minItems), 422);
       }
       if (limits.maxItems !== undefined && referenceUrls.length > limits.maxItems) {
         await removeReferenceObjects(uploadedObjects);
-        return jsonError("Muitas imagens de referência para este modelo.", 422);
+        return jsonError(t.tooManyReferenceImages, 422);
       }
     }
   }
@@ -427,10 +430,10 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
     const limits = schema.request.inputs.referenceVideos;
     if (!limits) {
       await removeReferenceObjects(uploadedObjects);
-      return jsonError("Este modelo não aceita vídeos de referência.", 422);
+      return jsonError(t.modelNoReferenceVideos, 422);
     }
     if (referenceVideoIds.length > 0) {
-      const resolved = await resolveVideoReferences(user.userId, referenceVideoIds);
+      const resolved = await resolveVideoReferences(user.userId, referenceVideoIds, locale);
       if (!resolved.ok) {
         await removeReferenceObjects(uploadedObjects);
         return jsonError(resolved.error, resolved.status);
@@ -442,7 +445,7 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
       referenceVideos.length + referenceVideoPaths.length > limits.maxItems
     ) {
       await removeReferenceObjects(uploadedObjects);
-      return jsonError("Muitos vídeos de referência para este modelo.", 422);
+      return jsonError(t.tooManyReferenceVideos, 422);
     }
     if (referenceVideoPaths.length > 0) {
       const signedVideos = await signVideoReferences(
@@ -452,7 +455,7 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
       );
       if (!signedVideos) {
         await removeReferenceObjects(uploadedObjects);
-        return jsonError("Não foi possível preparar os vídeos de referência.", 500);
+        return jsonError(t.videoPrepareFailed, 500);
       }
       uploadedVideoUrls = signedVideos;
       referenceVideoPaths.forEach((path, index) => {
@@ -554,7 +557,7 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
   if (insertError || !inserted) {
     log("runware video: persist failed", insertError ?? new Error("no row returned"));
     await removeReferenceObjects(uploadedObjects);
-    return jsonError("Não foi possível registrar o vídeo.", 500);
+    return jsonError(t.registerVideoFailed, 500);
   }
 
   async function discardRow(): Promise<void> {
@@ -584,12 +587,12 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
       await discardRow();
       await removeReferenceObjects(uploadedObjects);
       if (error instanceof RunwareApiError) {
-        if (error.status === 401) return jsonError("Chave Runware inválida.", 422);
+        if (error.status === 401) return jsonError(t.invalidKey, 422);
         log("runware video: dispatch failed", error);
-        return jsonError("Falha na geração.", 502, error.detail);
+        return jsonError(t.generationFailed, 502, error.detail);
       }
       log("runware video: dispatch failed", error);
-      return jsonError("Falha na geração.", 502);
+      return jsonError(t.generationFailed, 502);
     }
   }
   // Accepted, or possibly accepted: Runware may still fetch the audio, so it must stay.
@@ -602,7 +605,7 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
     .eq("owner_id", user.userId);
   if (touchError) log("runware video: project touch failed", touchError);
 
-  const generation = toGenerationItem(inserted as GenerationSource, new Map<string, string>());
+  const generation = toGenerationItem(inserted as GenerationSource, new Map<string, string>(), undefined, locale);
   // A generation paid for but not yet resolved must survive a page reload.
   return NextResponse.json({ generation }, { status: 202, headers: NO_STORE });
 }

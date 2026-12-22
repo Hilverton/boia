@@ -1,5 +1,8 @@
 import type { Constraint, ModelInputSpec } from "@/types";
 
+import type { Locale } from "../../i18n/config.ts";
+import { runwareConstraintsMessages } from "../../i18n/messages/app-lib-runware-constraints.ts";
+
 export interface ImageFacts {
   bytes?: number;
   width?: number;
@@ -98,20 +101,7 @@ function measureConstraint(
   }
 }
 
-function label(operation: Operation): string {
-  switch (operation) {
-    case "fileSize":
-      return "tamanho do arquivo";
-    case "width":
-      return "largura";
-    case "height":
-      return "altura";
-    case "area":
-      return "área";
-    case "ratio":
-      return "proporção";
-  }
-}
+type ConstraintMessages = (typeof runwareConstraintsMessages)[Locale];
 
 function unit(operation: Operation): string {
   switch (operation) {
@@ -128,6 +118,7 @@ function unit(operation: Operation): string {
 }
 
 function buildMessage(
+  t: ConstraintMessages,
   operation: Operation,
   index: number,
   bound: "minimum" | "maximum",
@@ -135,24 +126,26 @@ function buildMessage(
   actual: number,
 ): string {
   const position = index + 1;
-  const what = label(operation);
+  const what = t.operations[operation];
   const suffix = unit(operation) ? ` ${unit(operation)}` : "";
   if (bound === "minimum") {
-    return `Imagem ${position}: ${what} ${actual}${suffix} abaixo do mínimo de ${limit}${suffix}.`;
+    return t.belowMinimum(position, what, `${actual}${suffix}`, `${limit}${suffix}`);
   }
-  return `Imagem ${position}: ${what} ${actual}${suffix} acima do máximo de ${limit}${suffix}.`;
+  return t.aboveMaximum(position, what, `${actual}${suffix}`, `${limit}${suffix}`);
 }
 
 /**
  * Validates input images against the `x-constraints` a model's schema
- * declares for that input.
+ * declares for that input. `locale` only changes the `message` text of each violation.
  */
 export function validateInputImages(
   constraints: Constraint[],
   inputKey: string,
   images: ImageFacts[],
   context?: Record<string, unknown>,
+  locale: Locale = "pt-BR",
 ): ConstraintViolation[] {
+  const t = runwareConstraintsMessages[locale];
   const parameter = `inputs.${inputKey}`;
   const applicable: {
     operation: string;
@@ -196,6 +189,7 @@ export function validateInputImages(
           actual,
           bound: "minimum",
           message: buildMessage(
+            t,
             operation,
             index,
             "minimum",
@@ -212,6 +206,7 @@ export function validateInputImages(
           actual,
           bound: "maximum",
           message: buildMessage(
+            t,
             operation,
             index,
             "maximum",

@@ -19,6 +19,8 @@ import {
 } from "@/lib/elements";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/safe-log";
+import { getMessages } from "@/i18n/server";
+import { apiElementsMessages } from "@/i18n/messages/app-api-elements";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
@@ -57,25 +59,26 @@ type ElementUpdate = {
 };
 
 export async function PATCH(request: Request, ctx: RouteContext<"/api/elements/[id]">) {
+  const t = await getMessages(apiElementsMessages);
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
 
   // Requiring JSON forces a CORS preflight for cross-site callers.
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
-    return jsonError("Dados do elemento inválidos.", 415);
+    return jsonError(t.invalidElementData, 415);
   }
 
   const { id } = await ctx.params;
-  if (!z.uuid().safeParse(id).success) return jsonError("Elemento inválido.", 400);
+  if (!z.uuid().safeParse(id).success) return jsonError(t.invalidElement, 400);
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return jsonError("Dados do elemento inválidos.", 400);
+    return jsonError(t.invalidElementData, 400);
   }
   const parsed = patchSchema.safeParse(body);
-  if (!parsed.success) return jsonError("Dados do elemento inválidos.", 400);
+  if (!parsed.success) return jsonError(t.invalidElementData, 400);
 
   const admin = createAdminClient();
   const { data: loaded, error: loadError } = await admin
@@ -86,9 +89,9 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/elements/[
     .maybeSingle();
   if (loadError) {
     log("elements: patch lookup failed", loadError);
-    return jsonError("Não foi possível atualizar o elemento.", 500);
+    return jsonError(t.updateFailed, 500);
   }
-  if (!loaded) return jsonError("Elemento não encontrado.", 404);
+  if (!loaded) return jsonError(t.notFound, 404);
 
   const { data: existing, error: existingError } = await admin
     .from("element_images")
@@ -97,7 +100,7 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/elements/[
     .order("sort_order", { ascending: true });
   if (existingError) {
     log("elements: patch images lookup failed", existingError);
-    return jsonError("Não foi possível atualizar o elemento.", 500);
+    return jsonError(t.updateFailed, 500);
   }
   const existingImages = (existing ?? []) as ElementImageRow[];
 
@@ -121,10 +124,10 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/elements/[
 
   const newImages = parsed.data.images ?? [];
   if (kept.length + newImages.length > MAX_ELEMENT_IMAGES) {
-    return jsonError("Máximo de 8 imagens.", 400);
+    return jsonError(t.maxImages, 400);
   }
   const prepared = prepareImages(newImages);
-  if (!prepared) return jsonError("Imagem inválida.", 400);
+  if (!prepared) return jsonError(t.invalidImage, 400);
 
   const update: ElementUpdate = {};
   if (parsed.data.name !== undefined) update.name = parsed.data.name;
@@ -133,7 +136,7 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/elements/[
   if (parsed.data.status !== undefined) update.status = parsed.data.status;
   if (parsed.data.description !== undefined) update.description = parsed.data.description;
   if (parsed.data.handle !== undefined) {
-    if (!isValidHandle(parsed.data.handle)) return jsonError("Identificador inválido.", 400);
+    if (!isValidHandle(parsed.data.handle)) return jsonError(t.invalidHandle, 400);
     update.handle = parsed.data.handle;
     update.trigger_tag = `@${parsed.data.handle}`;
   }
@@ -150,12 +153,12 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/elements/[
     .maybeSingle();
   if (updateError) {
     if (isUniqueViolation(updateError)) {
-      return jsonError("Já existe um elemento com esse identificador.", 409);
+      return jsonError(t.handleTaken, 409);
     }
     log("elements: patch update failed", updateError);
-    return jsonError("Não foi possível atualizar o elemento.", 500);
+    return jsonError(t.updateFailed, 500);
   }
-  if (!updated) return jsonError("Elemento não encontrado.", 404);
+  if (!updated) return jsonError(t.notFound, 404);
 
   let uploadedPaths: string[] = [];
   try {
@@ -257,16 +260,17 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/elements/[
       if (cleanupError) log("elements: patch row cleanup failed", cleanupError);
     }
     await removeElementObjects(uploadedPaths, user.userId);
-    return jsonError("Não foi possível atualizar o elemento.", 500);
+    return jsonError(t.updateFailed, 500);
   }
 }
 
 export async function DELETE(_request: Request, ctx: RouteContext<"/api/elements/[id]">) {
+  const t = await getMessages(apiElementsMessages);
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
 
   const { id } = await ctx.params;
-  if (!z.uuid().safeParse(id).success) return jsonError("Elemento inválido.", 400);
+  if (!z.uuid().safeParse(id).success) return jsonError(t.invalidElement, 400);
 
   const admin = createAdminClient();
   const { data: found, error: loadError } = await admin
@@ -277,9 +281,9 @@ export async function DELETE(_request: Request, ctx: RouteContext<"/api/elements
     .maybeSingle();
   if (loadError) {
     log("elements: delete lookup failed", loadError);
-    return jsonError("Não foi possível excluir o elemento.", 500);
+    return jsonError(t.deleteFailed, 500);
   }
-  if (!found) return jsonError("Elemento não encontrado.", 404);
+  if (!found) return jsonError(t.notFound, 404);
 
   const { data: images, error: imagesError } = await admin
     .from("element_images")
@@ -287,7 +291,7 @@ export async function DELETE(_request: Request, ctx: RouteContext<"/api/elements
     .eq("element_id", id);
   if (imagesError) {
     log("elements: delete images lookup failed", imagesError);
-    return jsonError("Não foi possível excluir o elemento.", 500);
+    return jsonError(t.deleteFailed, 500);
   }
 
   // Database first: if it fails nothing was lost; objects are removed only after the commit.
@@ -298,7 +302,7 @@ export async function DELETE(_request: Request, ctx: RouteContext<"/api/elements
     .eq("owner_id", user.userId);
   if (deleteError) {
     log("elements: delete failed", deleteError);
-    return jsonError("Não foi possível excluir o elemento.", 500);
+    return jsonError(t.deleteFailed, 500);
   }
 
   await removeElementObjects((images ?? []).map((image) => image.storage_path), user.userId);

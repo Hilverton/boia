@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from "react";
 import { Key, CheckCircle, ExternalLink, ShieldAlert, X } from "lucide-react";
 import { formatUsd } from "@/lib/runware/pricing";
+import { useMessages } from "@/i18n/client";
+import { runwareConfigMessages } from "@/i18n/messages/app-runware-config";
 
 interface RunwareConfigModalProps {
   isOpen: boolean;
@@ -19,6 +21,7 @@ export function RunwareConfigModal({
   balanceState,
   onChanged,
 }: RunwareConfigModalProps) {
+  const t = useMessages(runwareConfigMessages);
   const [tempKey, setTempKey] = useState("");
   const [saved, setSaved] = useState(false);
   const [connected, setConnected] = useState(false);
@@ -65,10 +68,10 @@ export function RunwareConfigModal({
     balanceState === "ready" && balance !== null
       ? `${formatUsd(balance)} USD`
       : balanceState === "loading"
-        ? "Carregando…"
+        ? t.balanceLoading
         : balanceState === "no-key" || balanceState === "invalid"
-          ? "Nenhuma chave válida salva"
-          : "Indisponível";
+          ? t.balanceNoKey
+          : t.balanceUnavailable;
 
   if (!isOpen) return null;
 
@@ -85,12 +88,12 @@ export function RunwareConfigModal({
       if (!response.ok) {
         setError(
           response.status === 400
-            ? "Chave inválida."
+            ? t.errorInvalidKey
             : response.status === 422
-            ? "Chave Runware inválida."
+            ? t.errorRunwareInvalid
             : response.status === 502
-              ? "Runware indisponível no momento."
-              : "Não foi possível salvar a chave.",
+              ? t.errorRunwareDown
+              : t.errorSave,
         );
         return;
       }
@@ -105,7 +108,7 @@ export function RunwareConfigModal({
         onClose();
       }, 800);
     } catch {
-      setError("Não foi possível salvar a chave.");
+      setError(t.errorSave);
     } finally {
       setSaving(false);
     }
@@ -120,7 +123,7 @@ export function RunwareConfigModal({
         method: "DELETE",
       });
       if (!response.ok) {
-        setError("Não foi possível remover a chave.");
+        setError(t.errorRemove);
         return;
       }
       setConnected(false);
@@ -128,7 +131,7 @@ export function RunwareConfigModal({
       setTempKey("");
       onChanged();
     } catch {
-      setError("Não foi possível remover a chave.");
+      setError(t.errorRemove);
     } finally {
       setRemoving(false);
     }
@@ -149,41 +152,41 @@ export function RunwareConfigModal({
             <Key size={20} />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-white">Chave de API Runware</h2>
-            <p className="text-xs text-[#8F8F8F]">Pague apenas o preço real de custo de cada IA</p>
+            <h2 className="text-lg font-bold text-white">{t.title}</h2>
+            <p className="text-xs text-[#8F8F8F]">{t.subtitle}</p>
           </div>
         </div>
 
         <div className="space-y-4">
           <div className="rounded-xl border border-[#3A3A3A] bg-[#1C1C1C] p-3 text-xs leading-relaxed text-[#8F8F8F]">
             <p>
-              O <strong className="text-white">Palette Studio</strong> não cobra margem ou pacotes de crédito. Todas as gerações ocorrem diretamente através da sua conta na <strong className="text-[#3ECF8E]">Runware</strong>.
+              {t.feeLead}<strong className="text-white">Palette Studio</strong>{t.feeMiddle}<strong className="text-[#3ECF8E]">Runware</strong>{t.feeEnd}
             </p>
           </div>
 
           {keyHint !== null && (
             <div className="flex items-center justify-between rounded-xl border border-[#3A3A3A] bg-[#333333]/50 px-4 py-2.5">
-              <span className="text-xs text-[#8F8F8F]">{connected ? "Chave salva" : "Chave salva (inválida)"}: ••••{keyHint}</span>
+              <span className="text-xs text-[#8F8F8F]">{connected ? t.keySaved : t.keySavedInvalid}: ••••{keyHint}</span>
               <button
                 type="button"
                 onClick={handleRemove}
                 disabled={removing}
                 className="text-xs font-semibold text-[#3ECF8E] hover:underline transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
               >
-                Remover chave
+                {t.removeKey}
               </button>
             </div>
           )}
 
           <div>
             <label className="block text-xs font-semibold text-[#8F8F8F] mb-1.5">
-              Sua Chave de API (Runware API Key)
+              {t.apiKeyLabel}
             </label>
             <input
               type="password"
               value={tempKey}
               onChange={(e) => setTempKey(e.target.value)}
-              placeholder="Ex: rw_live_..."
+              placeholder={t.keyPlaceholder}
               autoComplete="off"
               spellCheck={false}
               suppressHydrationWarning
@@ -195,7 +198,7 @@ export function RunwareConfigModal({
 
           {/* Saldo real da conta Runware */}
           <div className="flex items-center justify-between rounded-xl border border-[#3A3A3A] bg-[#333333]/50 px-4 py-2.5">
-            <span className="text-xs text-[#8F8F8F]">Saldo estimado na Runware</span>
+            <span className="text-xs text-[#8F8F8F]">{t.balanceLabel}</span>
             <span className="font-mono text-sm font-bold text-[#3ECF8E]">
               {balanceLabel}
             </span>
@@ -215,7 +218,7 @@ export function RunwareConfigModal({
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 text-xs text-[#8F8F8F] hover:text-[#3ECF8E] transition-colors"
             >
-              <span>Pegar chave na Runware</span>
+              <span>{t.getKey}</span>
               <ExternalLink size={12} />
             </a>
 
@@ -227,12 +230,12 @@ export function RunwareConfigModal({
               {saved ? (
                 <>
                   <CheckCircle size={16} />
-                  <span>Salvo!</span>
+                  <span>{t.saved}</span>
                 </>
               ) : saving ? (
-                <span>Salvando…</span>
+                <span>{t.saving}</span>
               ) : (
-                <span>Salvar chave</span>
+                <span>{t.saveKey}</span>
               )}
             </button>
           </div>

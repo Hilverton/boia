@@ -20,13 +20,15 @@ import {
   Video,
   type LucideIcon,
 } from "lucide-react";
+import { useLocale, useMessages } from "@/i18n/client";
+import { galleryFilterMessages } from "@/i18n/messages/studio-gallery-filter";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_GALLERY_FILTERS,
   activeFilterCount,
-  formatDayKeyPt,
+  formatDayKey,
   localDayKey,
-  monthNamePt,
+  monthName,
   shiftDayKey,
   type GalleryDayRange,
   type GalleryFilterState,
@@ -48,21 +50,14 @@ interface GalleryFilterMenuProps {
   now: Date;
 }
 
-const TYPE_OPTIONS: Array<{ value: GalleryTypeFilter; label: string; icon: LucideIcon }> = [
-  { value: "all", label: "Todos", icon: LayoutGrid },
-  { value: "image", label: "Imagem", icon: ImageIcon },
-  { value: "video", label: "Vídeo", icon: Video },
-  { value: "audio", label: "Áudio", icon: AudioWaveform },
+const TYPE_OPTIONS: Array<{ value: GalleryTypeFilter; icon: LucideIcon }> = [
+  { value: "all", icon: LayoutGrid },
+  { value: "image", icon: ImageIcon },
+  { value: "video", icon: Video },
+  { value: "audio", icon: AudioWaveform },
 ];
 
-const PERIOD_OPTIONS: Array<{ value: Exclude<GalleryPeriod, "custom">; label: string }> = [
-  { value: "all", label: "Todo o período" },
-  { value: "today", label: "Hoje" },
-  { value: "7d", label: "Últimos 7 dias" },
-  { value: "30d", label: "Últimos 30 dias" },
-];
-
-const WEEKDAYS = ["D", "S", "T", "Q", "Q", "S", "S"];
+const PERIOD_OPTIONS: Array<Exclude<GalleryPeriod, "custom">> = ["all", "today", "7d", "30d"];
 
 // Radix menus take over arrows, typeahead and Tab. Fields and the calendar keep those keys.
 const keepKeysForField = (event: React.KeyboardEvent) => {
@@ -155,6 +150,8 @@ function DayCalendar({
   rangeActive: boolean;
   onPick: (range: GalleryDayRange) => void;
 }) {
+  const t = useMessages(galleryFilterMessages);
+  const locale = useLocale();
   const todayKey = localDayKey(now);
   const initialKey = range?.start && range.start <= todayKey ? range.start : todayKey;
   const [view, setView] = useState(() => {
@@ -249,19 +246,19 @@ function DayCalendar({
         <button
           type="button"
           onClick={() => shiftMonth(-1)}
-          aria-label="Mês anterior"
+          aria-label={t.previousMonth}
           className="flex size-7 items-center justify-center rounded-lg text-[var(--muted)] transition-colors hover:bg-[var(--panel3)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
         >
           <ChevronLeft size={14} aria-hidden />
         </button>
         <span className="text-xs font-semibold text-[var(--text)]" aria-live="polite">
-          {monthNamePt(view.month)} {view.year}
+          {monthName(view.month, locale)} {view.year}
         </span>
         <button
           type="button"
           onClick={() => shiftMonth(1)}
           disabled={isCurrentOrFutureMonth}
-          aria-label="Próximo mês"
+          aria-label={t.nextMonth}
           className="flex size-7 items-center justify-center rounded-lg text-[var(--muted)] transition-colors hover:bg-[var(--panel3)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:text-[var(--dim)] disabled:hover:bg-transparent"
         >
           <ChevronRight size={14} aria-hidden />
@@ -269,7 +266,7 @@ function DayCalendar({
       </div>
 
       <div className="grid grid-cols-7 gap-y-0.5 text-center" role="presentation">
-        {WEEKDAYS.map((letter, index) => (
+        {t.weekdays.map((letter, index) => (
           <span key={`${index}-${letter}`} className="py-1 text-[10px] font-medium text-[var(--dim)]" aria-hidden>
             {letter}
           </span>
@@ -279,7 +276,7 @@ function DayCalendar({
       <div
         ref={gridRef}
         role="group"
-        aria-label={`${monthNamePt(view.month)} ${view.year}`}
+        aria-label={`${monthName(view.month, locale)} ${view.year}`}
         onKeyDown={handleGridKeyDown}
         className="grid grid-cols-7 gap-y-0.5"
       >
@@ -291,7 +288,7 @@ function DayCalendar({
             selectedEnd !== null &&
             cell.key >= selectedStart &&
             cell.key <= selectedEnd;
-          const label = cell.date.toLocaleDateString("pt-BR", {
+          const label = cell.date.toLocaleDateString(locale, {
             day: "numeric",
             month: "long",
             year: "numeric",
@@ -329,6 +326,8 @@ function DayCalendar({
 }
 
 export function GalleryFilterMenu({ value, onChange, models, now }: GalleryFilterMenuProps) {
+  const t = useMessages(galleryFilterMessages);
+  const locale = useLocale();
   const [modelQuery, setModelQuery] = useState("");
   const modelListRef = useRef<HTMLDivElement>(null);
 
@@ -336,21 +335,21 @@ export function GalleryFilterMenu({ value, onChange, models, now }: GalleryFilte
   const set = (patch: Partial<GalleryFilterState>) => onChange({ ...value, ...patch });
 
   const typeOption = TYPE_OPTIONS.find((option) => option.value === value.type) ?? TYPE_OPTIONS[0];
-  const typeSummary = value.type === "all" ? "Todos os tipos" : typeOption.label;
+  const typeSummary = value.type === "all" ? t.allTypes : t.typeLabels[typeOption.value];
 
   const modelSummary =
     value.models.length === 0
-      ? "Todos os modelos"
+      ? t.allModels
       : value.models.length === 1
         ? (models.find((m) => m.key === value.models[0])?.label ?? value.models[0])
-        : `${value.models.length} modelos`;
+        : t.modelsCount(value.models.length);
 
   const periodSummary =
     value.period === "custom"
       ? value.customRange
-        ? `${formatDayKeyPt(value.customRange.start)} – ${formatDayKeyPt(value.customRange.end)}`
-        : "Período personalizado"
-      : (PERIOD_OPTIONS.find((option) => option.value === value.period)?.label ?? "Todo o período");
+        ? `${formatDayKey(value.customRange.start, locale)} – ${formatDayKey(value.customRange.end, locale)}`
+        : t.customPeriod
+      : t.periodLabels[value.period];
 
   const visibleModels = useMemo(() => {
     const query = normalizeText(modelQuery.trim());
@@ -379,11 +378,11 @@ export function GalleryFilterMenu({ value, onChange, models, now }: GalleryFilte
       <MenuPrimitive.Trigger asChild>
         <button
           type="button"
-          aria-label={count > 0 ? `Filtrar, ${count} ${count === 1 ? "filtro ativo" : "filtros ativos"}` : "Filtrar"}
+          aria-label={count > 0 ? t.triggerActive(count) : t.trigger}
           className="flex items-center gap-2 rounded-xl border border-[var(--line2)] bg-[var(--panel)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:bg-[var(--panel2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] data-[state=open]:bg-[var(--panel2)] cursor-pointer"
         >
           <SlidersHorizontal size={14} aria-hidden className="text-[var(--accent)]" />
-          Filtrar
+          {t.trigger}
           {count > 0 && (
             <span
               aria-hidden
@@ -413,7 +412,7 @@ export function GalleryFilterMenu({ value, onChange, models, now }: GalleryFilte
             <MenuPrimitive.Portal>
               <MenuPrimitive.SubContent align="start" sideOffset={6} collisionPadding={12} className={cn(panelClass, "w-44")}>
                 <div dir="ltr">
-                <div className={sectionLabelClass}>Tipo</div>
+                <div className={sectionLabelClass}>{t.typeSection}</div>
                 <MenuPrimitive.RadioGroup
                   value={value.type}
                   onValueChange={(next) => set({ type: next as GalleryTypeFilter })}
@@ -426,7 +425,7 @@ export function GalleryFilterMenu({ value, onChange, models, now }: GalleryFilte
                       className={itemClass}
                     >
                       <option.icon size={14} aria-hidden className="shrink-0 text-[var(--muted)]" />
-                      <span className="flex-1">{option.label}</span>
+                      <span className="flex-1">{t.typeLabels[option.value]}</span>
                       <MenuPrimitive.ItemIndicator>
                         <Check size={14} aria-hidden className="text-[var(--accent)]" />
                       </MenuPrimitive.ItemIndicator>
@@ -448,7 +447,7 @@ export function GalleryFilterMenu({ value, onChange, models, now }: GalleryFilte
             <MenuPrimitive.Portal>
               <MenuPrimitive.SubContent align="start" sideOffset={6} collisionPadding={12} className={cn(panelClass, "w-64")}>
                 <div dir="ltr">
-                <div className={sectionLabelClass}>Modelos</div>
+                <div className={sectionLabelClass}>{t.modelsSection}</div>
                 <div className="px-1 pb-1.5" onKeyDown={(event) => {
                   keepKeysForField(event);
                   // Arrow down leaves the field for the list, as in a combobox.
@@ -463,8 +462,8 @@ export function GalleryFilterMenu({ value, onChange, models, now }: GalleryFilte
                       type="search"
                       value={modelQuery}
                       onChange={(event) => setModelQuery(event.target.value)}
-                      placeholder="Buscar modelos"
-                      aria-label="Buscar modelos"
+                      placeholder={t.searchModels}
+                      aria-label={t.searchModels}
                       autoComplete="off"
                       className="h-8 w-full rounded-lg border border-[var(--line2)] bg-[var(--bg)] pl-8 pr-2.5 text-xs text-[var(--text)] placeholder:text-[var(--dim)] outline-none transition-colors focus:border-[var(--accent)] focus-visible:ring-1 focus-visible:ring-[var(--accent)]"
                     />
@@ -478,7 +477,7 @@ export function GalleryFilterMenu({ value, onChange, models, now }: GalleryFilte
                     className={itemClass}
                   >
                     <Layers size={14} aria-hidden className="shrink-0 text-[var(--muted)]" />
-                    <span className="flex-1">Todos os modelos</span>
+                    <span className="flex-1">{t.allModels}</span>
                     <MenuPrimitive.ItemIndicator>
                       <Check size={14} aria-hidden className="text-[var(--accent)]" />
                     </MenuPrimitive.ItemIndicator>
@@ -500,7 +499,7 @@ export function GalleryFilterMenu({ value, onChange, models, now }: GalleryFilte
                     );
                   })}
                   {visibleModels.length === 0 && (
-                    <p className="px-2.5 py-3 text-center text-[11px] text-[var(--muted)]">Nenhum modelo encontrado</p>
+                    <p className="px-2.5 py-3 text-center text-[11px] text-[var(--muted)]">{t.noModels}</p>
                   )}
                 </div>
                 </div>
@@ -518,19 +517,19 @@ export function GalleryFilterMenu({ value, onChange, models, now }: GalleryFilte
             <MenuPrimitive.Portal>
               <MenuPrimitive.SubContent align="start" sideOffset={6} collisionPadding={12} className={cn(panelClass, "w-64")}>
                 <div dir="ltr">
-                <div className={sectionLabelClass}>Data</div>
+                <div className={sectionLabelClass}>{t.dateSection}</div>
                 <MenuPrimitive.RadioGroup
                   value={value.period === "custom" ? "" : value.period}
                   onValueChange={(next) => set({ period: next as GalleryPeriod })}
                 >
                   {PERIOD_OPTIONS.map((option) => (
                     <MenuPrimitive.RadioItem
-                      key={option.value}
-                      value={option.value}
+                      key={option}
+                      value={option}
                       onSelect={keepMenuOpen}
                       className={itemClass}
                     >
-                      <span className="flex-1">{option.label}</span>
+                      <span className="flex-1">{t.periodLabels[option]}</span>
                       <MenuPrimitive.ItemIndicator>
                         <Check size={14} aria-hidden className="text-[var(--accent)]" />
                       </MenuPrimitive.ItemIndicator>
@@ -539,7 +538,7 @@ export function GalleryFilterMenu({ value, onChange, models, now }: GalleryFilte
                 </MenuPrimitive.RadioGroup>
 
                 <MenuPrimitive.Separator className="my-1.5 h-px bg-[var(--line)]" />
-                <div className={sectionLabelClass}>Período personalizado</div>
+                <div className={sectionLabelClass}>{t.customPeriod}</div>
                 <DayCalendar
                   now={now}
                   range={value.customRange}
@@ -559,28 +558,28 @@ export function GalleryFilterMenu({ value, onChange, models, now }: GalleryFilte
             className={itemClass}
           >
             <EyeOff size={14} aria-hidden className="shrink-0 text-[var(--muted)]" />
-            <span className="flex-1">Esconder falhas</span>
+            <span className="flex-1">{t.hideFailed}</span>
             <ToggleTrack checked={value.hideFailed} />
           </MenuPrimitive.CheckboxItem>
 
           <MenuPrimitive.Separator className="my-1.5 h-px bg-[var(--line)]" />
 
-          <MenuPrimitive.Label className={sectionLabelClass}>Atividade</MenuPrimitive.Label>
+          <MenuPrimitive.Label className={sectionLabelClass}>{t.activity}</MenuPrimitive.Label>
           <ActivityRow
             icon={Heart}
-            label="Curtidos"
+            label={t.liked}
             checked={value.liked}
             onToggle={() => set({ liked: !value.liked })}
           />
           <ActivityRow
             icon={Download}
-            label="Baixados"
+            label={t.downloaded}
             checked={value.downloaded}
             onToggle={() => set({ downloaded: !value.downloaded })}
           />
           <ActivityRow
             icon={EyeOff}
-            label="Não vistos"
+            label={t.unseen}
             checked={value.unseen}
             onToggle={() => set({ unseen: !value.unseen })}
           />
@@ -589,7 +588,7 @@ export function GalleryFilterMenu({ value, onChange, models, now }: GalleryFilte
             <>
               <MenuPrimitive.Separator className="my-1.5 h-px bg-[var(--line)]" />
               <MenuPrimitive.Item onSelect={() => resetFilters()} className={cn(itemClass, "text-[var(--accent)]")}>
-                Limpar filtros
+                {t.clearFilters}
               </MenuPrimitive.Item>
             </>
           )}

@@ -3,6 +3,8 @@ import "server-only";
 import { imageFactsFromDataUrl } from "@/lib/image-facts";
 import type { Constraint, GenerationReference, ModelRequestSpec } from "@/types";
 
+import type { Locale } from "../../i18n/config.ts";
+import { runwareReferencesMessages } from "../../i18n/messages/app-lib-runware-references.ts";
 import {
   attachmentImageFacts,
   validateInputImages,
@@ -45,6 +47,8 @@ export async function buildReferenceRequest(input: {
   ignoreMissing: boolean;
   /** Lifetime of the signed URLs of element images (video tasks may start later). */
   urlTtlSeconds?: number;
+  /** Language of the error and detail texts; pt-BR when omitted. */
+  locale?: Locale;
 }): Promise<ReferenceOutcome> {
   const {
     userId,
@@ -55,6 +59,8 @@ export async function buildReferenceRequest(input: {
     constraints,
     ignoreMissing,
   } = input;
+  const locale = input.locale ?? "pt-BR";
+  const t = runwareReferencesMessages[locale];
   const referenceInput = spec.inputs.referenceImages;
   const modelMax = referenceInput?.maxItems ?? null;
   const convention = detectConvention(spec.promptDescription);
@@ -68,20 +74,26 @@ export async function buildReferenceRequest(input: {
       return {
         ok: false,
         status: 422,
-        error: "Este modelo não aceita imagens de referência.",
+        error: t.noReferenceImages,
       };
     }
     if (modelMax !== null && attachments.length > modelMax) {
-      return { ok: false, status: 422, error: "Muitas imagens anexadas para este modelo." };
+      return { ok: false, status: 422, error: t.tooManyAttached };
     }
     // Attached images are the only reference images whose bytes/dimensions we know.
     const facts = attachmentImageFacts(attachments, imageFactsFromDataUrl);
-    const violations = validateInputImages(constraints, "referenceImages", facts);
+    const violations = validateInputImages(
+      constraints,
+      "referenceImages",
+      facts,
+      undefined,
+      locale,
+    );
     if (violations.length > 0) {
       return {
         ok: false,
         status: 422,
-        error: "Imagem anexada fora dos limites do modelo.",
+        error: t.attachedOutOfLimits,
         detail: violations.map((violation) => violation.message).join("; "),
       };
     }
@@ -103,7 +115,7 @@ export async function buildReferenceRequest(input: {
         "runware references: element lookup failed",
         error,
       );
-      return { ok: false, status: 500, error: "Falha na geração." };
+      return { ok: false, status: 500, error: t.generationFailed };
     }
 
     if (!referenceInput) {
@@ -112,23 +124,21 @@ export async function buildReferenceRequest(input: {
         return {
           ok: false,
           status: 422,
-          error: "Este modelo não aceita imagens de referência.",
+          error: t.noReferenceImages,
         };
       }
     } else {
       if (!ignoreMissing) {
         const detail = [
-          ...plan.missing.map((handle) => `@${handle} (não encontrado)`),
-          ...plan.noImages.map((handle) => `@${handle} (sem imagens)`),
-          ...plan.dropped.map(
-            (handle) => `@${handle} (acima do limite de ${maxItems ?? 0} imagens do modelo)`,
-          ),
+          ...plan.missing.map((handle) => t.elementMissing(handle)),
+          ...plan.noImages.map((handle) => t.elementNoImages(handle)),
+          ...plan.dropped.map((handle) => t.elementDropped(handle, maxItems ?? 0)),
         ].join("; ");
         if (detail) {
           return {
             ok: false,
             status: 422,
-            error: "Não foi possível usar os elementos citados.",
+            error: t.elementsFailed,
             detail,
           };
         }

@@ -26,6 +26,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useMessages } from "@/i18n/client";
+import { referencePickerMessages } from "@/i18n/messages/studio-reference-picker";
 import {
   AUDIO_REFERENCE_MIME,
   audioFileError,
@@ -45,16 +47,16 @@ export type PickerTab = "uploads" | "elements" | "generations" | "liked";
 type SortOrder = "recent" | "name";
 type UploadKindFilter = "all" | "image" | "video" | "audio";
 
-const SORT_ITEMS = [
-  { value: "recent", label: "Mais recentes" },
-  { value: "name", label: "Por nome" },
-] as const satisfies ReadonlyArray<{ value: SortOrder; label: string }>;
+const SORT_ITEMS: ReadonlyArray<{ value: SortOrder }> = [
+  { value: "recent" },
+  { value: "name" },
+];
 
-const UPLOAD_KIND_FILTERS: Array<{ id: UploadKindFilter; label: string }> = [
-  { id: "all", label: "Todos" },
-  { id: "image", label: "Imagens" },
-  { id: "video", label: "Vídeos" },
-  { id: "audio", label: "Áudio" },
+const UPLOAD_KIND_FILTERS: Array<{ id: UploadKindFilter }> = [
+  { id: "all" },
+  { id: "image" },
+  { id: "video" },
+  { id: "audio" },
 ];
 
 export interface UploadEntry {
@@ -111,29 +113,22 @@ interface ReferencePickerProps {
   onConfirm: (selection: PickerSelection) => void;
 }
 
-const TABS: Array<{ id: PickerTab; label: string }> = [
-  { id: "uploads", label: "Uploads" },
-  { id: "elements", label: "Elementos" },
-  { id: "generations", label: "Gerações" },
-  { id: "liked", label: "Curtidos" },
+const TABS: Array<{ id: PickerTab }> = [
+  { id: "uploads" },
+  { id: "elements" },
+  { id: "generations" },
+  { id: "liked" },
 ];
 
 const KIND_FILTERS: Array<{
   id: "all" | ElementTag["kind"];
-  label: string;
   icon: React.ComponentType<{ size?: number }>;
 }> = [
-  { id: "all", label: "Todos", icon: LayoutGrid },
-  { id: "personagem", label: "Personagens", icon: Users },
-  { id: "local", label: "Locais", icon: MapPin },
-  { id: "adereco", label: "Adereços", icon: Box },
+  { id: "all", icon: LayoutGrid },
+  { id: "personagem", icon: Users },
+  { id: "local", icon: MapPin },
+  { id: "adereco", icon: Box },
 ];
-
-const KIND_LABEL: Record<ElementTag["kind"], string> = {
-  personagem: "Personagem",
-  local: "Local",
-  adereco: "Adereço",
-};
 
 function toggled<T>(set: Set<T>, value: T): Set<T> {
   const next = new Set(set);
@@ -235,6 +230,8 @@ export function ReferencePicker({
   onRemoveUpload,
   onConfirm,
 }: ReferencePickerProps) {
+  const t = useMessages(referencePickerMessages);
+  const sortItems = SORT_ITEMS.map((item) => ({ value: item.value, label: t.sorts[item.value] }));
   const [tab, setTab] = useState<PickerTab>(initialTab);
   const [previewUpload, setPreviewUpload] = useState<UploadEntry | null>(null);
   const [selUploads, setSelUploads] = useState(
@@ -291,31 +288,31 @@ export function ReferencePicker({
   const tryAdd = (addKind: UploadEntry["kind"]): boolean => {
     if (addKind === "audio") {
       if (!audioOffered) {
-        setNotice("Este modelo não aceita áudio MP3 como referência.");
+        setNotice(t.noticeAudioRefused);
         return false;
       }
       const max = audioLimit ?? 0;
       if (audioCount >= max) {
-        setNotice(`Máximo de ${max} áudios para este modelo.`);
+        setNotice(t.maxAudios(max));
         return false;
       }
     } else if (addKind === "video") {
       if (!videoOffered) {
-        setNotice("Este modelo não aceita vídeos como referência.");
+        setNotice(t.noticeVideoRefused);
         return false;
       }
       const max = videoLimit ?? 0;
       if (videoCount >= max) {
-        setNotice(`Máximo de ${max} vídeos para este modelo.`);
+        setNotice(t.maxVideos(max));
         return false;
       }
     } else {
       if (!canAttach) {
-        setNotice("Este modelo não aceita imagens de referência.");
+        setNotice(t.noticeImageRefused);
         return false;
       }
       if (imageCount >= limit) {
-        setNotice(`Máximo de ${limit} imagens para este modelo.`);
+        setNotice(t.maxImages(limit));
         return false;
       }
     }
@@ -399,22 +396,22 @@ export function ReferencePicker({
       const newImages = ids.length - videoIds.length - audioIds.length;
       const unsupportedNotes: string[] = [];
       if (newImages > 0 && !canAttach) {
-        unsupportedNotes.push("Imagem salva nos seus uploads; este modelo não aceita imagens.");
+        unsupportedNotes.push(t.savedImageRefused);
       }
       if (videoIds.length > 0 && !videoOffered) {
-        unsupportedNotes.push("Vídeo salvo nos seus uploads; este modelo não aceita vídeos.");
+        unsupportedNotes.push(t.savedVideoRefused);
       }
       if (audioIds.length > 0 && !audioOffered) {
-        unsupportedNotes.push("Áudio salvo nos seus uploads; este modelo não aceita áudio MP3.");
+        unsupportedNotes.push(t.savedAudioRefused);
       }
 
       const imageOver = canAttach && imageCount + newImages > limit;
       const videoOver = videoOffered && videoCount + videoIds.length > videoMax;
       const audioOver = audioOffered && audioCount + audioIds.length > audioMax;
       const limitNotice = [
-        imageOver ? `Máximo de ${limit} imagens para este modelo.` : null,
-        videoOver ? `Máximo de ${videoMax} vídeos para este modelo.` : null,
-        audioOver ? `Máximo de ${audioMax} áudios para este modelo.` : null,
+        imageOver ? t.maxImages(limit) : null,
+        videoOver ? t.maxVideos(videoMax) : null,
+        audioOver ? t.maxAudios(audioMax) : null,
       ]
         .filter(Boolean)
         .join(" ");
@@ -509,8 +506,8 @@ export function ReferencePicker({
       <button
         type="button"
         onClick={() => setPreviewUpload(item)}
-        title="Visualizar"
-        aria-label={`Visualizar ${item.label}`}
+        title={t.view}
+        aria-label={t.viewLabel(item.label)}
         className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-sm transition-colors hover:bg-[#3ECF8E] hover:text-[#1C1C1C]"
       >
         <Maximize2 size={12} />
@@ -518,8 +515,8 @@ export function ReferencePicker({
       <button
         type="button"
         onClick={() => void handleRemoveUpload(item.id)}
-        title="Excluir upload"
-        aria-label={`Excluir ${item.label}`}
+        title={t.deleteUpload}
+        aria-label={t.deleteLabel(item.label)}
         className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-sm transition-colors hover:bg-red-500"
       >
         <Trash2 size={12} />
@@ -540,7 +537,7 @@ export function ReferencePicker({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Escolher referências"
+        aria-label={t.dialogLabel}
         className="flex h-[min(720px,92vh)] sm:h-[min(720px,88vh)] w-full max-w-260 flex-col overflow-hidden rounded-2xl border border-[#4A4A4A] bg-[#242424] shadow-2xl"
       >
         {/* Tabs + search */}
@@ -570,7 +567,7 @@ export function ReferencePicker({
                       : "text-[#8F8F8F] hover:text-white",
                   )}
                 >
-                  {item.label}
+                  {t.tabs[item.id]}
                 </button>
               );
             })}
@@ -584,7 +581,7 @@ export function ReferencePicker({
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder={tab === "elements" ? "Buscar elemento" : "Buscar"}
+                placeholder={tab === "elements" ? t.searchElement : t.search}
                 className="h-8 w-full rounded-lg border border-[#4A4A4A] bg-[#1C1C1C] pl-8 pr-2 text-xs text-white placeholder-[#666666] focus:border-[#3ECF8E] focus:outline-none"
               />
             </label>
@@ -593,18 +590,18 @@ export function ReferencePicker({
               onValueChange={(val) => {
                 if (val) setSort(val as SortOrder);
               }}
-              items={SORT_ITEMS}
+              items={sortItems}
             >
               <SelectTrigger
                 size="sm"
-                aria-label="Ordenar"
+                aria-label={t.sort}
                 className="w-36 shrink-0"
               >
-                <SelectValue placeholder="Ordenar" />
+                <SelectValue placeholder={t.sort} />
               </SelectTrigger>
               <SelectContent align="end">
                 <SelectGroup>
-                  {SORT_ITEMS.map((item) => (
+                  {sortItems.map((item) => (
                     <SelectItem key={item.value} value={item.value}>
                       {item.label}
                     </SelectItem>
@@ -616,7 +613,7 @@ export function ReferencePicker({
               type="button"
               onClick={onClose}
               className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8F8F8F] hover:bg-[#333333] hover:text-white cursor-pointer"
-              aria-label="Fechar"
+              aria-label={t.close}
             >
               <X size={16} />
             </button>
@@ -626,12 +623,12 @@ export function ReferencePicker({
         {!canAttach && (
           <p className="border-b border-[#3A3A3A] bg-[#3ECF8E]/10 px-4 py-2 text-xs text-[#A7F3D0]">
             {videoOffered && audioOffered
-              ? "Este modelo não aceita imagens de referência: use vídeos ou áudio MP3 na aba Uploads ou cite elementos como texto."
+              ? t.bannerVideoAudio
               : videoOffered
-                ? "Este modelo não aceita imagens de referência: use vídeos na aba Uploads ou cite elementos como texto."
+                ? t.bannerVideo
                 : audioOffered
-                  ? "Este modelo não aceita imagens de referência: use áudio MP3 na aba Uploads ou cite elementos como texto."
-                  : "Este modelo não aceita imagens de referência: só dá para citar elementos como texto."}
+                  ? t.bannerAudio
+                  : t.bannerNone}
           </p>
         )}
 
@@ -639,7 +636,7 @@ export function ReferencePicker({
         <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
           {tab === "elements" && (
             <nav className="flex w-full sm:w-44 shrink-0 sm:flex-col gap-1 overflow-x-auto border-b sm:border-b-0 sm:border-r border-[#3A3A3A] p-2 sm:p-3">
-              {KIND_FILTERS.map(({ id, label, icon: Icon }) => (
+              {KIND_FILTERS.map(({ id, icon: Icon }) => (
                 <button
                   key={id}
                   type="button"
@@ -652,7 +649,7 @@ export function ReferencePicker({
                   )}
                 >
                   <Icon size={14} />
-                  {label}
+                  {t.kindFilters[id]}
                 </button>
               ))}
             </nav>
@@ -684,10 +681,10 @@ export function ReferencePicker({
             {tab === "uploads" && kindFilterShown && (
               <div
                 role="group"
-                aria-label="Tipo de arquivo"
+                aria-label={t.fileTypeGroup}
                 className="mb-3 flex flex-wrap gap-1.5"
               >
-                {UPLOAD_KIND_FILTERS.map(({ id, label }) => (
+                {UPLOAD_KIND_FILTERS.map(({ id }) => (
                   <button
                     key={id}
                     type="button"
@@ -700,7 +697,7 @@ export function ReferencePicker({
                         : "text-[#8F8F8F] hover:bg-[#2A2A2A] hover:text-white",
                     )}
                   >
-                    {label}
+                    {t.uploadKinds[id]}
                   </button>
                 ))}
               </div>
@@ -727,17 +724,15 @@ export function ReferencePicker({
                   >
                     <Upload size={20} />
                     <span className="text-sm font-medium">
-                      {uploading ? "Carregando…" : "Carregar mídia"}
+                      {uploading ? t.uploading : t.uploadMedia}
                     </span>
                     <span className="text-[11px] text-[#666666]">
-                      {allowMultiMedia
-                        ? "Imagens, vídeos, MP3 ou arraste aqui"
-                        : "ou arraste aqui"}
+                      {allowMultiMedia ? t.dropHintMedia : t.dropHintImages}
                     </span>
                   </button>
                   {visibleUploads.map((item) => {
                     const unsupported = !kindSupported(item.kind);
-                    const unsupportedText = "Não aceito neste modelo";
+                    const unsupportedText = t.unsupported;
                     if (item.kind === "audio") {
                       return (
                         <Tile
@@ -754,7 +749,7 @@ export function ReferencePicker({
                               <span className="block truncate text-[#666666]">
                                 {unsupported
                                   ? unsupportedText
-                                  : (formatAudioDuration(item.durationSeconds) ?? "Áudio MP3")}
+                                  : (formatAudioDuration(item.durationSeconds) ?? t.audioFallback)}
                               </span>
                             </>
                           }
@@ -781,7 +776,7 @@ export function ReferencePicker({
                               <span className="block truncate text-[#666666]">
                                 {unsupported
                                   ? unsupportedText
-                                  : (formatVideoDuration(item.durationSeconds) ?? "Vídeo")}
+                                  : (formatVideoDuration(item.durationSeconds) ?? t.videoFallback)}
                               </span>
                             </>
                           }
@@ -851,7 +846,7 @@ export function ReferencePicker({
                       label={
                         <>
                           <span className="block truncate">
-                            {KIND_LABEL[el.kind]} · {el.name}
+                            {t.kindLabels[el.kind]} · {el.name}
                           </span>
                           <span className="block truncate text-sm font-semibold text-[#EDEDED]">
                             @{handle}
@@ -894,21 +889,21 @@ export function ReferencePicker({
             {tab === "elements" && visibleElements.length === 0 && (
               <p className="py-10 text-center text-sm text-[#666666]">
                 {elements.length === 0
-                  ? "Você ainda não criou elementos."
-                  : "Nenhum elemento encontrado."}
+                  ? t.noElementsYet
+                  : t.noElementsFound}
               </p>
             )}
             {(tab === "generations" || tab === "liked") &&
               generationList.length === 0 && (
                 <p className="py-10 text-center text-sm text-[#666666]">
-                  Nada aqui ainda.
+                  {t.nothingHere}
                 </p>
               )}
             {tab === "uploads" && uploadsOpen && visibleUploads.length === 0 && (
               <p className="pt-4 text-center text-xs text-[#666666]">
                 {allowMultiMedia
-                  ? "Os arquivos enviados ficam salvos na sua conta."
-                  : "As imagens enviadas ficam salvas na sua conta."}
+                  ? t.uploadsSavedMedia
+                  : t.uploadsSavedImages}
               </p>
             )}
           </div>
@@ -917,10 +912,9 @@ export function ReferencePicker({
         {/* Footer */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#3A3A3A] px-4 py-3">
           <p className="text-xs text-[#8F8F8F]">
-            <strong className="text-white">{total} selecionados</strong>
+            <strong className="text-white">{t.selectedCount(total)}</strong>
             <span className="ml-2">
-              {notice ??
-                "Selecione os recursos e confirme. Fechar mantém as referências atuais."}
+              {notice ?? t.selectionHint}
             </span>
           </p>
           <div className="flex items-center gap-2">
@@ -929,7 +923,7 @@ export function ReferencePicker({
               onClick={onClose}
               className="h-9 rounded-lg border border-[#4A4A4A] px-4 text-sm font-medium text-[#EDEDED] hover:bg-[#333333] cursor-pointer"
             >
-              Cancelar
+              {t.cancel}
             </button>
             <button
               type="button"
@@ -942,7 +936,7 @@ export function ReferencePicker({
               }
               className="h-9 rounded-lg bg-[#3ECF8E] px-4 text-sm font-semibold text-[#1C1C1C] hover:bg-[#24B47E] cursor-pointer"
             >
-              Adicionar selecionados ({total})
+              {t.addSelected(total)}
             </button>
           </div>
         </div>
@@ -964,7 +958,7 @@ export function ReferencePicker({
             <button
               type="button"
               onClick={() => setPreviewUpload(null)}
-              aria-label="Fechar visualização"
+              aria-label={t.closePreview}
               className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#8F8F8F] hover:bg-[#333333] hover:text-white"
             >
               <X size={16} />

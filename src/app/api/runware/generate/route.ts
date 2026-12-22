@@ -27,6 +27,8 @@ import type {
   RunwareModel,
 } from "@/types";
 import { logError } from "@/lib/safe-log";
+import { getLocale, getMessages } from "@/i18n/server";
+import { apiRunwareGenerateMessages } from "@/i18n/messages/app-api-runware-generate";
 
 export const maxDuration = 120;
 
@@ -99,13 +101,15 @@ async function discardRows(ids: string[], userId: string): Promise<void> {
 }
 
 export async function POST(request: Request) {
+  const t = await getMessages(apiRunwareGenerateMessages);
+  const locale = await getLocale();
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
 
   const limited = rateLimit({ key: `generate:${user.userId}`, limit: 12, windowMs: 60_000 });
   if (!limited.ok) {
     return NextResponse.json(
-      { error: "Muitas gerações em pouco tempo. Tente novamente em instantes." },
+      { error: t.rateLimited },
       {
         status: 429,
         headers: { ...NO_STORE, "Retry-After": String(limited.retryAfterS) },
@@ -115,17 +119,17 @@ export async function POST(request: Request) {
 
   // Requiring JSON forces a CORS preflight for cross-site callers.
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
-    return jsonError("Dados de geração inválidos.", 415);
+    return jsonError(t.invalidGenerationData, 415);
   }
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return jsonError("Dados de geração inválidos.", 400);
+    return jsonError(t.invalidGenerationData, 400);
   }
   const parsed = generateSchema.safeParse(body);
-  if (!parsed.success) return jsonError("Dados de geração inválidos.", 400);
+  if (!parsed.success) return jsonError(t.invalidGenerationData, 400);
 
   const {
     projectId,
@@ -139,7 +143,7 @@ export async function POST(request: Request) {
     modelQuality,
     attachments,
   } = parsed.data;
-  if (!validAttachments(attachments)) return jsonError("Imagens anexadas inválidas.", 400);
+  if (!validAttachments(attachments)) return jsonError(t.invalidAttachments, 400);
 
   const { data: project, error: projectError } = await createAdminClient()
     .from("projects")
@@ -150,9 +154,9 @@ export async function POST(request: Request) {
     .maybeSingle();
   if (projectError) {
     logError("runware generate: project lookup failed", projectError);
-    return jsonError("Falha na geração.", 500);
+    return jsonError(t.generationFailed, 500);
   }
-  if (!project) return jsonError("Projeto não encontrado.", 404);
+  if (!project) return jsonError(t.projectNotFound, 404);
 
   let model: RunwareModel | undefined;
   try {
@@ -163,18 +167,18 @@ export async function POST(request: Request) {
       "runware generate: catalog unavailable",
       error,
     );
-    return jsonError("Falha na geração.", 502);
+    return jsonError(t.generationFailed, 502);
   }
   if (!model || !model.air || model.outputKind !== "image" || model.status !== "live") {
-    return jsonError("Modelo não encontrado.", 404);
+    return jsonError(t.modelNotFound, 404);
   }
 
   const credential = await getRunwareKey(user.userId);
-  if (!credential) return jsonError("Nenhuma chave Runware configurada.", 404);
+  if (!credential) return jsonError(t.noKeyConfigured, 404);
 
   const handles = extractHandles(prompt);
   if (handles.length > MAX_PROMPT_HANDLES) {
-    return jsonError("Muitos elementos citados no prompt.", 422);
+    return jsonError(t.tooManyPromptElements, 422);
   }
   let spec: ModelRequestSpec | null = null;
   let constraints: Constraint[] = [];
@@ -204,7 +208,7 @@ export async function POST(request: Request) {
         attachments.length > 0 ||
         (handles.length > 0 && !ignoreMissing)
       ) {
-        return jsonError("Falha na geração.", 502);
+        return jsonError(t.generationFailed, 502);
       }
     }
   }
@@ -220,7 +224,7 @@ export async function POST(request: Request) {
         "runware generate: reference upload failed",
         error,
       );
-      return jsonError("Não foi possível salvar as imagens anexadas.", 500);
+      return jsonError(t.attachmentsSaveFailed, 500);
     }
   }
 
@@ -234,6 +238,7 @@ export async function POST(request: Request) {
       constraints,
       ignoreMissing,
       urlTtlSeconds: REFERENCE_URL_TTL_S,
+      locale,
     });
     if (!references.ok) {
       await removeReferenceObjects(attachmentPaths);
@@ -270,9 +275,9 @@ export async function POST(request: Request) {
     });
     if (!built.ok) {
       if (built.reason === "invalid-quality") {
-        return jsonError("Qualidade inválida para este modelo.", 400);
+        return jsonError(t.invalidQuality, 400);
       }
-      return jsonError("Este modelo não aceita essa quantidade de imagens de referência.", 422);
+      return jsonError(t.referenceCountNotAccepted, 422);
     }
     tasks.push({ taskUUID, task: { ...built.task, deliveryMethod: "async" } });
   }
@@ -316,7 +321,7 @@ export async function POST(request: Request) {
       await discardRows(inserted.map((row) => row.id as string), user.userId);
     }
     await removeReferenceObjects(attachmentPaths);
-    return jsonError("Não foi possível registrar a geração.", 500);
+    return jsonError(t.registerFailed, 500);
   }
 
   try {
@@ -338,12 +343,12 @@ export async function POST(request: Request) {
       // Definitive refusal: nothing was dispatched, so the placeholder rows go away.
       await discardRows(inserted.map((row) => row.id as string), user.userId);
       if (error instanceof RunwareApiError) {
-        if (error.status === 401) return jsonError("Chave Runware inválida.", 422);
+        if (error.status === 401) return jsonError(t.invalidKey, 422);
         logError("runware generate: dispatch failed", error);
-        return jsonError("Falha na geração.", 502, error.detail);
+        return jsonError(t.generationFailed, 502, error.detail);
       }
       logError("runware generate: dispatch failed", error);
-      return jsonError("Falha na geração.", 502);
+      return jsonError(t.generationFailed, 502);
     }
   }
 
@@ -355,7 +360,7 @@ export async function POST(request: Request) {
   if (touchError) logError("runware generate: project touch failed", touchError);
 
   const generations = inserted.map((row) =>
-    toGenerationItem(row as GenerationSource, new Map<string, string>()),
+    toGenerationItem(row as GenerationSource, new Map<string, string>(), undefined, locale),
   );
   // Paid for but not yet resolved: the rows survive a page reload and the poller picks them up.
   return NextResponse.json({ generations }, { status: 202, headers: NO_STORE });
