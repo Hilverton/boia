@@ -2231,46 +2231,49 @@ export function PromptComposer({
         {/* Compact mode rail: image/video side by side, as on the home page */}
         {compact && (
           <div className="flex shrink-0 flex-col gap-1 self-start rounded-xl border border-[#4A4A4A] bg-[#242424]/80 p-1">
-            <button
-              type="button"
-              onClick={() => handleModeChange("image")}
-              title={t.generateImageTitle}
-              aria-label={t.generateImageTitle}
-              className={cn(
-                "flex h-8 w-8 items-center justify-center rounded-lg transition-all cursor-pointer",
-                mode === "image"
-                  ? "bg-[#3ECF8E]/15 text-[#3ECF8E] border border-[#3ECF8E]/30"
-                  : "text-[#8F8F8F] hover:text-white hover:bg-[#333333]"
-              )}
-            >
-              <ImageIcon size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleModeChange("video")}
-              title={t.generateVideoTitle}
-              aria-label={t.generateVideoTitle}
-              className={cn(
-                "flex h-8 w-8 items-center justify-center rounded-lg transition-all cursor-pointer",
-                mode === "video"
-                  ? "bg-[#3ECF8E]/15 text-[#3ECF8E] border border-[#3ECF8E]/30"
-                  : "text-[#8F8F8F] hover:text-white hover:bg-[#333333]"
-              )}
-            >
-              <Film size={14} />
-            </button>
-            <button
-              type="button"
-              disabled
-              title={t.generateAudioSoonTitle}
-              aria-label={t.generateAudioSoonTitle}
-              className="flex w-8 flex-col items-center gap-0.5 rounded-lg py-1 text-[#666666] cursor-not-allowed"
-            >
-              <AudioLines size={14} />
-              <span className="rounded bg-[#333333] px-0.5 text-[8px] font-medium leading-3 text-[#B3B3B3]">
-                {t.comingSoonShort}
-              </span>
-            </button>
+            <Tooltip content={t.generateImageTitle} side="right">
+              <button
+                type="button"
+                onClick={() => handleModeChange("image")}
+                aria-label={t.generateImageTitle}
+                className={cn(
+                  "flex h-8 w-8 items-center justify-center rounded-lg transition-all cursor-pointer",
+                  mode === "image"
+                    ? "bg-[#3ECF8E]/15 text-[#3ECF8E] border border-[#3ECF8E]/30"
+                    : "text-[#8F8F8F] hover:text-white hover:bg-[#333333]"
+                )}
+              >
+                <ImageIcon size={14} />
+              </button>
+            </Tooltip>
+            <Tooltip content={t.generateVideoTitle} side="right">
+              <button
+                type="button"
+                onClick={() => handleModeChange("video")}
+                aria-label={t.generateVideoTitle}
+                className={cn(
+                  "flex h-8 w-8 items-center justify-center rounded-lg transition-all cursor-pointer",
+                  mode === "video"
+                    ? "bg-[#3ECF8E]/15 text-[#3ECF8E] border border-[#3ECF8E]/30"
+                    : "text-[#8F8F8F] hover:text-white hover:bg-[#333333]"
+                )}
+              >
+                <Film size={14} />
+              </button>
+            </Tooltip>
+            <Tooltip content={t.generateAudioSoonTitle} side="right">
+              <button
+                type="button"
+                disabled
+                aria-label={t.generateAudioSoonTitle}
+                className="flex w-8 flex-col items-center gap-0.5 rounded-lg py-1 text-[#666666] cursor-not-allowed"
+              >
+                <AudioLines size={14} />
+                <span className="rounded bg-[#333333] px-0.5 text-[8px] font-medium leading-3 text-[#B3B3B3]">
+                  {t.comingSoonShort}
+                </span>
+              </button>
+            </Tooltip>
           </div>
         )}
 
@@ -2765,26 +2768,27 @@ export function PromptComposer({
 
             {/* Model Selector Pill */}
             <div ref={modelAnchorRef}>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowModelMenu(!showModelMenu);
-                  setShowAspectMenu(false);
-                  setShowQualityMenu(false);
-                  setShowSkillMenu(false);
-                  setShowVideoModeMenu(false);
-                }}
-                className="flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
-                title={t.chooseModelTitle}
-              >
-                <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#3ECF8E]/20 text-[10px] font-bold text-[#3ECF8E]">
-                  {effectiveModel ? effectiveModel.creator.charAt(0) : "?"}
-                </span>
-                <span className="font-semibold max-w-[140px] sm:max-w-none truncate">
-                  {effectiveModel ? effectiveModel.name : t.selectModelPill}
-                </span>
-                <ChevronDown size={11} className="shrink-0 text-[#8F8F8F]" />
-              </button>
+              <Tooltip content={t.chooseModelTitle}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowModelMenu(!showModelMenu);
+                    setShowAspectMenu(false);
+                    setShowQualityMenu(false);
+                    setShowSkillMenu(false);
+                    setShowVideoModeMenu(false);
+                  }}
+                  className="flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
+                >
+                  <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#3ECF8E]/20 text-[10px] font-bold text-[#3ECF8E]">
+                    {effectiveModel ? effectiveModel.creator.charAt(0) : "?"}
+                  </span>
+                  <span className="font-semibold max-w-[140px] sm:max-w-none truncate">
+                    {effectiveModel ? effectiveModel.name : t.selectModelPill}
+                  </span>
+                  <ChevronDown size={11} className="shrink-0 text-[#8F8F8F]" />
+                </button>
+              </Tooltip>
 
               {/* Model Dropdown */}
                 <AnchoredMenu
@@ -2888,22 +2892,23 @@ export function PromptComposer({
 
             {/* Aspect Ratio Selector Pill */}
             <div ref={aspectAnchorRef}>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAspectMenu(!showAspectMenu);
-                  setShowModelMenu(false);
-                  setShowQualityMenu(false);
-                  setShowSkillMenu(false);
-                  setShowVideoModeMenu(false);
-                }}
-                className="flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
-                title={t.aspectTitle}
-              >
-                <AspectRatioGlyph value={effectiveAspectRatio} className="text-[#8F8F8F]" />
-                <span className="font-mono">{effectiveAspectRatio}</span>
-                <ChevronDown size={11} className="text-[#8F8F8F]" />
-              </button>
+              <Tooltip content={t.aspectTitle}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAspectMenu(!showAspectMenu);
+                    setShowModelMenu(false);
+                    setShowQualityMenu(false);
+                    setShowSkillMenu(false);
+                    setShowVideoModeMenu(false);
+                  }}
+                  className="flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
+                >
+                  <AspectRatioGlyph value={effectiveAspectRatio} className="text-[#8F8F8F]" />
+                  <span className="font-mono">{effectiveAspectRatio}</span>
+                  <ChevronDown size={11} className="text-[#8F8F8F]" />
+                </button>
+              </Tooltip>
 
               {/* Aspect Ratio Dropdown */}
                 <AnchoredMenu
@@ -2958,21 +2963,22 @@ export function PromptComposer({
             {/* Quality Selector Pill (Imagem) */}
             {mode === "image" && (
               <div ref={qualityAnchorRef}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowQualityMenu(!showQualityMenu);
-                    setShowModelMenu(false);
-                    setShowAspectMenu(false);
-                    setShowSkillMenu(false);
-                    setShowVideoModeMenu(false);
-                  }}
-                  className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
-                  title={t.qualityTitle}
-                >
-                  <span className="font-bold text-[#3ECF8E] font-mono">{quality}</span>
-                  <ChevronDown size={11} className="text-[#8F8F8F]" />
-                </button>
+                <Tooltip content={t.qualityTitle}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowQualityMenu(!showQualityMenu);
+                      setShowModelMenu(false);
+                      setShowAspectMenu(false);
+                      setShowSkillMenu(false);
+                      setShowVideoModeMenu(false);
+                    }}
+                    className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
+                  >
+                    <span className="font-bold text-[#3ECF8E] font-mono">{quality}</span>
+                    <ChevronDown size={11} className="text-[#8F8F8F]" />
+                  </button>
+                </Tooltip>
 
                 {/* Quality Dropdown */}
                   <AnchoredMenu
@@ -3012,26 +3018,27 @@ export function PromptComposer({
             {/* Video options (duration / resolution), from the model schema */}
             {mode === "video" && videoSpec && (
               <div ref={videoAnchorRef}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowVideoMenu(!showVideoMenu);
-                    setShowQualityMenu(false);
-                    setShowModelMenu(false);
-                    setShowAspectMenu(false);
-                    setShowSkillMenu(false);
-                    setShowVideoModeMenu(false);
-                  }}
-                  className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
-                  title={t.videoOptionsTitle}
-                >
-                  <span className="font-bold text-[#3ECF8E] font-mono">
-                    {[videoDuration !== undefined ? `${videoDuration}s` : null, videoResolution]
-                      .filter(Boolean)
-                      .join(" · ") || t.standard}
-                  </span>
-                  <ChevronDown size={11} className="text-[#8F8F8F]" />
-                </button>
+                <Tooltip content={t.videoOptionsTitle}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowVideoMenu(!showVideoMenu);
+                      setShowQualityMenu(false);
+                      setShowModelMenu(false);
+                      setShowAspectMenu(false);
+                      setShowSkillMenu(false);
+                      setShowVideoModeMenu(false);
+                    }}
+                    className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
+                  >
+                    <span className="font-bold text-[#3ECF8E] font-mono">
+                      {[videoDuration !== undefined ? `${videoDuration}s` : null, videoResolution]
+                        .filter(Boolean)
+                        .join(" · ") || t.standard}
+                    </span>
+                    <ChevronDown size={11} className="text-[#8F8F8F]" />
+                  </button>
+                </Tooltip>
 
                 {effectiveModel && (
                   <AnchoredMenu
@@ -3111,47 +3118,49 @@ export function PromptComposer({
 
             {/* Batch Count Stepper (Menos / Mais) */}
             {mode === "image" && (
-            <div
-              className="flex items-center h-8 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 px-1 text-xs text-[#EDEDED]"
-              title={t.batchTitle}
-            >
-              <button
-                type="button"
-                onClick={() => setBatchCount(Math.max(1, batchCount - 1))}
-                disabled={batchCount <= 1}
-                className="h-6 w-6 flex items-center justify-center rounded-lg hover:bg-[#3D3D3D] disabled:opacity-30 disabled:pointer-events-none text-[#8F8F8F] hover:text-white transition-colors cursor-pointer"
-                aria-label={t.less}
+            <Tooltip content={t.batchTitle}>
+              <div
+                className="flex items-center h-8 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 px-1 text-xs text-[#EDEDED]"
               >
-                <Minus size={11} />
-              </button>
-              <span className="px-1.5 font-mono text-[11px] font-semibold text-white">
-                {batchCount} <span className="text-[#666666]">/</span> 4
-              </span>
-              <button
-                type="button"
-                onClick={() => setBatchCount(Math.min(4, batchCount + 1))}
-                disabled={batchCount >= 4}
-                className="h-6 w-6 flex items-center justify-center rounded-lg hover:bg-[#3D3D3D] disabled:opacity-30 disabled:pointer-events-none text-[#8F8F8F] hover:text-white transition-colors cursor-pointer"
-                aria-label={t.more}
-              >
-                <Plus size={11} />
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={() => setBatchCount(Math.max(1, batchCount - 1))}
+                  disabled={batchCount <= 1}
+                  className="h-6 w-6 flex items-center justify-center rounded-lg hover:bg-[#3D3D3D] disabled:opacity-30 disabled:pointer-events-none text-[#8F8F8F] hover:text-white transition-colors cursor-pointer"
+                  aria-label={t.less}
+                >
+                  <Minus size={11} />
+                </button>
+                <span className="px-1.5 font-mono text-[11px] font-semibold text-white">
+                  {batchCount} <span className="text-[#666666]">/</span> 4
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setBatchCount(Math.min(4, batchCount + 1))}
+                  disabled={batchCount >= 4}
+                  className="h-6 w-6 flex items-center justify-center rounded-lg hover:bg-[#3D3D3D] disabled:opacity-30 disabled:pointer-events-none text-[#8F8F8F] hover:text-white transition-colors cursor-pointer"
+                  aria-label={t.more}
+                >
+                  <Plus size={11} />
+                </button>
+              </div>
+            </Tooltip>
             )}
 
             {/* Advanced Toggle — only models that declare negativePrompt have a use for it */}
             {supportsNegativePrompt && (
-              <button
-                type="button"
-                onClick={() => setShowAdvanced(!showAdvanced)}
-                className={cn(
-                  "flex items-center justify-center h-8 w-8 rounded-xl border border-[#4A4A4A] text-[#8F8F8F] hover:bg-[#333333] hover:text-white transition-colors cursor-pointer",
-                  showAdvanced && "bg-[#333333] text-[#3ECF8E] border-[#3ECF8E]/40"
-                )}
-                title={t.advancedTitle}
-              >
-                <Sliders size={13} />
-              </button>
+              <Tooltip content={t.advancedTitle}>
+                <button
+                  type="button"
+                  onClick={() => setShowAdvanced(!showAdvanced)}
+                  className={cn(
+                    "flex items-center justify-center h-8 w-8 rounded-xl border border-[#4A4A4A] text-[#8F8F8F] hover:bg-[#333333] hover:text-white transition-colors cursor-pointer",
+                    showAdvanced && "bg-[#333333] text-[#3ECF8E] border-[#3ECF8E]/40"
+                  )}
+                >
+                  <Sliders size={13} />
+                </button>
+              </Tooltip>
             )}
           </div>
 
