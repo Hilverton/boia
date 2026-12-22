@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/proxy";
 
 // Paths a signed-out visitor may open.
-const PUBLIC_PATHS = ["/login", "/signup", "/auth"];
+const PUBLIC_PATHS = ["/login", "/signup", "/auth", "/conheca"];
 // Signed-in users have no reason to see these.
 const GUEST_ONLY_PATHS = ["/login", "/signup"];
 
