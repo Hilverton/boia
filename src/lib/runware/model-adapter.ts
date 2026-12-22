@@ -1,5 +1,8 @@
 import type { RunwareModel } from "@/types";
 
+import type { Locale } from "../../i18n/config.ts";
+import { modelAdapterMessages } from "../../i18n/messages/app-lib-model-adapter.ts";
+
 /** Minimal model shape the UI needs, derived from the public Runware catalog. */
 export interface UiModel {
   id: string;
@@ -10,8 +13,11 @@ export interface UiModel {
   capabilities: string[];
 }
 
-/** Returns null for catalog entries whose output is neither image nor video. */
-export function toUiModel(m: RunwareModel): UiModel | null {
+/**
+ * Returns null for catalog entries whose output is neither image nor video.
+ * `locale` only changes the group name used for models without a creator.
+ */
+export function toUiModel(m: RunwareModel, locale: Locale = "pt-BR"): UiModel | null {
   if (m.outputKind !== "image" && m.outputKind !== "video") {
     return null;
   }
@@ -20,7 +26,8 @@ export function toUiModel(m: RunwareModel): UiModel | null {
     id: m.id,
     air: m.air,
     name: m.name,
-    creator: m.creator && m.creator.trim() !== "" ? m.creator : "Outros",
+    creator:
+      m.creator && m.creator.trim() !== "" ? m.creator : modelAdapterMessages[locale].otherCreators,
     type: m.outputKind,
     capabilities: m.capabilities,
   };

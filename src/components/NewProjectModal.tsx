@@ -2,6 +2,8 @@
 
 import React from "react";
 import { X } from "lucide-react";
+import { useMessages } from "@/i18n/client";
+import { newProjectMessages } from "@/i18n/messages/app-new-project";
 
 interface NewProjectModalProps {
   isOpen: boolean;
@@ -19,6 +21,7 @@ export function NewProjectModal({
   renaming,
   onRename,
 }: NewProjectModalProps) {
+  const t = useMessages(newProjectMessages);
   const isRenaming = Boolean(renaming);
 
   if (!isOpen) return null;
@@ -31,13 +34,14 @@ export function NewProjectModal({
       if (!finalName || !onRename) return;
       onRename(renaming.id, finalName);
     } else {
+      // Fallback name stored as the project's name: a data value, kept in Portuguese on purpose.
       onCreate(finalName || "Novo projeto", true);
     }
     onClose();
   };
 
-  const title = isRenaming ? "Renomear projeto" : "Novo projeto";
-  const submitLabel = isRenaming ? "Salvar" : "Criar projeto";
+  const title = isRenaming ? t.renameTitle : t.newTitle;
+  const submitLabel = isRenaming ? t.save : t.create;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150">
@@ -55,7 +59,7 @@ export function NewProjectModal({
           <button
             onClick={onClose}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8F8F8F] hover:bg-[#333333] hover:text-[#EDEDED] transition-colors"
-            aria-label="Fechar"
+            aria-label={t.close}
           >
             <X size={18} />
           </button>
@@ -65,7 +69,7 @@ export function NewProjectModal({
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div>
             <label className="block text-xs font-semibold text-[#8F8F8F] uppercase tracking-wider mb-1.5">
-              Nome do projeto
+              {t.nameLabel}
             </label>
             <input
               key={renaming?.id ?? "new"}
@@ -73,7 +77,7 @@ export function NewProjectModal({
               name="projectName"
               autoFocus
               defaultValue={renaming?.name ?? ""}
-              placeholder="Meu projeto"
+              placeholder={t.namePlaceholder}
               maxLength={80}
               className="w-full rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-4 py-2.5 text-sm text-[#EDEDED] placeholder-[#666666] outline-none focus:border-[#3ECF8E] focus:ring-1 focus:ring-[#3ECF8E] transition-colors"
             />
@@ -86,7 +90,7 @@ export function NewProjectModal({
               onClick={onClose}
               className="px-4 py-2 rounded-xl text-xs font-semibold text-[#8F8F8F] hover:bg-[#333333] hover:text-[#EDEDED] transition-colors"
             >
-              Cancelar
+              {t.cancel}
             </button>
             <button
               type="submit"

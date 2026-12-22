@@ -1,9 +1,18 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { UserProvider } from "@/components/auth/UserProvider";
 import { verifySession } from "@/lib/dal";
 import { createClient } from "@/lib/supabase/server";
+import { LocaleProvider } from "@/i18n/client";
+import { metadataMessages } from "@/i18n/messages/app-metadata";
+import { getLocale, getMessages } from "@/i18n/server";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { title, description } = await getMessages(metadataMessages);
+  return { title, description };
+}
 
 // Second line of defense behind src/proxy.ts: verifies the session on the auth
 // server and loads the profile (RLS: a user reads only their own row).
@@ -22,9 +31,14 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
     .maybeSingle();
 
   const address = email ?? "";
-  const name = profile?.name || address.split("@")[0] || "Conta";
+  const locale = await getLocale();
+  const name = profile?.name || address.split("@")[0] || metadataMessages[locale].accountFallback;
 
-  return <UserProvider user={{ name, email: address }}>{children}</UserProvider>;
+  return (
+    <LocaleProvider locale={locale}>
+      <UserProvider user={{ name, email: address }}>{children}</UserProvider>
+    </LocaleProvider>
+  );
 }
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {

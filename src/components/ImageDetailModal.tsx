@@ -1,5 +1,8 @@
 "use client";
 
+import { useLocale, useMessages } from "@/i18n/client";
+import { referenceLabelText } from "@/lib/reference-labels";
+import { imageDetailMessages } from "@/i18n/messages/studio-image-detail";
 import { downloadName } from "@/lib/download";
 import { formatCreatedAt } from "@/lib/gallery-filters";
 import { formatUsd } from "@/lib/runware/pricing";
@@ -44,13 +47,9 @@ const REFERENCE_ICONS = {
   audio: Volume2,
 } as const;
 
-const REFERENCE_KIND_LABELS = {
-  image: "Imagem",
-  video: "Vídeo",
-  audio: "Áudio",
-} as const;
-
 function ReferenceRow({ reference }: { reference: GenerationReference }) {
+  const t = useMessages(imageDetailMessages);
+  const locale = useLocale();
   const Icon = REFERENCE_ICONS[reference.kind];
   const isElement = reference.origin === "element";
 
@@ -75,14 +74,14 @@ function ReferenceRow({ reference }: { reference: GenerationReference }) {
 
       <span className="min-w-0 flex-1">
         <span className="block truncate text-xs font-medium text-white">
-          {reference.label}
+          {referenceLabelText(reference.label, locale)}
         </span>
         <span className="flex items-center gap-1.5 text-[10px] text-[#8F8F8F]">
           <Icon size={10} />
-          {REFERENCE_KIND_LABELS[reference.kind]}
+          {t.referenceKind[reference.kind]}
           <span className="text-[#666666]">·</span>
           {isElement ? <User size={10} /> : <Paperclip size={10} />}
-          {isElement ? "Elemento" : "Anexo"}
+          {isElement ? t.element : t.attachment}
         </span>
       </span>
     </li>
@@ -104,6 +103,8 @@ function DetailView({
   onToggleFavorite,
   onDownloaded,
 }: Omit<ImageDetailModalProps, "item"> & { item: GenerationItem }) {
+  const t = useMessages(imageDetailMessages);
+  const locale = useLocale();
   const [copied, setCopied] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -167,26 +168,26 @@ function DetailView({
       setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
       onDownloaded?.(item);
     } catch {
-      setDownloadError("Não foi possível baixar o arquivo.");
+      setDownloadError(t.downloadFailed);
     } finally {
       setDownloading(false);
     }
   };
 
   const details: Array<[string, string]> = [
-    ["Modelo", item.model],
+    [t.model, item.model],
     ...(item.quality
-      ? ([["Qualidade", item.quality]] as Array<[string, string]>)
+      ? ([[t.quality, item.quality]] as Array<[string, string]>)
       : []),
-    ["Proporção", item.aspectRatio],
+    [t.aspectRatio, item.aspectRatio],
     ...(item.dimensions
-      ? ([["Tamanho", item.dimensions.replace("x", "×")]] as Array<
+      ? ([[t.size, item.dimensions.replace("x", "×")]] as Array<
           [string, string]
         >)
       : []),
-    ["Custo", `${formatUsd(item.cost)} USD`],
-    ["Seed", String(item.seed)],
-    ["Criado", formatCreatedAt(item.createdAt)],
+    [t.cost, `${formatUsd(item.cost)} USD`],
+    [t.seed, String(item.seed)],
+    [t.created, formatCreatedAt(item.createdAt, locale)],
   ];
 
   return (
@@ -194,7 +195,7 @@ function DetailView({
       className="fixed inset-0 z-50 flex flex-col lg:flex-row bg-[#1C1C1C] animate-in fade-in duration-200"
       role="dialog"
       aria-modal="true"
-      aria-label="Detalhes da geração"
+      aria-label={t.dialogLabel}
     >
       {/* Media area: fills the page, blurred copy of the image as backdrop */}
       <div
@@ -216,10 +217,10 @@ function DetailView({
           ) : item.type === "video" || !item.imageUrl ? (
             <p className="text-sm text-[#8F8F8F]">
               {item.status === "failed"
-                ? (item.error ?? "A geração falhou.")
+                ? (item.error ?? t.generationFailed)
                 : item.type === "video"
-                  ? "O vídeo ainda está sendo gerado."
-                  : "A imagem ainda está sendo gerada."}
+                  ? t.videoGenerating
+                  : t.imageGenerating}
             </p>
           ) : (
             <Image
@@ -238,7 +239,7 @@ function DetailView({
             type="button"
             onClick={() => onSelectItem?.(previous)}
             className="absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors cursor-pointer"
-            aria-label="Anterior"
+            aria-label={t.previous}
           >
             <ChevronLeft size={20} />
           </button>
@@ -248,7 +249,7 @@ function DetailView({
             type="button"
             onClick={() => onSelectItem?.(next)}
             className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors cursor-pointer"
-            aria-label="Próxima"
+            aria-label={t.next}
           >
             <ChevronRight size={20} />
           </button>
@@ -258,8 +259,8 @@ function DetailView({
           type="button"
           onClick={handleFullscreen}
           className="absolute bottom-4 right-4 flex h-9 w-9 items-center justify-center rounded-lg bg-black/60 text-white hover:bg-black/80 transition-colors cursor-pointer"
-          aria-label="Tela cheia"
-          title="Tela cheia"
+          aria-label={t.fullscreen}
+          title={t.fullscreen}
         >
           <Maximize2 size={16} />
         </button>
@@ -275,7 +276,7 @@ function DetailView({
             type="button"
             onClick={onClose}
             className="rounded-lg p-1.5 text-[#8F8F8F] hover:bg-[#333333] hover:text-white transition-colors cursor-pointer"
-            aria-label="Fechar"
+            aria-label={t.close}
           >
             <X size={18} />
           </button>
@@ -285,7 +286,7 @@ function DetailView({
         <section className="rounded-xl border border-[#3A3A3A] bg-[#2E2E2E] p-3.5">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8F8F8F]">
-              Prompt
+              {t.promptLabel}
             </span>
             <button
               type="button"
@@ -293,7 +294,7 @@ function DetailView({
               className="flex items-center gap-1 text-xs text-[#8F8F8F] hover:text-white transition-colors cursor-pointer"
             >
               {copied ? <Check size={12} /> : <Copy size={12} />}
-              <span>{copied ? "Copiado!" : "Copiar"}</span>
+              <span>{copied ? t.copied : t.copy}</span>
             </button>
           </div>
           <p
@@ -310,7 +311,7 @@ function DetailView({
               onClick={() => setExpanded((value) => !value)}
               className="mt-2 flex items-center gap-1 text-xs font-semibold text-[#3ECF8E] hover:text-[#6EE7B7] transition-colors cursor-pointer"
             >
-              {expanded ? "Ver menos" : "Ver tudo"}
+              {expanded ? t.showLess : t.showAll}
               <ChevronDown size={12} className={cn(expanded && "rotate-180")} />
             </button>
           )}
@@ -320,7 +321,7 @@ function DetailView({
         {item.references && item.references.length > 0 && (
           <section className="rounded-xl border border-[#3A3A3A] bg-[#2E2E2E] p-3.5">
             <span className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-[#8F8F8F]">
-              Referências ({item.references.length})
+              {t.references(item.references.length)}
             </span>
             <ul className="space-y-2">
               {item.references.map((reference, index) => (
@@ -336,7 +337,7 @@ function DetailView({
         {/* Details */}
         <section className="rounded-xl border border-[#3A3A3A] bg-[#2E2E2E] p-3.5">
           <span className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-[#8F8F8F]">
-            Detalhes
+            {t.details}
           </span>
           <dl className="space-y-1.5 text-xs">
             {details.map(([label, value]) => (
@@ -365,7 +366,7 @@ function DetailView({
               className="col-span-3 flex h-10 items-center justify-center gap-2 rounded-xl border border-[#4A4A4A] bg-[#333333] text-xs font-bold text-white hover:bg-[#3D3D3D] transition-colors cursor-pointer"
             >
               <RefreshCw size={14} />
-              Recriar
+              {t.recreate}
             </button>
           )}
 
@@ -386,12 +387,12 @@ function DetailView({
               className="flex h-10 items-center justify-center gap-2 rounded-xl border border-[#4A4A4A] bg-[#333333] text-xs font-bold text-white hover:bg-[#3D3D3D] transition-colors disabled:opacity-60 disabled:cursor-wait"
             >
               <Download size={14} />
-              {downloading ? "Baixando…" : "Baixar"}
+              {downloading ? t.downloading : t.download}
             </button>
           ) : (
             <span className="flex h-10 items-center justify-center gap-2 rounded-xl border border-[#3A3A3A] text-xs font-bold text-[#666666]">
               <Download size={14} />
-              Baixar
+              {t.download}
             </span>
           )}
 
@@ -404,8 +405,8 @@ function DetailView({
                 ? "border-[#F5BA4F]/40 bg-[#F5BA4F]/20 text-[#F5BA4F]"
                 : "border-[#4A4A4A] bg-[#333333] text-[#8F8F8F] hover:text-white",
             )}
-            aria-label={item.isFavorite ? "Remover dos favoritos" : "Favoritar"}
-            title="Favoritar"
+            aria-label={item.isFavorite ? t.removeFavorite : t.favorite}
+            title={t.favorite}
           >
             <Star size={15} fill={item.isFavorite ? "currentColor" : "none"} />
           </button>

@@ -11,6 +11,8 @@ import {
 import { requireUser } from "@/lib/dal";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/safe-log";
+import { getLocale, getMessages } from "@/i18n/server";
+import { apiGenerationsMessages } from "@/i18n/messages/app-api-generations";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 const COLUMNS =
@@ -21,12 +23,14 @@ function jsonError(error: string, status: number) {
 }
 
 export async function GET(request: Request) {
+  const t = await getMessages(apiGenerationsMessages);
+  const locale = await getLocale();
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
 
   const projectId = new URL(request.url).searchParams.get("projectId");
   if (projectId && !z.uuid().safeParse(projectId).success) {
-    return jsonError("Projeto inválido.", 400);
+    return jsonError(t.invalidProject, 400);
   }
 
   let query = createAdminClient()
@@ -41,7 +45,7 @@ export async function GET(request: Request) {
 
   if (error) {
     logError("generations: load failed", error);
-    return jsonError("Não foi possível carregar as gerações.", 500);
+    return jsonError(t.listFailed, 500);
   }
 
   const rows = (data ?? []) as GenerationSource[];
@@ -52,7 +56,7 @@ export async function GET(request: Request) {
   const referencePaths = rows.flatMap((row) => referencePathsFromParams(row.params));
   const referenceUrls = await signReferencePaths(user.userId, referencePaths);
 
-  const generations = rows.map((row) => toGenerationItem(row, urls, referenceUrls));
+  const generations = rows.map((row) => toGenerationItem(row, urls, referenceUrls, locale));
 
   return NextResponse.json({ generations }, { headers: NO_STORE });
 }

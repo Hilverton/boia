@@ -4,6 +4,8 @@ import * as z from "zod";
 import { requireUser } from "@/lib/dal";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/safe-log";
+import { getMessages } from "@/i18n/server";
+import { apiProjectsMessages } from "@/i18n/messages/app-api-projects";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
@@ -24,25 +26,26 @@ function jsonError(error: string, status: number) {
  * deleting anything; "Excluir" is the DELETE handler below.
  */
 export async function PATCH(request: Request, ctx: RouteContext<"/api/projects/[id]">) {
+  const t = await getMessages(apiProjectsMessages);
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
 
   // Requiring JSON forces a CORS preflight for cross-site callers.
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
-    return jsonError("Dados do projeto inválidos.", 415);
+    return jsonError(t.invalidProjectData, 415);
   }
 
   const { id } = await ctx.params;
-  if (!z.uuid().safeParse(id).success) return jsonError("Projeto inválido.", 400);
+  if (!z.uuid().safeParse(id).success) return jsonError(t.invalidProject, 400);
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return jsonError("Dados do projeto inválidos.", 400);
+    return jsonError(t.invalidProjectData, 400);
   }
   const parsed = updateSchema.safeParse(body);
-  if (!parsed.success) return jsonError("Dados do projeto inválidos.", 400);
+  if (!parsed.success) return jsonError(t.invalidProjectData, 400);
 
   const { data, error } = await createAdminClient()
     .from("projects")
@@ -54,9 +57,9 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/projects/[
 
   if (error) {
     logError("projects: update failed", error);
-    return jsonError("Não foi possível atualizar o projeto.", 500);
+    return jsonError(t.updateFailed, 500);
   }
-  if (!data || data.length === 0) return jsonError("Projeto não encontrado.", 404);
+  if (!data || data.length === 0) return jsonError(t.notFound, 404);
 
   return NextResponse.json({ ok: true }, { headers: NO_STORE });
 }
@@ -66,11 +69,12 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/projects/[
  * as the confirmation dialog promises, and nothing in the Storage is touched.
  */
 export async function DELETE(_request: Request, ctx: RouteContext<"/api/projects/[id]">) {
+  const t = await getMessages(apiProjectsMessages);
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
 
   const { id } = await ctx.params;
-  if (!z.uuid().safeParse(id).success) return jsonError("Projeto inválido.", 400);
+  if (!z.uuid().safeParse(id).success) return jsonError(t.invalidProject, 400);
 
   const { data, error } = await createAdminClient()
     .from("projects")
@@ -82,9 +86,9 @@ export async function DELETE(_request: Request, ctx: RouteContext<"/api/projects
 
   if (error) {
     logError("projects: hide failed", error);
-    return jsonError("Não foi possível excluir o projeto.", 500);
+    return jsonError(t.deleteFailed, 500);
   }
-  if (!data || data.length === 0) return jsonError("Projeto não encontrado.", 404);
+  if (!data || data.length === 0) return jsonError(t.notFound, 404);
 
   return NextResponse.json({ ok: true }, { headers: NO_STORE });
 }

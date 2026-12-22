@@ -19,8 +19,10 @@ import {
   type SkillMaterialRow,
   type SkillRow,
 } from "@/lib/skills";
-import { createSkillSchema } from "@/lib/skills-validation";
+import { buildCreateSkillSchema } from "@/lib/skills-validation";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getLocale, getMessages } from "@/i18n/server";
+import { apiSkillsMessages } from "@/i18n/messages/app-api-skills";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
@@ -37,8 +39,9 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 export async function GET() {
+  const t = await getMessages(apiSkillsMessages);
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
 
   try {
     const admin = createAdminClient();
@@ -74,37 +77,39 @@ export async function GET() {
     return NextResponse.json({ skills }, { headers: NO_STORE });
   } catch (error) {
     log("skills: load failed", error);
-    return jsonError("Não foi possível carregar as skills.", 500);
+    return jsonError(t.listFailed, 500);
   }
 }
 
 export async function POST(request: Request) {
+  const t = await getMessages(apiSkillsMessages);
+  const locale = await getLocale();
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
 
   // Requiring JSON forces a CORS preflight for cross-site callers.
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
-    return jsonError("Dados da skill inválidos.", 415);
+    return jsonError(t.invalidSkillData, 415);
   }
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return jsonError("Dados da skill inválidos.", 400);
+    return jsonError(t.invalidSkillData, 400);
   }
-  const parsed = createSkillSchema.safeParse(body);
-  if (!parsed.success) return jsonError("Dados da skill inválidos.", 400);
+  const parsed = buildCreateSkillSchema(locale).safeParse(body);
+  if (!parsed.success) return jsonError(t.invalidSkillData, 400);
 
   const input = parsed.data;
   const prepared = prepareImages(
     input.materials.map((material) => material.dataUrl),
     MAX_SKILL_MATERIALS,
   );
-  if (!prepared) return jsonError("Imagem inválida.", 400);
+  if (!prepared) return jsonError(t.invalidImage, 400);
 
   const cover = input.coverDataUrl ? parseDataUrl(input.coverDataUrl) : null;
-  if (input.coverDataUrl && !cover) return jsonError("Imagem de capa inválida.", 400);
+  if (input.coverDataUrl && !cover) return jsonError(t.invalidCoverImage, 400);
 
   const admin = createAdminClient();
   const { data: created, error: insertError } = await admin
@@ -124,12 +129,12 @@ export async function POST(request: Request) {
 
   if (insertError) {
     if (isUniqueViolation(insertError)) {
-      return jsonError("Já existe uma skill com esse nome.", 409);
+      return jsonError(t.nameTaken, 409);
     }
     log("skills: create failed", insertError);
-    return jsonError("Não foi possível salvar a skill.", 500);
+    return jsonError(t.saveFailed, 500);
   }
-  if (!created) return jsonError("Não foi possível salvar a skill.", 500);
+  if (!created) return jsonError(t.saveFailed, 500);
 
   let materialRows: SkillMaterialRow[] = [];
   let uploadedPaths: string[] = [];
@@ -185,7 +190,7 @@ export async function POST(request: Request) {
       .eq("id", created.id)
       .eq("owner_id", user.userId);
     if (rollbackError) log("skills: rollback delete failed", rollbackError);
-    return jsonError("Não foi possível salvar a skill.", 500);
+    return jsonError(t.saveFailed, 500);
   }
 
   const paths = [

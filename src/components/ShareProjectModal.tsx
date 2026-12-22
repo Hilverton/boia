@@ -6,6 +6,8 @@ import { X, UserPlus, Trash2, Users, Loader2 } from "lucide-react";
 
 import type { ProjectMember } from "@/types";
 import { cn } from "@/lib/utils";
+import { useMessages } from "@/i18n/client";
+import { shareProjectMessages } from "@/i18n/messages/app-share-project";
 
 interface ShareProjectModalProps {
   isOpen: boolean;
@@ -29,6 +31,7 @@ function ShareProjectDialog({
   projectName,
   onClose,
 }: ShareProjectModalProps) {
+  const t = useMessages(shareProjectMessages);
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [canManage, setCanManage] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -53,13 +56,13 @@ function ShareProjectDialog({
         } | null;
         if (cancelled) return;
         if (!response.ok || !data) {
-          setError(data?.error ?? "Não foi possível carregar os participantes.");
+          setError(data?.error ?? t.loadError);
           return;
         }
         setMembers(data.members ?? []);
         setCanManage(Boolean(data.canManage));
       } catch {
-        if (!cancelled) setError("Não foi possível carregar os participantes.");
+        if (!cancelled) setError(t.loadError);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -68,7 +71,7 @@ function ShareProjectDialog({
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [projectId, t]);
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,7 +88,7 @@ function ShareProjectDialog({
       });
       const data = (await response.json().catch(() => null)) as { error?: string } | null;
       if (!response.ok) {
-        setError(data?.error ?? "Não foi possível convidar a pessoa.");
+        setError(data?.error ?? t.inviteError);
         return;
       }
       setEmail("");
@@ -98,7 +101,7 @@ function ShareProjectDialog({
       } | null;
       setMembers(listData?.members ?? []);
     } catch {
-      setError("Não foi possível convidar a pessoa.");
+      setError(t.inviteError);
     } finally {
       setBusy(false);
     }
@@ -115,12 +118,12 @@ function ShareProjectDialog({
         body: JSON.stringify({ userId: member.userId }),
       });
       if (!response.ok) {
-        setError("Não foi possível remover a pessoa.");
+        setError(t.removeError);
         return;
       }
       setMembers((prev) => prev.filter((item) => item.userId !== member.userId));
     } catch {
-      setError("Não foi possível remover a pessoa.");
+      setError(t.removeError);
     } finally {
       setBusy(false);
     }
@@ -135,18 +138,18 @@ function ShareProjectDialog({
         className="relative w-full max-w-[440px] rounded-2xl border border-[#4A4A4A] bg-[#242424] p-6 shadow-2xl shadow-black/80"
         role="dialog"
         aria-modal="true"
-        aria-label={`Compartilhar ${projectName}`}
+        aria-label={t.dialogLabel(projectName)}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between pb-4 border-b border-[#3A3A3A]">
           <h3 className="flex items-center gap-2 text-lg font-bold text-[#FFFFFF] tracking-tight">
             <Users size={18} className="text-[#3ECF8E]" />
-            Compartilhar
+            {t.title}
           </h3>
           <button
             onClick={onClose}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8F8F8F] hover:bg-[#333333] hover:text-[#EDEDED] transition-colors"
-            aria-label="Fechar"
+            aria-label={t.close}
           >
             <X size={18} />
           </button>
@@ -154,7 +157,7 @@ function ShareProjectDialog({
 
         <div className="mt-5 space-y-4">
           <p className="text-xs text-[#8F8F8F]">
-            Convide alguém para o projeto <strong className="text-[#EDEDED]">{projectName}</strong>.
+            {t.inviteLead} <strong className="text-[#EDEDED]">{projectName}</strong>{t.inviteEnd}
           </p>
 
           {canManage && (
@@ -163,7 +166,7 @@ function ShareProjectDialog({
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="e-mail da pessoa"
+                placeholder={t.emailPlaceholder}
                 autoFocus
                 className="flex-1 rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3.5 py-2 text-sm text-[#EDEDED] placeholder-[#666666] outline-none focus:border-[#3ECF8E] transition-colors"
               />
@@ -177,7 +180,7 @@ function ShareProjectDialog({
                 ) : (
                   <UserPlus size={14} />
                 )}
-                Convidar
+                {t.invite}
               </button>
             </form>
           )}
@@ -192,10 +195,10 @@ function ShareProjectDialog({
             {loading ? (
               <p className="flex items-center gap-2 py-4 text-xs text-[#8F8F8F]">
                 <Loader2 size={14} className="animate-spin" />
-                Carregando participantes…
+                {t.loading}
               </p>
             ) : members.length === 0 ? (
-              <p className="py-4 text-xs text-[#8F8F8F]">Ninguém participa ainda.</p>
+              <p className="py-4 text-xs text-[#8F8F8F]">{t.empty}</p>
             ) : (
               members.map((member) => (
                 <div
@@ -223,7 +226,7 @@ function ShareProjectDialog({
                       {member.name}
                     </span>
                     <span className="block text-[10px] text-[#8F8F8F]">
-                      {member.role === "owner" ? "Dono" : "Participante"}
+                      {member.role === "owner" ? t.owner : t.member}
                     </span>
                   </span>
 
@@ -233,8 +236,8 @@ function ShareProjectDialog({
                       onClick={() => void handleRemove(member)}
                       disabled={busy}
                       className="rounded-lg p-1.5 text-[#8F8F8F] transition-colors hover:bg-rose-500/10 hover:text-rose-400 disabled:opacity-50"
-                      aria-label={`Remover ${member.name}`}
-                      title="Remover do projeto"
+                      aria-label={t.removeMemberLabel(member.name)}
+                      title={t.removeFromProject}
                     >
                       <Trash2 size={13} />
                     </button>
@@ -254,7 +257,7 @@ function ShareProjectDialog({
               "hover:bg-[#333333] hover:text-[#EDEDED]",
             )}
           >
-            Fechar
+            {t.close}
           </button>
         </div>
       </div>

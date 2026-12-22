@@ -5,6 +5,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { Film, Image as ImageIcon, Loader2, Search, X } from "lucide-react";
 
+import { useMessages } from "@/i18n/client";
+import { skillPickerMessages } from "@/i18n/messages/studio-skill-picker";
 import { cn } from "@/lib/utils";
 import type { Skill } from "@/types";
 
@@ -39,6 +41,7 @@ export function SkillPickerMenu({
   onHighlightChange,
   onSearchKeyDown,
 }: SkillPickerMenuProps) {
+  const t = useMessages(skillPickerMessages);
   const needle = query.trim().toLowerCase();
   const filtered = React.useMemo(
     () =>
@@ -51,15 +54,15 @@ export function SkillPickerMenu({
   return (
     <div
       role="listbox"
-      aria-label="Skills"
+      aria-label={t.listLabel}
       className="absolute bottom-full left-0 mb-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-[#3A3A3A] bg-[#242424] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150"
     >
       <div className="flex items-center justify-between px-2 pb-1.5 pt-1 text-[11px] font-semibold uppercase tracking-wider text-[#666666]">
-        <span>Skills{skills.length > 0 ? ` (${skills.length})` : ""}</span>
+        <span>{t.heading(skills.length)}</span>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Fechar lista de skills"
+          aria-label={t.closeList}
           className="flex h-5 w-5 items-center justify-center rounded hover:bg-[#333333] hover:text-white cursor-pointer"
         >
           <X size={12} />
@@ -77,15 +80,15 @@ export function SkillPickerMenu({
               onHighlightChange(0);
             }}
             onKeyDown={onSearchKeyDown}
-            placeholder="Buscar skill por nome..."
-            aria-label="Buscar skill por nome"
+            placeholder={t.searchPlaceholder}
+            aria-label={t.searchLabel}
             className="h-7 w-full pl-8 pr-7 rounded-lg border border-[#4A4A4A] bg-[#1C1C1C] text-xs text-white placeholder-[#666666] focus:outline-none focus:border-[#3ECF8E]"
           />
           {query && (
             <button
               type="button"
               onClick={() => onQueryChange("")}
-              aria-label="Limpar busca de skills"
+              aria-label={t.clearSearch}
               className="absolute right-2 text-[#666666] hover:text-white cursor-pointer"
             >
               <X size={12} />
@@ -98,32 +101,32 @@ export function SkillPickerMenu({
         {loading && skills.length === 0 ? (
           <div className="flex items-center justify-center gap-2 py-6 text-xs text-[#8F8F8F]">
             <Loader2 size={13} className="animate-spin" />
-            Carregando skills…
+            {t.loading}
           </div>
         ) : error ? (
           <div className="px-2 py-5 text-center text-xs text-[#8F8F8F]">
-            <p>Não foi possível carregar as skills.</p>
+            <p>{t.loadError}</p>
             <button
               type="button"
               onClick={onRetry}
               className="mt-2 rounded-lg border border-[#4A4A4A] px-2.5 py-1 font-semibold text-[#EDEDED] hover:border-[#3ECF8E]/50 hover:bg-[#333333] cursor-pointer"
             >
-              Tentar novamente
+              {t.retry}
             </button>
           </div>
         ) : skills.length === 0 ? (
           <div className="px-2 py-5 text-center text-xs text-[#8F8F8F]">
-            <p>Você ainda não tem skills</p>
+            <p>{t.empty}</p>
             <Link
               href="/skills"
               className="mt-1 inline-block font-semibold text-[#3ECF8E] hover:underline"
             >
-              Criar uma skill
+              {t.createSkill}
             </Link>
           </div>
         ) : filtered.length === 0 ? (
           <div className="px-2 py-5 text-center text-xs text-[#8F8F8F]">
-            Nenhuma skill encontrada para “{query.trim()}”.
+            {t.noMatch(query.trim())}
           </div>
         ) : (
           filtered.map((skill, index) => {
@@ -160,12 +163,10 @@ export function SkillPickerMenu({
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate text-xs font-semibold">{skill.name}</span>
                   <span className="truncate text-[10px] text-[#8F8F8F]">
-                    {video ? "Vídeo" : "Imagem"}
+                    {video ? t.kindVideo : t.kindImage}
                     {skill.materials.length > 0
-                      ? ` · ${skill.materials.length} ${
-                          skill.materials.length === 1 ? "material" : "materiais"
-                        }`
-                      : " · sem materiais"}
+                      ? ` · ${t.materialCount(skill.materials.length)}`
+                      : ` · ${t.noMaterials}`}
                   </span>
                 </span>
               </button>

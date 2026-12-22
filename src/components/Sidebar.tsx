@@ -46,6 +46,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ProjectItem } from "@/types";
 import { projectPath } from "@/lib/project-routes";
+import { useMessages } from "@/i18n/client";
+import { sidebarMessages } from "@/i18n/messages/app-sidebar";
 
 export type NavTab =
   | "home"
@@ -103,6 +105,7 @@ export function Sidebar({
   mobileOpen = false,
   onCloseMobile,
 }: SidebarProps) {
+  const t = useMessages(sidebarMessages);
   const [projectSearch, setProjectSearch] = useState("");
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
@@ -152,9 +155,9 @@ export function Sidebar({
     : balanceState === "loading"
       ? "…"
       : balanceState === "no-key" || balanceState === "invalid"
-        ? "Conectar chave"
-        : "Indisponível";
-  const balanceTooltip = hasBalance ? `Saldo: ${formatUsd(balance)} USD` : balanceLabel;
+        ? t.connectKey
+        : t.unavailable;
+  const balanceTooltip = hasBalance ? t.balanceTooltip(formatUsd(balance)) : balanceLabel;
 
   const handleCopyLink = (projectId: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -257,7 +260,7 @@ export function Sidebar({
                 Palette Studio
               </span>
               <span className="text-[10px] text-[#8F8F8F] tracking-wider uppercase font-semibold">
-                Estúdio IA
+                {t.brandSubtitle}
               </span>
             </div>
           )}
@@ -267,8 +270,8 @@ export function Sidebar({
           type="button"
           onClick={() => setCollapsed(!collapsed)}
           className="hidden md:flex h-7 w-7 items-center justify-center rounded-lg border border-[#3A3A3A] text-[#8F8F8F] hover:bg-[#333333] hover:text-[#EDEDED] transition-colors cursor-pointer"
-          title={collapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
-          aria-label={collapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
+          title={collapsed ? t.expandMenu : t.collapseMenu}
+          aria-label={collapsed ? t.expandMenu : t.collapseMenu}
         >
           {collapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
         </button>
@@ -277,7 +280,7 @@ export function Sidebar({
           type="button"
           onClick={closeMobile}
           className="flex md:hidden h-7 w-7 items-center justify-center rounded-lg border border-[#3A3A3A] text-[#8F8F8F] hover:bg-[#333333] hover:text-[#EDEDED] transition-colors cursor-pointer"
-          aria-label="Fechar menu"
+          aria-label={t.closeMenu}
         >
           <X size={14} />
         </button>
@@ -294,7 +297,7 @@ export function Sidebar({
               setActiveTab("home");
               closeMobile();
             }}
-            title={effectiveCollapsed ? "Início" : undefined}
+            title={effectiveCollapsed ? t.home : undefined}
             className={cn(
               "w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs md:text-sm transition-all cursor-pointer",
               activeTab === "home"
@@ -308,7 +311,7 @@ export function Sidebar({
                 activeTab === "home" ? "text-[#3ECF8E]" : "text-[#8F8F8F]"
               }
             />
-            {!effectiveCollapsed && <span>Início</span>}
+            {!effectiveCollapsed && <span>{t.home}</span>}
           </button>
 
           {/* Skills */}
@@ -318,7 +321,7 @@ export function Sidebar({
               setActiveTab("skills");
               closeMobile();
             }}
-            title={effectiveCollapsed ? "Skills" : undefined}
+            title={effectiveCollapsed ? t.skills : undefined}
             className={cn(
               "w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs md:text-sm transition-all cursor-pointer",
               activeTab === "skills"
@@ -330,7 +333,7 @@ export function Sidebar({
               size={17}
               className={activeTab === "skills" ? "text-[#3ECF8E]" : "text-[#8F8F8F]"}
             />
-            {!effectiveCollapsed && <span>Skills</span>}
+            {!effectiveCollapsed && <span>{t.skills}</span>}
           </button>
 
           {/* Minhas gerações */}
@@ -340,7 +343,7 @@ export function Sidebar({
               setActiveTab("gallery");
               closeMobile();
             }}
-            title={effectiveCollapsed ? "Minhas gerações" : undefined}
+            title={effectiveCollapsed ? t.myGenerations : undefined}
             className={cn(
               "w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs md:text-sm transition-all cursor-pointer",
               activeTab === "gallery" && activeProjectId === null
@@ -356,7 +359,7 @@ export function Sidebar({
                   : "text-[#8F8F8F]"
               }
             />
-            {!effectiveCollapsed && <span>Minhas gerações</span>}
+            {!effectiveCollapsed && <span>{t.myGenerations}</span>}
           </button>
 
           {/* Meus elementos */}
@@ -366,7 +369,7 @@ export function Sidebar({
               setActiveTab("elements");
               closeMobile();
             }}
-            title={effectiveCollapsed ? "Meus elementos" : undefined}
+            title={effectiveCollapsed ? t.myElements : undefined}
             className={cn(
               "w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs md:text-sm transition-all cursor-pointer",
               activeTab === "elements"
@@ -378,7 +381,7 @@ export function Sidebar({
               size={17}
               className={activeTab === "elements" ? "text-[#3ECF8E]" : "text-[#8F8F8F]"}
             />
-            {!effectiveCollapsed && <span>Meus elementos</span>}
+            {!effectiveCollapsed && <span>{t.myElements}</span>}
           </button>
 
           {/* Meus favoritos */}
@@ -388,7 +391,7 @@ export function Sidebar({
               setActiveTab("favorites");
               closeMobile();
             }}
-            title={effectiveCollapsed ? "Meus favoritos" : undefined}
+            title={effectiveCollapsed ? t.myFavorites : undefined}
             className={cn(
               "w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs md:text-sm transition-all cursor-pointer",
               activeTab === "favorites"
@@ -404,7 +407,7 @@ export function Sidebar({
                   : "text-[#8F8F8F]"
               }
             />
-            {!effectiveCollapsed && <span>Meus favoritos</span>}
+            {!effectiveCollapsed && <span>{t.myFavorites}</span>}
           </button>
         </nav>
 
@@ -414,18 +417,18 @@ export function Sidebar({
             <div className="space-y-2">
               <div className="flex items-center justify-between px-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#8F8F8F]">
-                  Projetos ({projects.length})
+                  {t.projectsHeading(projects.length)}
                 </span>
                 <button
                   onClick={() => {
                     onCreateProject();
                     closeMobile();
                   }}
-                  title="Criar novo projeto"
+                  title={t.createProject}
                   className="flex items-center gap-1 text-[11px] font-bold text-[#3ECF8E] hover:text-[#6EE7B7] transition-colors cursor-pointer"
                 >
                   <Plus size={14} />
-                  <span>Novo</span>
+                  <span>{t.newProjectShort}</span>
                 </button>
               </div>
 
@@ -439,7 +442,7 @@ export function Sidebar({
                   type="text"
                   value={projectSearch}
                   onChange={(e) => setProjectSearch(e.target.value)}
-                  placeholder="Buscar projeto..."
+                  placeholder={t.searchProjects}
                   className="w-full pl-8 pr-2 py-1.5 rounded-lg border border-[#3A3A3A] bg-[#1C1C1C]/90 text-[11px] text-[#EDEDED] placeholder-[#666666] outline-none focus:border-[#3ECF8E]/60 transition-colors"
                 />
               </div>
@@ -480,7 +483,7 @@ export function Sidebar({
                         {/* Pinned marker */}
                         {p.pinned && (
                           <span
-                            title="Projeto fixado no topo"
+                            title={t.pinnedToTop}
                             className="flex items-center text-[#3ECF8E]"
                           >
                             <Pin size={11} />
@@ -520,7 +523,7 @@ export function Sidebar({
                               "p-1 rounded-md text-[#8F8F8F] hover:text-white hover:bg-[#454545] transition-colors opacity-70 md:opacity-0 md:group-hover:opacity-100",
                               isMenuOpen && "opacity-100 bg-[#454545]"
                             )}
-                            title="Mais opções do projeto"
+                            title={t.projectMoreOptions}
                           >
                             <MoreVertical size={13} />
                           </button>
@@ -536,7 +539,7 @@ export function Sidebar({
               <button
                 onClick={onCreateProject}
                 className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#333333] text-[#3ECF8E] hover:bg-[#454545] transition-colors"
-                title="Novo projeto"
+                title={t.newProject}
               >
                 <Plus size={16} />
               </button>
@@ -552,7 +555,7 @@ export function Sidebar({
               setActiveTab("denied");
               closeMobile();
             }}
-            title={effectiveCollapsed ? "Gerações negadas" : undefined}
+            title={effectiveCollapsed ? t.deniedGenerations : undefined}
             className={cn(
               "w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs transition-all cursor-pointer",
               activeTab === "denied"
@@ -561,7 +564,7 @@ export function Sidebar({
             )}
           >
             <ShieldAlert size={16} />
-            {!effectiveCollapsed && <span>Gerações negadas</span>}
+            {!effectiveCollapsed && <span>{t.deniedGenerations}</span>}
           </button>
 
           {/* Preços & Como funciona */}
@@ -570,7 +573,7 @@ export function Sidebar({
               setActiveTab("help");
               closeMobile();
             }}
-            title={effectiveCollapsed ? "Preços & Como funciona" : undefined}
+            title={effectiveCollapsed ? t.pricingAndHelp : undefined}
             className={cn(
               "w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs transition-all cursor-pointer",
               activeTab === "help"
@@ -579,7 +582,7 @@ export function Sidebar({
             )}
           >
             <HelpCircle size={16} />
-            {!effectiveCollapsed && <span>Preços & Como funciona</span>}
+            {!effectiveCollapsed && <span>{t.pricingAndHelp}</span>}
           </button>
         </div>
       </div>
@@ -589,7 +592,7 @@ export function Sidebar({
         {!effectiveCollapsed ? (
           <div className="rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] p-3 shadow-inner">
             <div className="flex items-center justify-between text-xs text-[#8F8F8F] mb-1.5">
-              <span>Saldo Runware</span>
+              <span>{t.runwareBalance}</span>
               <span
                 className={
                   balanceState === "ready"
@@ -615,11 +618,11 @@ export function Sidebar({
                 }}
                 className="text-[11px] font-semibold text-[#3ECF8E] hover:text-[#6EE7B7] transition-colors cursor-pointer"
               >
-                Gerenciar
+                {t.manageBalance}
               </button>
             </div>
             <p className="text-[10px] text-[#666666] mt-1.5">
-              Preço de custo real por geração
+              {t.balanceCostNote}
             </p>
           </div>
         ) : (
@@ -646,16 +649,15 @@ export function Sidebar({
               <EyeOff size={18} />
             </AlertDialogMedia>
             <AlertDialogTitle>
-              {archiveTarget ? `Ocultar "${archiveTarget.name}"?` : "Ocultar projeto?"}
+              {archiveTarget ? t.hideProjectNamed(archiveTarget.name) : t.hideProjectTitle}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              O projeto sai da lista, mas continua em Minhas gerações. Dá para
-              mostrar de novo depois.
+              {t.hideDescription}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmArchive}>Ocultar</AlertDialogAction>
+            <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmArchive}>{t.hideAction}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -667,17 +669,16 @@ export function Sidebar({
               <Trash2 size={18} />
             </AlertDialogMedia>
             <AlertDialogTitle>
-              {deleteTarget ? `Excluir "${deleteTarget.name}"?` : "Excluir projeto?"}
+              {deleteTarget ? t.deleteProjectNamed(deleteTarget.name) : t.deleteProjectTitle}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              O projeto sai da lista. As gerações dele continuam em Minhas
-              gerações.
+              {t.deleteDescription}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={confirmDelete}>
-              Excluir
+              {t.deleteAction}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -697,7 +698,7 @@ export function Sidebar({
             className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#B5B5B5] hover:bg-[#333333] hover:text-white transition-colors"
           >
             <ExternalLink size={13} />
-            <span>Abrir em nova aba</span>
+            <span>{t.openInNewTab}</span>
           </button>
           <button
             onClick={(e) => handleTogglePin(openProject, e)}
@@ -708,14 +709,14 @@ export function Sidebar({
             ) : (
               <Pin size={13} />
             )}
-            <span>{openProject.pinned ? "Desafixar" : "Fixar no topo"}</span>
+            <span>{openProject.pinned ? t.unpin : t.pin}</span>
           </button>
           <button
             onClick={(e) => handleRename(openProject, e)}
             className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#B5B5B5] hover:bg-[#333333] hover:text-white transition-colors"
           >
             <Edit3 size={13} />
-            <span>Editar nome</span>
+            <span>{t.rename}</span>
           </button>
           <button
             onClick={(e) => handleCopyLink(openProject.id, e)}
@@ -724,12 +725,12 @@ export function Sidebar({
             {copiedId === openProject.id ? (
               <>
                 <Check size={13} className="text-[#3ECF8E]" />
-                <span className="text-[#3ECF8E]">Copiado!</span>
+                <span className="text-[#3ECF8E]">{t.copied}</span>
               </>
             ) : (
               <>
                 <Copy size={13} />
-                <span>Copiar link</span>
+                <span>{t.copyLink}</span>
               </>
             )}
           </button>
@@ -738,7 +739,7 @@ export function Sidebar({
             className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#B5B5B5] hover:bg-[#333333] hover:text-white transition-colors"
           >
             <CopyPlus size={13} />
-            <span>Duplicar</span>
+            <span>{t.duplicate}</span>
           </button>
           <div className="my-1 border-t border-[#3A3A3A]" />
           <AlertDialogTrigger
@@ -753,7 +754,7 @@ export function Sidebar({
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#B5B5B5] hover:bg-[#333333] hover:text-white transition-colors"
               >
                 <EyeOff size={13} />
-                <span>Ocultar</span>
+                <span>{t.hideAction}</span>
               </button>
             }
           />
@@ -769,7 +770,7 @@ export function Sidebar({
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-rose-400 hover:bg-rose-500/10 transition-colors"
               >
                 <Trash2 size={13} />
-                <span>Excluir</span>
+                <span>{t.deleteAction}</span>
               </button>
             }
           />

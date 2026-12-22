@@ -18,6 +18,8 @@ import {
 import { Play, Plus, Search, Sparkles, Trash2 } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
+import { useMessages } from "@/i18n/client";
+import { skillsViewMessages } from "@/i18n/messages/app-skills-view";
 
 import type { Skill } from "@/types";
 
@@ -45,10 +47,6 @@ interface SkillsViewProps {
   onEditingSkillChange?: (skill: Skill | null) => void;
 }
 
-function outputTypeLabel(outputType: Skill["outputType"]): string {
-  return outputType === "video" ? "Vídeo" : "Imagem";
-}
-
 function SkillCard({
   skill,
   onOpen,
@@ -60,6 +58,7 @@ function SkillCard({
   onUse: () => void;
   onRequestDelete: () => void;
 }) {
+  const t = useMessages(skillsViewMessages);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
   return (
@@ -86,9 +85,9 @@ function SkillCard({
 
       <div className="flex flex-1 flex-col p-3">
         <span className="block truncate text-[11px] font-medium text-[#8F8F8F]">
-          {outputTypeLabel(skill.outputType)}
+          {skill.outputType === "video" ? t.outputVideo : t.outputImage}
           {skill.materials.length > 0
-            ? ` • ${skill.materials.length} materiais`
+            ? ` • ${t.materialsCount(skill.materials.length)}`
             : ""}
         </span>
         <h4 className="mt-0.5 truncate text-sm font-bold text-[#FFFFFF] transition-colors group-hover:text-[#3ECF8E]">
@@ -107,21 +106,21 @@ function SkillCard({
             className="flex items-center gap-1.5 rounded-xl bg-[#3ECF8E] px-3 py-1.5 text-xs font-bold text-[#1C1C1C] shadow-lg shadow-[#3ECF8E]/25 transition-all cursor-pointer hover:bg-[#24B47E]"
           >
             <Play size={13} />
-            Usar
+            {t.use}
           </button>
           <button
             type="button"
             onClick={onOpen}
             className="rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] px-3 py-1.5 text-xs font-semibold text-[#B5B5B5] transition-colors cursor-pointer hover:bg-[#333333] hover:text-white"
           >
-            Editar
+            {t.edit}
           </button>
           <button
             type="button"
             onClick={() => setIsDeleteOpen(true)}
             className="ml-auto flex h-8 w-8 items-center justify-center rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] text-[#8F8F8F] transition-colors cursor-pointer hover:text-rose-400"
-            title="Excluir skill"
-            aria-label={`Excluir ${skill.name}`}
+            title={t.deleteSkill}
+            aria-label={t.deleteSkillLabel(skill.name)}
           >
             <Trash2 size={13} />
           </button>
@@ -134,13 +133,13 @@ function SkillCard({
             <AlertDialogMedia>
               <Trash2 size={18} />
             </AlertDialogMedia>
-            <AlertDialogTitle>Excluir {skill.name}?</AlertDialogTitle>
+            <AlertDialogTitle>{t.deleteConfirmTitle(skill.name)}</AlertDialogTitle>
             <AlertDialogDescription>
-              A skill e os materiais dela saem da conta. Não dá para desfazer.
+              {t.deleteConfirmBody}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               onClick={() => {
@@ -148,7 +147,7 @@ function SkillCard({
                 setIsDeleteOpen(false);
               }}
             >
-              Excluir
+              {t.delete}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -171,6 +170,7 @@ export function SkillsView({
   onUseSkill,
   onEditingSkillChange,
 }: SkillsViewProps) {
+  const t = useMessages(skillsViewMessages);
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSkill, setEditingSkill] = useState<Skill | null>(null);
@@ -224,8 +224,8 @@ export function SkillsView({
             type="text"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="Buscar skills..."
-            aria-label="Buscar skills"
+            placeholder={t.searchPlaceholder}
+            aria-label={t.searchLabel}
             className="w-full sm:w-64 pl-8 pr-3 py-1.5 rounded-xl border border-[#4A4A4A] bg-[#242424] text-xs text-[#EDEDED] placeholder-[#666666] outline-none focus:border-[#3ECF8E]/70 transition-colors"
           />
         </div>
@@ -237,7 +237,7 @@ export function SkillsView({
           className="flex shrink-0 items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#3ECF8E] hover:bg-[#24B47E] text-xs font-bold text-[#1C1C1C] shadow-lg shadow-[#3ECF8E]/25 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
         >
           <Plus size={15} />
-          <span>Criar skill</span>
+          <span>{t.createSkill}</span>
         </button>
       </div>
 
@@ -271,7 +271,7 @@ export function SkillsView({
             onClick={onRetry}
             className="rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] px-4 py-1.5 text-xs font-semibold text-[#B5B5B5] transition-colors cursor-pointer hover:bg-[#333333] hover:text-white"
           >
-            Tentar de novo
+            {t.retry}
           </button>
         </div>
       )}
@@ -288,9 +288,9 @@ export function SkillsView({
               type="button"
               onClick={onDismissActionError}
               className="rounded-md px-1.5 py-0.5 text-[#8F8F8F] transition-colors cursor-pointer hover:text-white"
-              aria-label="Fechar aviso"
+              aria-label={t.dismissErrorLabel}
             >
-              Fechar
+              {t.close}
             </button>
           )}
         </div>
@@ -303,13 +303,13 @@ export function SkillsView({
           </div>
           <h3 className="text-sm font-bold text-[#FFFFFF]">
             {skills.length === 0
-              ? "Você ainda não tem skills"
-              : "Nenhuma skill encontrada"}
+              ? t.emptyTitle
+              : t.noResultsTitle}
           </h3>
           <p className="mx-auto mt-1 max-w-sm text-xs text-[#8F8F8F]">
             {skills.length === 0
-              ? "Crie a sua primeira receita: um prompt pronto, materiais de exemplo e o guia de quando usar."
-              : "Tente outro termo de busca."}
+              ? t.emptyBody
+              : t.noResultsBody}
           </p>
           {skills.length === 0 && (
             <button
@@ -318,7 +318,7 @@ export function SkillsView({
               className="mt-4 flex items-center gap-1.5 rounded-xl bg-[#3ECF8E] px-4 py-1.5 text-xs font-bold text-[#1C1C1C] shadow-lg shadow-[#3ECF8E]/25 transition-all cursor-pointer hover:bg-[#24B47E]"
             >
               <Plus size={15} />
-              <span>Criar skill</span>
+              <span>{t.createSkill}</span>
             </button>
           )}
         </div>

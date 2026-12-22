@@ -1,6 +1,8 @@
 "use client";
 
 import { GalleryFilterMenu } from "@/components/GalleryFilterMenu";
+import { useLocale, useMessages } from "@/i18n/client";
+import { mediaGalleryMessages } from "@/i18n/messages/studio-gallery";
 import {
   DEFAULT_GALLERY_FILTERS,
   activeFilterCount,
@@ -70,6 +72,8 @@ export function MediaGallery({
   onMakeElement,
   emptyMessage,
 }: MediaGalleryProps) {
+  const t = useMessages(mediaGalleryMessages);
+  const locale = useLocale();
   // Counters and totals cover finished generations only. A generation in progress shows its
   // placeholder until it turns ready (the card then shows the result) or fails (its card stays).
   const items = allItems.filter((item) => item.status === "ready");
@@ -79,7 +83,7 @@ export function MediaGallery({
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const now = new Date();
-  const models = distinctModels(allItems);
+  const models = distinctModels(allItems, locale);
   // A model that left the list (another project, a deleted item) must not keep hiding everything.
   const activeFiltersState: GalleryFilterState = {
     ...filters,
@@ -102,7 +106,7 @@ export function MediaGallery({
       {/* Top bar: total cost and the Filtrar menu */}
       <div className="flex items-center justify-end mb-6 flex-wrap gap-3">
         <div className="text-xs text-[#8F8F8F] font-mono">
-          Total gerado:{" "}
+          {t.totalGenerated}{" "}
           <strong className="text-white">
             {formatUsd(items.reduce((acc, i) => acc + i.cost, 0))}
           </strong>
@@ -123,15 +127,10 @@ export function MediaGallery({
             <Sparkles size={22} className="text-[#3ECF8E]" />
           </div>
           <h3 className="text-sm font-bold text-[#FFFFFF]">
-            {filtersActive
-              ? "Nenhuma geração neste filtro"
-              : "Nenhuma geração encontrada"}
+            {filtersActive ? t.emptyFiltered : t.emptyNone}
           </h3>
           <p className="text-xs text-[#8F8F8F] mt-1 max-w-sm mx-auto">
-            {filtersActive
-              ? "Ajuste ou limpe os filtros para ver as outras gerações."
-              : (emptyMessage ??
-                "Nenhuma geração encontrada neste filtro ou projeto. Digite um prompt no Estúdio para gerar.")}
+            {filtersActive ? t.emptyFilteredHint : (emptyMessage ?? t.emptyDefault)}
           </p>
         </div>
       )}
@@ -183,7 +182,7 @@ export function MediaGallery({
                       <>
                         <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#4A4A4A] border-t-[#3ECF8E]" />
                         <span className="text-xs font-semibold text-white">
-                          Gerando {item.type === "video" ? "vídeo" : "imagem"}…
+                          {item.type === "video" ? t.generatingVideo : t.generatingImage}
                           {typeof item.progress === "number"
                             ? ` ${Math.round(item.progress)}%`
                             : ""}
@@ -195,10 +194,10 @@ export function MediaGallery({
                               e.stopPropagation();
                               onCancelGeneration(item.id);
                             }}
-                            title="A Runware pode cobrar mesmo assim pelo vídeo já iniciado."
+                            title={t.cancelPaidHint}
                             className="rounded-lg border border-[#4A4A4A] px-2.5 py-1 text-[11px] font-semibold text-[#8F8F8F] hover:bg-[#333333] hover:text-white transition-colors cursor-pointer"
                           >
-                            Cancelar
+                            {t.cancel}
                           </button>
                         )}
                       </>
@@ -211,10 +210,10 @@ export function MediaGallery({
                           className="shrink-0 text-rose-400"
                         />
                         <span className="text-[11px] font-semibold uppercase tracking-wide text-rose-300">
-                          Falhou
+                          {t.failed}
                         </span>
                         <span className="line-clamp-4 wrap-break-word text-[11px] text-rose-300">
-                          {item.error ?? "A geração falhou."}
+                          {item.error ?? t.generationFailed}
                         </span>
                       </div>
                     )}
@@ -279,7 +278,7 @@ export function MediaGallery({
                         <button
                           onClick={(e) => handleCopy(e, item)}
                           className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
-                          title="Copiar prompt"
+                          title={t.copyPrompt}
                         >
                           {copiedId === item.id ? (
                             <Check size={14} />
@@ -299,7 +298,7 @@ export function MediaGallery({
                               ? "bg-[#F5BA4F]/30 text-[#F5BA4F]"
                               : "bg-white/10 hover:bg-white/20 text-white",
                           )}
-                          title="Favoritar"
+                          title={t.favorite}
                         >
                           <Star
                             size={14}
@@ -318,10 +317,10 @@ export function MediaGallery({
                               className="p-1.5 rounded-lg bg-white/10 hover:bg-[#3ECF8E] text-white hover:text-[#1C1C1C] transition-colors"
                               title={
                                 item.type === "video"
-                                  ? "Usar o vídeo como referência (ou um quadro dele)"
-                                  : "Usar como referência"
+                                  ? t.useVideoAsReference
+                                  : t.useAsReference
                               }
-                              aria-label="Usar como referência"
+                              aria-label={t.useAsReference}
                             >
                               <ImagePlus size={14} />
                             </button>
@@ -337,8 +336,8 @@ export function MediaGallery({
                                 onMakeElement(item);
                               }}
                               className="p-1.5 rounded-lg bg-white/10 hover:bg-[#3ECF8E] text-white hover:text-[#1C1C1C] transition-colors"
-                              title="Tornar elemento"
-                              aria-label="Tornar elemento"
+                              title={t.makeElement}
+                              aria-label={t.makeElement}
                             >
                               <UserPlus size={14} />
                             </button>
@@ -346,7 +345,7 @@ export function MediaGallery({
                       </div>
 
                       <span className="text-[10px] text-[#8F8F8F]">
-                        {item.aspectRatio} · {formatCreatedAt(item.createdAt)}
+                        {item.aspectRatio} · {formatCreatedAt(item.createdAt, locale)}
                       </span>
                     </div>
                   </div>
