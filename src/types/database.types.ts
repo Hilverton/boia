@@ -510,6 +510,51 @@ export type Database = {
           },
         ]
       }
+      uploads: {
+        Row: {
+          created_at: string
+          duration_seconds: number | null
+          id: string
+          kind: Database["public"]["Enums"]["upload_kind"]
+          label: string
+          mime_type: string
+          owner_id: string
+          size_bytes: number
+          storage_path: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          duration_seconds?: number | null
+          id?: string
+          kind: Database["public"]["Enums"]["upload_kind"]
+          label: string
+          mime_type: string
+          owner_id: string
+          size_bytes: number
+          storage_path: string
+        }
+        Update: {
+          created_at?: string
+          duration_seconds?: number | null
+          id?: string
+          kind?: Database["public"]["Enums"]["upload_kind"]
+          label?: string
+          mime_type?: string
+          owner_id?: string
+          size_bytes?: number
+          storage_path?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "uploads_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       users: {
         Row: {
           avatar_url: string | null
@@ -693,6 +738,7 @@ export type Database = {
       generation_type: "image" | "video"
       project_role: "owner" | "member"
       skill_output_type: "image" | "video"
+      upload_kind: "image" | "video" | "audio"
     }
     CompositeTypes: {
       [_ in never]: never

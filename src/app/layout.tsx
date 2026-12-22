@@ -2,11 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Boia · gere mais, gaste menos",
+  title: "Palette Studio · gere mais, gaste menos",
   description: "Estúdio de imagem e vídeo com IA em que você paga o preço real de cada geração, direto na sua conta da Runware. Gere mais, gaste menos.",
-  icons: {
-    icon: "/favicon.svg",
-  },
 };
 
 export default function RootLayout({

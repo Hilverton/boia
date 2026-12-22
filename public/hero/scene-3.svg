@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 600" role="img" aria-label="Aurora sobre montanhas">
+  <defs>
+    <linearGradient id="space" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#070B1C"/>
+      <stop offset="0.55" stop-color="#10243A"/>
+      <stop offset="1" stop-color="#0A1A22"/>
+    </linearGradient>
+    <linearGradient id="aurora" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3ECF8E" stop-opacity="0"/>
+      <stop offset="0.35" stop-color="#3ECF8E" stop-opacity="0.7"/>
+      <stop offset="0.75" stop-color="#7C8CFF" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#7C8CFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="aurora2" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5EF2C0" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#5EF2C0" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#3ECF8E" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#163C44"/>
+      <stop offset="1" stop-color="#051018"/>
+    </linearGradient>
+    <radialGradient id="moonGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#D9FFF0" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#D9FFF0" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="480" height="600" fill="url(#space)"/>
+  <g fill="#E8FFF8">
+    <circle cx="62" cy="72" r="1.4" opacity="0.7"/>
+    <circle cx="132" cy="46" r="1.1" opacity="0.5"/>
+    <circle cx="214" cy="90" r="1.3" opacity="0.6"/>
+    <circle cx="304" cy="54" r="1" opacity="0.45"/>
+    <circle cx="398" cy="92" r="1.5" opacity="0.65"/>
+    <circle cx="446" cy="170" r="1.1" opacity="0.5"/>
+    <circle cx="34" cy="188" r="1" opacity="0.4"/>
+  </g>
+  <circle cx="356" cy="150" r="78" fill="url(#moonGlow)"/>
+  <circle cx="356" cy="150" r="34" fill="#E9FFF7"/>
+  <path d="M-40 230 C100 90 250 150 360 60 C420 14 480 60 520 130 L520 260 C420 170 300 250 180 230 C90 216 20 280 -40 310 Z" fill="url(#aurora)" opacity="0.85"/>
+  <path d="M-30 280 C90 190 210 270 330 170 C410 102 470 150 510 220 L510 300 C410 220 320 300 200 292 C110 286 40 330 -30 350 Z" fill="url(#aurora2)" opacity="0.75"/>
+  <path d="M0 420 L86 336 L150 394 L238 300 L312 390 L390 334 L480 410 L480 470 L0 470 Z" fill="#08151E"/>
+  <path d="M238 300 L280 354 L254 350 L238 378 L218 352 L198 356 Z" fill="#DFFFF2" opacity="0.6"/>
+  <rect y="458" width="480" height="142" fill="url(#lake)"/>
+  <path d="M0 470 L100 436 L206 470 L322 442 L480 476 L480 520 L0 520 Z" fill="#071219" opacity="0.85"/>
+  <ellipse cx="240" cy="500" rx="220" ry="10" fill="#3ECF8E" opacity="0.16"/>
+  <ellipse cx="240" cy="538" rx="140" ry="6" fill="#7C8CFF" opacity="0.12"/>
+  <path d="M80 506 h56 M290 520 h72 M170 548 h48" stroke="#A8FFE0" stroke-width="2" stroke-linecap="round" opacity="0.2"/>
+</svg>

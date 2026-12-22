@@ -23,6 +23,7 @@ import {
   suggestElementDescription,
   suggestElementName,
 } from "@/lib/element-seed";
+import { audioDataUrlToBlob } from "@/lib/audio-reference";
 import { formatCreatedAt } from "@/lib/gallery-filters";
 import {
   projectIdFromPath,
@@ -47,6 +48,62 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const AUDIO_UPLOAD_FAILED = "Não foi possível enviar o áudio.";
+const VIDEO_UPLOAD_FAILED = "Não foi possível enviar o vídeo.";
+
+/**
+ * Uploads one reference video (MP4/WebM) as a multipart `file` and resolves to its Storage path.
+ */
+async function uploadReferenceVideo(file: File): Promise<string> {
+  let response: Response;
+  try {
+    const form = new FormData();
+    form.append("file", file);
+    response = await fetch("/api/runware/video-upload", { method: "POST", body: form });
+  } catch {
+    throw new Error(VIDEO_UPLOAD_FAILED);
+  }
+  const data = (await response.json().catch(() => null)) as {
+    path?: unknown;
+    error?: unknown;
+  } | null;
+  if (!response.ok || typeof data?.path !== "string") {
+    throw new Error(
+      typeof data?.error === "string" && data.error ? data.error : VIDEO_UPLOAD_FAILED,
+    );
+  }
+  return data.path;
+}
+
+/**
+ * Uploads one reference audio (the picker's data URL) as a multipart `file` and resolves to the
+ * path the server stored it at. Rejects with the server's `error` message, or the fallback when the
+ * server gives none or cannot be reached.
+ */
+async function uploadReferenceAudio(dataUrl: string): Promise<string> {
+  let response: Response;
+  try {
+    const form = new FormData();
+    form.append(
+      "file",
+      new File([audioDataUrlToBlob(dataUrl)], "audio.mp3", { type: "audio/mpeg" }),
+    );
+    response = await fetch("/api/runware/audio-upload", { method: "POST", body: form });
+  } catch {
+    throw new Error(AUDIO_UPLOAD_FAILED);
+  }
+  const data = (await response.json().catch(() => null)) as {
+    path?: unknown;
+    error?: unknown;
+  } | null;
+  if (!response.ok || typeof data?.path !== "string") {
+    throw new Error(
+      typeof data?.error === "string" && data.error ? data.error : AUDIO_UPLOAD_FAILED,
+    );
+  }
+  return data.path;
+}
 
 export function StudioApp() {
   // The section lives in the URL too (/galeria, /elementos, /favoritos, /ajuda).
@@ -79,6 +136,8 @@ export function StudioApp() {
 
   // Projects & Elements state
   const [projects, setProjects] = useState<ProjectItem[]>([]);
+  // True until the first load finishes, so the home shelf shows a skeleton instead of "0 projetos".
+  const [homeLoading, setHomeLoading] = useState(true);
   // The open project lives in the URL (/projetos/<id>); history.pushState keeps this page mounted.
   const pathname = usePathname();
   const activeProjectId = projectIdFromPath(pathname);
@@ -121,6 +180,8 @@ export function StudioApp() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [generateError, setGenerateError] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<GenerationItem | null>(null);
+  // Ids of the items whose "Recriar" request is pending: a second click on the same item does nothing.
+  const recreatingIdsRef = useRef(new Set<string>());
 
   // Projects and generations come from the server (the default project is created on first load).
   useEffect(() => {
@@ -158,6 +219,8 @@ export function StudioApp() {
         }
       } catch {
         // Offline or unauthenticated: the lists stay empty.
+      } finally {
+        if (!cancelled) setHomeLoading(false);
       }
     }
 
@@ -610,6 +673,50 @@ export function StudioApp() {
     ? generations.filter((g) => g.projectId === activeProjectId)
     : generations;
 
+  // The answer of an image request is the same for a new image and for a recreate: the server saved one
+  // "generating" row per image, which joins the gallery and is then followed by the polling effect. A
+  // failed answer shows its message in the error banner. The rows count toward the project they belong to.
+  const receiveImageResponse = async (
+    response: Response,
+    projectId: string | undefined,
+  ) => {
+    const data = (await response.json().catch(() => null)) as {
+      error?: unknown;
+      detail?: unknown;
+      generations?: GenerationItem[];
+    } | null;
+
+    if (!response.ok || !data || !Array.isArray(data.generations)) {
+      const base =
+        typeof data?.error === "string"
+          ? data.error
+          : "Não foi possível gerar a imagem.";
+      const detail =
+        typeof data?.detail === "string" && data.detail
+          ? ` ${data.detail}`
+          : "";
+      setGenerateError(`${base}${detail}`);
+      return;
+    }
+
+    // The server saved one "generating" row per image; the polling effect follows them.
+    const created = data.generations;
+    setGenerations((prev) => [...created, ...prev]);
+    if (projectId) {
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === projectId
+            ? {
+                ...p,
+                itemsCount: p.itemsCount + created.length,
+                updatedAt: new Date().toISOString(),
+              }
+            : p,
+        ),
+      );
+    }
+  };
+
   // Real image generation through the server route (the key never reaches the browser).
   const generateImage = async (
     promptText: string,
@@ -662,44 +769,55 @@ export function StudioApp() {
           ...(negativePrompt ? { negativePrompt } : {}),
         }),
       });
-      const data = (await response.json().catch(() => null)) as {
-        error?: unknown;
-        detail?: unknown;
-        generations?: GenerationItem[];
-      } | null;
-
-      if (!response.ok || !data || !Array.isArray(data.generations)) {
-        const base =
-          typeof data?.error === "string"
-            ? data.error
-            : "Não foi possível gerar a imagem.";
-        const detail =
-          typeof data?.detail === "string" && data.detail
-            ? ` ${data.detail}`
-            : "";
-        setGenerateError(`${base}${detail}`);
-        return;
-      }
-
-      // The server saved one "generating" row per image; the polling effect follows them.
-      const created = data.generations;
-      setGenerations((prev) => [...created, ...prev]);
-      setProjects((prev) =>
-        prev.map((p) =>
-          p.id === targetProjectId
-            ? {
-                ...p,
-                itemsCount: p.itemsCount + created.length,
-                updatedAt: new Date().toISOString(),
-              }
-            : p,
-        ),
-      );
+      await receiveImageResponse(response, targetProjectId);
     } catch {
       setGenerateError("Não foi possível gerar a imagem.");
     } finally {
       setGenerations((prev) => prev.filter((g) => !pendingIds.has(g.id)));
       setIsGenerating(false);
+    }
+  };
+
+  // The answer of a video request is the same for a new video and for a recreate: the server saved a
+  // "generating" row, which joins the gallery and is then followed by the polling effect. A failed
+  // answer shows its message in the error banner. The row counts toward the project it belongs to.
+  const receiveVideoResponse = async (
+    response: Response,
+    projectId: string | undefined,
+  ) => {
+    const data = (await response.json().catch(() => null)) as {
+      error?: unknown;
+      detail?: unknown;
+      generation?: GenerationItem;
+    } | null;
+
+    if (!response.ok || !data?.generation) {
+      const base =
+        typeof data?.error === "string"
+          ? data.error
+          : "Não foi possível gerar o vídeo.";
+      const detail =
+        typeof data?.detail === "string" && data.detail
+          ? ` ${data.detail}`
+          : "";
+      setGenerateError(`${base}${detail}`);
+      return;
+    }
+
+    const created = data.generation;
+    setGenerations((prev) => [created, ...prev]);
+    if (projectId) {
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === projectId
+            ? {
+                ...p,
+                itemsCount: p.itemsCount + 1,
+                updatedAt: new Date().toISOString(),
+              }
+            : p,
+        ),
+      );
     }
   };
 
@@ -714,8 +832,37 @@ export function StudioApp() {
     attachments?: string[],
     negativePrompt?: string,
     referenceVideoIds?: string[],
+    frameImages?: string[],
+    referenceAudios?: string[],
+    referenceVideoFiles?: File[],
   ) => {
     try {
+      // Uploaded videos and audio go up as multipart files before the video request, which carries
+      // only their Storage paths.
+      let referenceVideoPaths: string[] = [];
+      if (referenceVideoFiles && referenceVideoFiles.length > 0) {
+        try {
+          referenceVideoPaths = await Promise.all(
+            referenceVideoFiles.map((file) => uploadReferenceVideo(file)),
+          );
+        } catch (error) {
+          setGenerateError(error instanceof Error ? error.message : VIDEO_UPLOAD_FAILED);
+          return;
+        }
+      }
+      // Each audio goes up as its own file before the generation; the request then carries only the
+      // paths. A failed upload stops here: the server's message shows in the banner, no video request.
+      let referenceAudioPaths: string[] = [];
+      if (referenceAudios && referenceAudios.length > 0) {
+        try {
+          referenceAudioPaths = await Promise.all(
+            referenceAudios.map((dataUrl) => uploadReferenceAudio(dataUrl)),
+          );
+        } catch (error) {
+          setGenerateError(error instanceof Error ? error.message : AUDIO_UPLOAD_FAILED);
+          return;
+        }
+      }
       const response = await fetch("/api/runware/video", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -727,44 +874,16 @@ export function StudioApp() {
           ...(video.duration !== undefined ? { duration: video.duration } : {}),
           ...(video.resolution ? { resolution: video.resolution } : {}),
           ...(attachments && attachments.length > 0 ? { attachments } : {}),
+          ...(frameImages && frameImages.length > 0 ? { frameImages } : {}),
           ...(referenceVideoIds && referenceVideoIds.length > 0
             ? { referenceVideoIds }
             : {}),
+          ...(referenceVideoPaths.length > 0 ? { referenceVideoPaths } : {}),
+          ...(referenceAudioPaths.length > 0 ? { referenceAudioPaths } : {}),
           ...(negativePrompt ? { negativePrompt } : {}),
         }),
       });
-      const data = (await response.json().catch(() => null)) as {
-        error?: unknown;
-        detail?: unknown;
-        generation?: GenerationItem;
-      } | null;
-
-      if (!response.ok || !data?.generation) {
-        const base =
-          typeof data?.error === "string"
-            ? data.error
-            : "Não foi possível gerar o vídeo.";
-        const detail =
-          typeof data?.detail === "string" && data.detail
-            ? ` ${data.detail}`
-            : "";
-        setGenerateError(`${base}${detail}`);
-        return;
-      }
-
-      const created = data.generation;
-      setGenerations((prev) => [created, ...prev]);
-      setProjects((prev) =>
-        prev.map((p) =>
-          p.id === targetProjectId
-            ? {
-                ...p,
-                itemsCount: p.itemsCount + 1,
-                updatedAt: new Date().toISOString(),
-              }
-            : p,
-        ),
-      );
+      await receiveVideoResponse(response, targetProjectId);
     } catch {
       setGenerateError("Não foi possível gerar o vídeo.");
     } finally {
@@ -872,6 +991,9 @@ export function StudioApp() {
     video?: { duration?: number; resolution?: string },
     negativePrompt?: string,
     referenceVideoIds?: string[],
+    frameImages?: string[],
+    referenceAudios?: string[],
+    referenceVideoFiles?: File[],
   ) => {
     setIsGenerating(true);
     setGenerateError(null);
@@ -916,6 +1038,9 @@ export function StudioApp() {
         attachments,
         negativePrompt,
         referenceVideoIds,
+        frameImages,
+        referenceAudios,
+        referenceVideoFiles,
       );
       return;
     }
@@ -998,8 +1123,32 @@ export function StudioApp() {
         : currentProjectGenerations
   ).filter((g) => !g.pending && g.status === "ready");
 
-  const handleRemix = () => {
-    setActiveTab("studio");
+  // "Recriar" on a ready image or video: the server re-sends the item's whole generation as a new row.
+  // The composer and the active tab stay as they are; the row joins the item's own project.
+  const handleRemix = async (item: GenerationItem) => {
+    if (recreatingIdsRef.current.has(item.id)) return;
+    recreatingIdsRef.current.add(item.id);
+    setGenerateError(null);
+    const isImage = item.type === "image";
+    try {
+      const response = await fetch(`/api/generations/${item.id}/recreate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (isImage) {
+        await receiveImageResponse(response, item.projectId);
+      } else {
+        await receiveVideoResponse(response, item.projectId);
+      }
+    } catch {
+      setGenerateError(
+        isImage
+          ? "Não foi possível gerar a imagem."
+          : "Não foi possível gerar o vídeo.",
+      );
+    } finally {
+      recreatingIdsRef.current.delete(item.id);
+    }
   };
 
   return (
@@ -1023,7 +1172,6 @@ export function StudioApp() {
           void handleTogglePinProject(project, pinned)
         }
         onDuplicateProject={(project) => void handleDuplicateProject(project)}
-        onShareProject={(project) => setSharingProject(project)}
         onArchiveProject={(project, archived) =>
           void handleArchiveProject(project, archived)
         }
@@ -1154,6 +1302,7 @@ export function StudioApp() {
           <HomeView
             projects={projects}
             generations={generations}
+            loading={homeLoading}
             onSelectProject={handleSelectProject}
             onCreateProject={() => setIsNewProjectModalOpen(true)}
             onSelectGeneration={handleOpenItem}

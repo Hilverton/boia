@@ -60,6 +60,24 @@ function magicBytesMatch(mime: string, bytes: Uint8Array): boolean {
   return false;
 }
 
+export type ImageBytesCheck =
+  | { ok: true; image: ParsedDataUrl }
+  | { ok: false; reason: "too-large" | "not-image" };
+
+/**
+ * Checks raw image bytes: the magic bytes decide png/jpeg/webp, and the decoded ceiling is
+ * MAX_IMAGE_BYTES. Returns null-free result; callers decide the message.
+ */
+export function validateImageBytes(bytes: Uint8Array): ImageBytesCheck {
+  let mime: string | null = null;
+  if (magicBytesMatch("image/png", bytes)) mime = "image/png";
+  else if (magicBytesMatch("image/jpeg", bytes)) mime = "image/jpeg";
+  else if (magicBytesMatch("image/webp", bytes)) mime = "image/webp";
+  if (!mime) return { ok: false, reason: "not-image" };
+  if (bytes.byteLength > MAX_IMAGE_BYTES) return { ok: false, reason: "too-large" };
+  return { ok: true, image: { mime, ext: MIME_EXT[mime], bytes } };
+}
+
 /**
  * Decodes a browser data URL, enforcing the allowed image mimes, the 5 MB decoded ceiling and a
  * magic-byte check so the declared mime matches the actual payload. Returns null when anything is
@@ -92,9 +110,10 @@ export function parseDataUrl(dataUrl: string): ParsedDataUrl | null {
     return null;
   }
   if (bytes.byteLength > MAX_IMAGE_BYTES) return null;
-  if (!magicBytesMatch(mime, bytes)) return null;
+  const checked = validateImageBytes(bytes);
+  if (!checked.ok || checked.image.mime !== mime) return null;
 
-  return { mime, ext: MIME_EXT[mime], bytes };
+  return checked.image;
 }
 
 /** Parses every incoming data URL, or returns null as soon as one is invalid or above `max`. */

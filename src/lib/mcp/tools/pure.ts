@@ -44,7 +44,7 @@ export function filterModels(models: readonly UiModel[], filter: ModelFilter): U
 
 export type ScopeCheck = { ok: true } | { ok: false; message: string };
 
-/** `list_assets` só tem o escopo `gallery`. Os outros escopos não existem no Boia. */
+/** `list_assets` só tem o escopo `gallery`. Os outros escopos não existem no Palette Studio. */
 export function checkAssetScope(scope: string | undefined): ScopeCheck {
   if (scope === undefined || scope === "gallery") return { ok: true };
   return {

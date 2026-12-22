@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  describeAudioAttachments,
   detectConvention,
   extractHandles,
   rewritePrompt,
@@ -290,4 +291,18 @@ test("describeVideoAttachments numbers the clips from one", () => {
     "\n\nReference videos: Video 1 and Video 2.",
   );
   assert.equal(describeVideoAttachments(0), "");
+});
+
+test("describeAudioAttachments numbers the clips from one, with no @ label", () => {
+  assert.equal(
+    describeAudioAttachments(2),
+    "\n\nReference audio: Audio 1 and Audio 2.",
+  );
+  assert.equal(
+    describeAudioAttachments(1),
+    "\n\nReference audio: Audio 1.",
+  );
+  assert.equal(describeAudioAttachments(0), "");
+  // The sentence must not create a handle that extractHandles would look up as an element.
+  assert.deepEqual(extractHandles(describeAudioAttachments(3)), []);
 });

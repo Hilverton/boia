@@ -42,6 +42,18 @@ export type ReferenceMediaKind = "image" | "video" | "audio";
 
 export type ReferenceOrigin = "element" | "attachment";
 
+/** Um arquivo persistido no modal Uploads (imagem, vídeo ou MP3). */
+export interface UploadItem {
+  id: string;
+  kind: ReferenceMediaKind;
+  label: string;
+  /** Signed URL used for preview and lazy download; never stored in the database. */
+  url: string;
+  mimeType: string;
+  durationSeconds?: number;
+  createdAt: string;
+}
+
 /** A media item the prompt was built from: an element image or an uploaded file. */
 export interface GenerationReference {
   /** Element handle (`@name`) or the file name for an attachment. */

@@ -31,7 +31,8 @@ interface ImageDetailModalProps {
   items?: GenerationItem[];
   onSelectItem?: (item: GenerationItem) => void;
   onClose: () => void;
-  onRemix: (prompt: string) => void;
+  /** "Recriar": receives the whole item so the parent can re-send its generation. */
+  onRemix: (item: GenerationItem) => void;
   onToggleFavorite: (id: string) => void;
   /** Called after the file was saved to the device. */
   onDownloaded?: (item: GenerationItem) => void;
@@ -55,7 +56,9 @@ function ReferenceRow({ reference }: { reference: GenerationReference }) {
 
   return (
     <li className="flex items-center gap-2.5">
-      {reference.url ? (
+      {/* Only an image is a picture. A video or audio URL is a file next/image cannot decode,
+          so those rows always show their kind icon. */}
+      {reference.kind === "image" && reference.url ? (
         <Image
           src={reference.url}
           alt=""
@@ -123,6 +126,10 @@ function DetailView({
 
   const mediaUrl = item.type === "video" ? item.videoUrl : item.imageUrl;
   const isLongPrompt = item.prompt.length > 220;
+  // "Recriar" re-sends a finished image or video; a row still generating or failed cannot be re-sent.
+  const canRecreate =
+    (item.type === "image" || item.type === "video") &&
+    item.status === "ready";
 
   const handleCopyPrompt = () => {
     void navigator.clipboard.writeText(item.prompt);
@@ -194,16 +201,6 @@ function DetailView({
         ref={mediaRef}
         className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden bg-[#1C1C1C] p-3 sm:p-6 lg:p-10"
       >
-        {item.type === "image" && item.imageUrl && (
-          <Image
-            src={item.imageUrl}
-            alt=""
-            aria-hidden
-            fill
-            sizes="100vw"
-            className="scale-125 object-cover opacity-40 blur-3xl"
-          />
-        )}
         <div className="absolute inset-0 bg-[#1C1C1C]/50" />
 
         <div className="relative flex h-full w-full items-center justify-center">
@@ -358,17 +355,19 @@ function DetailView({
 
         {/* Actions */}
         <div className="mt-auto grid grid-cols-[1fr_auto_auto] gap-2 pt-2">
-          <button
-            type="button"
-            onClick={() => {
-              onRemix(item.prompt);
-              onClose();
-            }}
-            className="col-span-3 flex h-10 items-center justify-center gap-2 rounded-xl border border-[#4A4A4A] bg-[#333333] text-xs font-bold text-white hover:bg-[#3D3D3D] transition-colors cursor-pointer"
-          >
-            <RefreshCw size={14} />
-            Recriar
-          </button>
+          {canRecreate && (
+            <button
+              type="button"
+              onClick={() => {
+                onRemix(item);
+                onClose();
+              }}
+              className="col-span-3 flex h-10 items-center justify-center gap-2 rounded-xl border border-[#4A4A4A] bg-[#333333] text-xs font-bold text-white hover:bg-[#3D3D3D] transition-colors cursor-pointer"
+            >
+              <RefreshCw size={14} />
+              Recriar
+            </button>
+          )}
 
           {downloadError && (
             <span

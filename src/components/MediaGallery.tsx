@@ -233,9 +233,6 @@ export function MediaGallery({
                     src={item.imageUrl}
                     alt={item.prompt}
                     fill
-                    preload
-                    placeholder="blur"
-                    blurDataURL={item.imageUrl}
                     sizes="(max-width: 640px) 100vw, 33vw"
                     className="object-cover transition-transform duration-500 group-hover:scale-105"
                   />

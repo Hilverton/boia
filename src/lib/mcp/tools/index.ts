@@ -8,7 +8,7 @@ import { registerElementTools } from "./elements.ts";
 import { registerEstimateTools } from "./estimate.ts";
 import { registerProjectTools } from "./projects.ts";
 
-/** Registra todas as ferramentas MCP do Boia. Cada módulo de ferramentas entra aqui. */
+/** Registra todas as ferramentas MCP do Palette Studio. Cada módulo de ferramentas entra aqui. */
 export function registerAllTools(server: McpServer, ctx: McpContext): void {
   registerCatalogTools(server, ctx);
   registerProjectTools(server, ctx);

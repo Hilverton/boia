@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 
 import { approveAuthorizationAction, denyAuthorizationAction } from "./actions";
 
-export const metadata = { title: "Autorizar acesso · Boia" };
+export const metadata = { title: "Autorizar acesso · Palette Studio" };
 
 const AUTHORIZATION_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -28,7 +28,7 @@ function ConsentShell({ children }: { children: ReactNode }) {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center px-4 py-10">
       <div className="mb-6">
-        <span className="text-2xl font-bold text-[#3ECF8E]">Boia</span>
+        <span className="text-2xl font-bold text-[#3ECF8E]">Palette Studio</span>
       </div>
       <section className="w-full max-w-[420px] rounded-2xl border border-[#4A4A4A] bg-[#242424] p-6 shadow-2xl">
         {children}
@@ -97,7 +97,7 @@ async function ConsentContent({ searchParams }: PageProps) {
     <ConsentShell>
       <h1 className="text-lg font-bold text-[#FFFFFF]">Autorizar acesso</h1>
       <p className="mt-1 text-xs text-[#8F8F8F]">
-        Um aplicativo pede permissão para usar sua conta Boia.
+        Um aplicativo pede permissão para usar sua conta Palette Studio.
       </p>
 
       {failed && (
@@ -135,7 +135,7 @@ async function ConsentContent({ searchParams }: PageProps) {
       </dl>
 
       <p className="mt-4 text-xs text-[#8F8F8F]">
-        Este acesso permite ver e alterar seus projetos, elementos e gerações no Boia.
+        Este acesso permite ver e alterar seus projetos, elementos e gerações no Palette Studio.
       </p>
 
       <div className="mt-8 grid grid-cols-2 gap-3">

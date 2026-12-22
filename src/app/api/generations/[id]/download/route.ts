@@ -71,7 +71,7 @@ export async function GET(
   const path = isVideo ? row.video_path : row.image_path;
   const upstream = isVideo ? row.video_url : row.image_url;
   const extension = isVideo ? "mp4" : "jpg";
-  const filename = `boia-${row.id}.${extension}`;
+  const filename = `palette-studio-${row.id}.${extension}`;
 
   // The stored object is preferred: it is the owner's own copy and never expires.
   if (path) {

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useMemo } from "react";
+import { createPortal } from "react-dom";
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
 import {
   Sparkles,
@@ -26,7 +27,6 @@ import {
   EyeOff,
   Pin,
   PinOff,
-  Users,
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -76,8 +76,6 @@ interface SidebarProps {
   onTogglePinProject?: (project: ProjectItem, pinned: boolean) => void;
   /** Copies the project, with its generations, into a new one. */
   onDuplicateProject?: (project: ProjectItem) => void;
-  /** Opens the share modal for this project. */
-  onShareProject?: (project: ProjectItem) => void;
   /** Hides the project from the list without deleting it. */
   onArchiveProject?: (project: ProjectItem, archived: boolean) => void;
   /** Mobile drawer state (< md). */
@@ -101,13 +99,13 @@ export function Sidebar({
   onRenameProject,
   onTogglePinProject,
   onDuplicateProject,
-  onShareProject,
   onArchiveProject,
   mobileOpen = false,
   onCloseMobile,
 }: SidebarProps) {
   const [projectSearch, setProjectSearch] = useState("");
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   // The archive and delete dialogs live outside the project list: the menu that
@@ -121,17 +119,32 @@ export function Sidebar({
   // Close context menu when clicking outside
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      const target = e.target as HTMLElement | null;
+      // Trigger toggles the menu itself on click; do not close it here.
+      if (target?.closest("[data-project-menu-trigger]")) return;
+      if (menuRef.current && !menuRef.current.contains(target)) {
         setOpenMenuId(null);
       }
     }
+    function closeMenu() {
+      setOpenMenuId(null);
+    }
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    window.addEventListener("resize", closeMenu);
+    window.addEventListener("scroll", closeMenu, true);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("resize", closeMenu);
+      window.removeEventListener("scroll", closeMenu, true);
+    };
   }, []);
 
   const filteredProjects = projects.filter((p) =>
     p.name.toLowerCase().includes(projectSearch.toLowerCase())
   );
+  const openProject = openMenuId
+    ? projects.find((p) => p.id === openMenuId) ?? null
+    : null;
 
   const hasBalance = balanceState === "ready" && balance !== null;
   const balanceLabel = hasBalance
@@ -176,12 +189,6 @@ export function Sidebar({
     e.stopPropagation();
     setOpenMenuId(null);
     onDuplicateProject?.(project);
-  };
-
-  const handleShare = (project: ProjectItem, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setOpenMenuId(null);
-    onShareProject?.(project);
   };
 
   const handleArchive = (project: ProjectItem) => {
@@ -236,28 +243,18 @@ export function Sidebar({
             closeMobile();
           }}
         >
-          {/* Official Boia Lifebuoy Icon */}
-          <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1C1C1C] border border-[#4A4A4A] shadow-md shadow-black/40 overflow-hidden">
-            <svg viewBox="0 0 32 32" className="h-6 w-6">
-              <path
-                fill="#242424"
-                d="M7.2 0H24.8C28.78 0 32 3.22 32 7.2V24.8C32 28.78 28.78 32 24.8 32H7.2C3.22 32 0 28.78 0 24.8V7.2C0 3.22 3.22 0 7.2 0Z"
-              />
-              <path
-                fill="#FFFFFF"
-                d="M13.67 21.62C13.66 21.61 13.65 21.61 13.63 21.6C14.36 21.91 15.16 22.08 16 22.08C16.82 22.08 17.61 21.92 18.33 21.62L20.65 27.24C19.22 27.83 17.65 28.16 16 28.16C14.35 28.16 12.78 27.83 11.35 27.24ZM20.65 4.76 18.33 10.38C17.61 10.08 16.82 9.92 16 9.92C15.18 9.92 14.39 10.08 13.67 10.38L11.35 4.76C12.78 4.17 14.35 3.84 16 3.84C17.65 3.84 19.22 4.17 20.65 4.76ZM28.16 16C28.16 17.65 27.83 19.22 27.24 20.65L21.62 18.33C21.92 17.61 22.08 16.82 22.08 16C22.08 15.18 21.92 14.39 21.62 13.67L27.24 11.35C27.83 12.78 28.16 14.35 28.16 16ZM4.76 11.35 10.38 13.67C10.08 14.39 9.92 15.18 9.92 16C9.92 16.82 10.08 17.61 10.38 18.33L4.76 20.65C4.17 19.22 3.84 17.65 3.84 16C3.84 14.35 4.17 12.78 4.76 11.35Z"
-              />
-              <path
-                fill="#3ECF8E"
-                d="M20.65 4.76C23.63 6 26 8.37 27.24 11.35L21.62 13.67C21 12.19 19.81 11 18.33 10.38L20.65 4.76ZM20.65 27.24 18.33 21.62C19.81 21 21 19.81 21.62 18.33L27.24 20.65C26 23.63 23.63 26 20.65 27.24ZM4.76 11.35C6 8.37 8.37 6 11.35 4.76L13.67 10.38C12.19 11 11 12.19 10.38 13.67L4.76 11.35ZM13.67 21.62 11.35 27.24C8.37 26 6 23.63 4.76 20.65L10.38 18.33C11 19.81 12.19 21 13.67 21.62Z"
-              />
-            </svg>
-          </div>
+          {/* Brand Icon */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/web/brandmark.png"
+            alt="Palette Studio"
+            className="h-9 w-9 shrink-0 object-contain"
+          />
 
           {!effectiveCollapsed && (
             <div className="flex flex-col">
               <span className="font-extrabold tracking-tight text-lg text-[#FFFFFF] leading-tight">
-                boia
+                Palette Studio
               </span>
               <span className="text-[10px] text-[#8F8F8F] tracking-wider uppercase font-semibold">
                 Estúdio IA
@@ -494,9 +491,30 @@ export function Sidebar({
                         <div className="relative">
                           <button
                             type="button"
+                            data-project-menu-trigger
                             onClick={(e) => {
                               e.stopPropagation();
-                              setOpenMenuId(isMenuOpen ? null : p.id);
+                              if (isMenuOpen) {
+                                setOpenMenuId(null);
+                                return;
+                              }
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const asideRect = e.currentTarget
+                                .closest("aside")
+                                ?.getBoundingClientRect();
+                              const menuWidth = 192;
+                              const menuHeight = 290;
+                              const sidebarEdge = asideRect ? asideRect.right : rect.right;
+                              let left = Math.max(rect.right + 6, sidebarEdge + 8);
+                              if (left + menuWidth > window.innerWidth - 8) {
+                                left = Math.max(8, window.innerWidth - menuWidth - 8);
+                              }
+                              const top = Math.min(
+                                Math.max(8, rect.top),
+                                Math.max(8, window.innerHeight - menuHeight - 8)
+                              );
+                              setMenuPos({ top, left });
+                              setOpenMenuId(p.id);
                             }}
                             className={cn(
                               "p-1 rounded-md text-[#8F8F8F] hover:text-white hover:bg-[#454545] transition-colors opacity-70 md:opacity-0 md:group-hover:opacity-100",
@@ -506,104 +524,6 @@ export function Sidebar({
                           >
                             <MoreVertical size={13} />
                           </button>
-
-                          {/* Context Menu Dropdown */}
-                          {isMenuOpen && (
-                            <div
-                              ref={menuRef}
-                              className="absolute right-0 top-6 z-50 w-48 rounded-xl border border-[#4A4A4A] bg-[#242424] p-1 shadow-xl shadow-black/80 animate-in fade-in"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <button
-                                onClick={(e) => handleOpenInNewTab(p, e)}
-                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#B5B5B5] hover:bg-[#333333] hover:text-white transition-colors"
-                              >
-                                <ExternalLink size={13} />
-                                <span>Abrir em nova aba</span>
-                              </button>
-                              <button
-                                onClick={(e) => handleTogglePin(p, e)}
-                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#B5B5B5] hover:bg-[#333333] hover:text-white transition-colors"
-                              >
-                                {p.pinned ? (
-                                  <PinOff size={13} />
-                                ) : (
-                                  <Pin size={13} />
-                                )}
-                                <span>{p.pinned ? "Desafixar" : "Fixar no topo"}</span>
-                              </button>
-                              <button
-                                onClick={(e) => handleRename(p, e)}
-                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#B5B5B5] hover:bg-[#333333] hover:text-white transition-colors"
-                              >
-                                <Edit3 size={13} />
-                                <span>Editar nome</span>
-                              </button>
-                              <button
-                                onClick={(e) => handleCopyLink(p.id, e)}
-                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#B5B5B5] hover:bg-[#333333] hover:text-white transition-colors"
-                              >
-                                {copiedId === p.id ? (
-                                  <>
-                                    <Check size={13} className="text-[#3ECF8E]" />
-                                    <span className="text-[#3ECF8E]">Copiado!</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy size={13} />
-                                    <span>Copiar link</span>
-                                  </>
-                                )}
-                              </button>
-                              <button
-                                onClick={(e) => handleDuplicate(p, e)}
-                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#B5B5B5] hover:bg-[#333333] hover:text-white transition-colors"
-                              >
-                                <CopyPlus size={13} />
-                                <span>Duplicar</span>
-                              </button>
-                              <button
-                                onClick={(e) => handleShare(p, e)}
-                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#B5B5B5] hover:bg-[#333333] hover:text-white transition-colors"
-                              >
-                                <Users size={13} />
-                                <span>Compartilhar</span>
-                              </button>
-                              <div className="my-1 border-t border-[#3A3A3A]" />
-                              <AlertDialogTrigger
-                                handle={archiveHandle}
-                                render={
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setOpenMenuId(null);
-                                      handleArchive(p);
-                                    }}
-                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#B5B5B5] hover:bg-[#333333] hover:text-white transition-colors"
-                                  >
-                                    <EyeOff size={13} />
-                                    <span>Ocultar</span>
-                                  </button>
-                                }
-                              />
-                              <AlertDialogTrigger
-                                handle={deleteHandle}
-                                render={
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setOpenMenuId(null);
-                                      handleDelete(p);
-                                    }}
-                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-rose-400 hover:bg-rose-500/10 transition-colors"
-                                  >
-                                    <Trash2 size={13} />
-                                    <span>Excluir</span>
-                                  </button>
-                                }
-                              />
-                            </div>
-                          )}
                         </div>
                       </div>
                     </div>
@@ -763,6 +683,99 @@ export function Sidebar({
         </AlertDialogContent>
       </AlertDialog>
     </aside>
+    {openProject &&
+      menuPos &&
+      createPortal(
+        <div
+          ref={menuRef}
+          style={{ top: menuPos.top, left: menuPos.left, zIndex: 1000 }}
+          className="fixed w-48 rounded-xl border border-[#4A4A4A] bg-[#242424] p-1 shadow-xl shadow-black/80 animate-in fade-in"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            onClick={(e) => handleOpenInNewTab(openProject, e)}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#B5B5B5] hover:bg-[#333333] hover:text-white transition-colors"
+          >
+            <ExternalLink size={13} />
+            <span>Abrir em nova aba</span>
+          </button>
+          <button
+            onClick={(e) => handleTogglePin(openProject, e)}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#B5B5B5] hover:bg-[#333333] hover:text-white transition-colors"
+          >
+            {openProject.pinned ? (
+              <PinOff size={13} />
+            ) : (
+              <Pin size={13} />
+            )}
+            <span>{openProject.pinned ? "Desafixar" : "Fixar no topo"}</span>
+          </button>
+          <button
+            onClick={(e) => handleRename(openProject, e)}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#B5B5B5] hover:bg-[#333333] hover:text-white transition-colors"
+          >
+            <Edit3 size={13} />
+            <span>Editar nome</span>
+          </button>
+          <button
+            onClick={(e) => handleCopyLink(openProject.id, e)}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#B5B5B5] hover:bg-[#333333] hover:text-white transition-colors"
+          >
+            {copiedId === openProject.id ? (
+              <>
+                <Check size={13} className="text-[#3ECF8E]" />
+                <span className="text-[#3ECF8E]">Copiado!</span>
+              </>
+            ) : (
+              <>
+                <Copy size={13} />
+                <span>Copiar link</span>
+              </>
+            )}
+          </button>
+          <button
+            onClick={(e) => handleDuplicate(openProject, e)}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#B5B5B5] hover:bg-[#333333] hover:text-white transition-colors"
+          >
+            <CopyPlus size={13} />
+            <span>Duplicar</span>
+          </button>
+          <div className="my-1 border-t border-[#3A3A3A]" />
+          <AlertDialogTrigger
+            handle={archiveHandle}
+            render={
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setOpenMenuId(null);
+                  handleArchive(openProject);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#B5B5B5] hover:bg-[#333333] hover:text-white transition-colors"
+              >
+                <EyeOff size={13} />
+                <span>Ocultar</span>
+              </button>
+            }
+          />
+          <AlertDialogTrigger
+            handle={deleteHandle}
+            render={
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setOpenMenuId(null);
+                  handleDelete(openProject);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-rose-400 hover:bg-rose-500/10 transition-colors"
+              >
+                <Trash2 size={13} />
+                <span>Excluir</span>
+              </button>
+            }
+          />
+        </div>,
+        document.body
+      )}
     </>
   );
 }

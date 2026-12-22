@@ -45,3 +45,20 @@ export const loginSchema = z.object({
     .max(254, EMAIL_ERROR),
   password: z.string().min(1, LOGIN_PASSWORD_EMPTY),
 });
+
+export type ProfileFieldName = "name" | "email" | "currentPassword" | "newPassword";
+
+export type ProfileFormState = {
+  error?: string;
+  success?: string;
+  fieldErrors?: Partial<Record<ProfileFieldName, string>>;
+};
+
+export const profileSchema = z.object({
+  name: signupSchema.shape.name,
+  email: signupSchema.shape.email,
+  currentPassword: z.string(),
+  newPassword: z.string(),
+});
+
+export const newPasswordSchema = signupSchema.shape.password;

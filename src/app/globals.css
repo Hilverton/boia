@@ -70,6 +70,15 @@ body {
   background: var(--dim);
 }
 
+/* Hides the scrollbar but keeps the element scrollable (touch, wheel, trackpad). */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 .fire-button {
   background: var(--brand-gradient);
   color: var(--accent-ink);
