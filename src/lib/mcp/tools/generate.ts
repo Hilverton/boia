@@ -5,7 +5,7 @@ import * as z from "zod";
 import { logError } from "../../safe-log.ts";
 import type { McpContext } from "../types.ts";
 
-import { errorResult, okResult } from "./_shared.ts";
+import { errorResult, MCP_LINK_TTL_S, okResult } from "./_shared.ts";
 import {
   ASPECT_RATIOS,
   buildImageBody,
@@ -71,7 +71,7 @@ export function registerGenerateTools(server: McpServer, ctx: McpContext): void 
     {
       title: "Gerar imagem ou vídeo",
       description:
-        "Gera uma imagem ou um vídeo com um modelo do catálogo Runware; o tipo vem do catálogo. GASTA CRÉDITOS da conta Runware do usuário: chame `estimate` antes para ver o custo. O resultado é acompanhado com `get_generation`; com wait: true, espera até 50 s e devolve o último estado. params: aspectRatio em qualquer tipo; quality e count só para imagem; resolution e duration só para vídeo. refs: até 8 assets do próprio usuário (geração ou upload), com role reference; first e last são quadros de vídeo.",
+        "Gera uma imagem ou um vídeo com um modelo do catálogo Runware; o tipo vem do catálogo. GASTA CRÉDITOS da conta Runware do usuário: chame `estimate` antes para ver o custo. Limite de fila: no máximo 10 imagens e 4 vídeos em geração ao mesmo tempo por usuário; passando disso a chamada é recusada antes de gastar créditos. O resultado é acompanhado com `get_generation`; com wait: true, espera até 50 s e devolve o último estado. params: aspectRatio em qualquer tipo; quality e count só para imagem; resolution e duration só para vídeo. refs: até 8 assets do próprio usuário (geração ou upload), com role reference; first e last são quadros de vídeo.",
       inputSchema: generateInputSchema,
       annotations: GENERATE_ANNOTATIONS,
     },
@@ -190,7 +190,7 @@ async function refreshAll(userId: string, items: GenerationLike[]): Promise<Gene
   return Promise.all(
     items.map(async (item) => {
       try {
-        const response = await refreshGeneration(userId, item.id);
+        const response = await refreshGeneration(userId, item.id, MCP_LINK_TTL_S);
         const next = response.ok ? readGeneration(await readJson(response)) : null;
         return next ?? item;
       } catch (error) {

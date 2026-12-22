@@ -20,7 +20,7 @@ import {
 import { logError } from "../../safe-log.ts";
 import type { McpContext } from "../types.ts";
 
-import { errorResult, okResult, READ_ONLY, WRITE } from "./_shared.ts";
+import { errorResult, MCP_LINK_TTL_S, okResult, READ_ONLY, WRITE } from "./_shared.ts";
 
 /** Ferramentas de elementos: `list_elements` e `create_element`. Lógica de `src/app/api/elements/route.ts`. */
 export function registerElementTools(server: McpServer, ctx: McpContext): void {
@@ -60,7 +60,8 @@ export function registerElementTools(server: McpServer, ctx: McpContext): void {
         const urls = await signElementPaths(
           ctx.userId,
           imageRows.map((image) => image.storage_path),
-        );
+        MCP_LINK_TTL_S,
+      );
         const grouped = groupImagesByElement(imageRows);
         const elements = rows.map((row) => toElementTag(row, grouped.get(row.id) ?? [], urls));
         return okResult({ elements });
@@ -157,7 +158,8 @@ export function registerElementTools(server: McpServer, ctx: McpContext): void {
       const urls = await signElementPaths(
         ctx.userId,
         imageRows.map((image) => image.storage_path),
-      );
+      MCP_LINK_TTL_S,
+    );
       const element = toElementTag(
         created as ElementRow,
         groupImagesByElement(imageRows).get(created.id) ?? [],

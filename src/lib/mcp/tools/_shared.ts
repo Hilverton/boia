@@ -1,5 +1,8 @@
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 
+/** Validade dos links assinados que o MCP devolve (12 h). A web continua com 1 h. */
+export const MCP_LINK_TTL_S = 43_200;
+
 /** Somente leitura: a ferramenta não escreve nada no banco nem na Runware. */
 export const READ_ONLY: ToolAnnotations = { readOnlyHint: true };
 

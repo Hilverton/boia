@@ -7,7 +7,7 @@ import { logError } from "../../safe-log.ts";
 import { listUploads } from "../../uploads.ts";
 import type { McpContext } from "../types.ts";
 
-import { errorResult, okResult, READ_ONLY, WRITE } from "./_shared.ts";
+import { errorResult, MCP_LINK_TTL_S, okResult, READ_ONLY, WRITE } from "./_shared.ts";
 import {
   checkAssetScope,
   checkScopeProject,
@@ -55,10 +55,11 @@ async function loadGallery(
   const paths = rows
     .flatMap((row) => [row.image_path, row.video_path])
     .filter((path): path is string => !!path);
-  const urls = await signPaths(userId, paths);
+  const urls = await signPaths(userId, paths, MCP_LINK_TTL_S);
   const referenceUrls = await signReferencePaths(
     userId,
     rows.flatMap((row) => referencePathsFromParams(row.params)),
+    MCP_LINK_TTL_S,
   );
   return rows.map((row) => toGenerationItem(row, urls, referenceUrls));
 }
@@ -71,7 +72,7 @@ async function readGenerationOnce(userId: string, id: string): Promise<Generatio
   // Falha de finalização não impede a leitura: o estado guardado segue valendo.
   try {
     const { refreshGeneration } = await import("../../services/generation-poll.ts");
-    const refreshed = await refreshGeneration(userId, id);
+    const refreshed = await refreshGeneration(userId, id, MCP_LINK_TTL_S);
     if (refreshed.status === 404) return { kind: "missing" };
     if (refreshed.status >= 400) {
       logError("mcp get_generation: refresh failed", new Error(`HTTP ${refreshed.status}`));
@@ -94,8 +95,12 @@ async function readGenerationOnce(userId: string, id: string): Promise<Generatio
 
   const row = data as GenerationSource;
   const mediaPaths = [row.image_path, row.video_path].filter((path): path is string => !!path);
-  const urls = await signPaths(userId, mediaPaths);
-  const referenceUrls = await signReferencePaths(userId, referencePathsFromParams(row.params));
+  const urls = await signPaths(userId, mediaPaths, MCP_LINK_TTL_S);
+  const referenceUrls = await signReferencePaths(
+    userId,
+    referencePathsFromParams(row.params),
+    MCP_LINK_TTL_S,
+  );
   return { kind: "found", item: toGenerationItem(row, urls, referenceUrls) };
 }
 
@@ -106,7 +111,7 @@ export function registerAssetTools(server: McpServer, ctx: McpContext): void {
     {
       title: "Listar gerações",
       description:
-        'Lista os itens do usuário com URLs assinadas, mais recentes primeiro. scope: "gallery" (padrão) lista as gerações; "uploads" lista os uploads de imagem, vídeo e áudio, cada um com assetId (a listagem traz no máximo os 200 uploads mais recentes); "all" lista os dois, cada item com source "gallery" ou "upload". Até 50 itens por chamada. projectId só vale com "gallery", pois uploads não pertencem a projetos.',
+        'Lista os itens do usuário com URLs assinadas, válidas por 12 h, mais recentes primeiro. scope: "gallery" (padrão) lista as gerações; "uploads" lista os uploads de imagem, vídeo e áudio, cada um com assetId (a listagem traz no máximo os 200 uploads mais recentes); "all" lista os dois, cada item com source "gallery" ou "upload". Até 50 itens por chamada. projectId só vale com "gallery", pois uploads não pertencem a projetos.',
       inputSchema: {
         scope: z.string().max(20).optional(),
         projectId: z.uuid().optional(),
@@ -135,7 +140,7 @@ export function registerAssetTools(server: McpServer, ctx: McpContext): void {
           return okResult({ assets, limit: page.limit, offset: page.offset });
         }
 
-        const uploads = (await listUploads(ctx.userId)).map(toUploadAsset);
+        const uploads = (await listUploads(ctx.userId, MCP_LINK_TTL_S)).map(toUploadAsset);
         if (resolved === "uploads") {
           const assets = uploads.slice(page.offset, page.offset + page.limit);
           return okResult({ assets, limit: page.limit, offset: page.offset });
@@ -203,7 +208,7 @@ export function registerAssetTools(server: McpServer, ctx: McpContext): void {
     {
       title: "Ver geração",
       description:
-        "Mostra uma geração do usuário: status, custo, URLs assinadas dos assets e erro, se houver. Finaliza a geração quando ela já está pronta no provedor. Com wait: true, espera enquanto a geração estiver em andamento, consultando a cada 4 s por até 50 s, e devolve o estado do fim da espera.",
+        "Mostra uma geração do usuário: status, custo, URLs assinadas dos assets (válidas por 12 h) e erro, se houver. Finaliza a geração quando ela já está pronta no provedor. Com wait: true, espera enquanto a geração estiver em andamento, consultando a cada 4 s por até 50 s, e devolve o estado do fim da espera.",
       inputSchema: {
         id: z.uuid(),
         wait: z.boolean().optional(),

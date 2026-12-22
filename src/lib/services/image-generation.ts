@@ -8,6 +8,7 @@ import { validAttachments } from "@/lib/attachments";
 import { getRunwareKey } from "@/lib/dal";
 import { toGenerationItem, type GenerationSource } from "@/lib/generations";
 import { rateLimit } from "@/lib/rate-limit";
+import { QUEUE_WINDOW_MS, queueFullMessage } from "@/lib/queue-limit";
 import { getCatalog, getModelSchema, MODEL_ID_PATTERN } from "@/lib/runware/catalog";
 import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
 import { pickDimensions } from "@/lib/runware/dimensions";
@@ -158,6 +159,23 @@ export async function createImageGeneration(userId: string, body: unknown): Prom
   if (!model || !model.air || model.outputKind !== "image" || model.status !== "live") {
     return jsonError("Modelo não encontrado.", 404);
   }
+
+  // Fila: as imagens em geração do usuário, mais as pedidas agora, não passam do teto. Feito antes
+  // de qualquer anexo, linha ou chamada à Runware. Sem lock no banco: duas requisições simultâneas
+  // podem passar um pouco do teto. Aceito.
+  const { count: running, error: queueError } = await createAdminClient()
+    .from("generations")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("type", "image")
+    .eq("status", "generating")
+    .gt("created_at", new Date(Date.now() - QUEUE_WINDOW_MS).toISOString());
+  if (queueError || running === null) {
+    logError("runware generate: queue lookup failed", queueError ?? "no count");
+    return jsonError("Falha na geração.", 500);
+  }
+  const queueFull = queueFullMessage("image", running, count);
+  if (queueFull) return jsonError(queueFull, 429);
 
   const credential = await getRunwareKey(userId);
   if (!credential) return jsonError("Nenhuma chave Runware configurada.", 404);

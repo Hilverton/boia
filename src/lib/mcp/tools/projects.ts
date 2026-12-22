@@ -4,7 +4,7 @@ import * as z from "zod";
 import { logError } from "../../safe-log.ts";
 import type { McpContext } from "../types.ts";
 
-import { errorResult, okResult, READ_ONLY, WRITE } from "./_shared.ts";
+import { errorResult, MCP_LINK_TTL_S, okResult, READ_ONLY, WRITE } from "./_shared.ts";
 
 /** Ferramentas de projetos: `list_projects` e `create_project`. Lógica de `src/app/api/projects/route.ts`. */
 export function registerProjectTools(server: McpServer, ctx: McpContext): void {
@@ -60,7 +60,7 @@ export function registerProjectTools(server: McpServer, ctx: McpContext): void {
         const coverPaths = rows
           .map((row) => row.effective_cover_path)
           .filter((path): path is string => typeof path === "string" && path.length > 0);
-        const covers = await signPaths(ctx.userId, coverPaths);
+        const covers = await signPaths(ctx.userId, coverPaths, MCP_LINK_TTL_S);
 
         const projects = rows.map((row) =>
           toProjectItem(

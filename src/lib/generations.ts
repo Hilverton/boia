@@ -100,16 +100,21 @@ function toIso(value: string | null | undefined): string {
 /**
  * Signs Storage paths in one batch; entries with an error are ignored. Only paths under the
  * caller's own `<userId>/` folder are signed, so a forged `cover_path` cannot expose another
- * user's object (the service role would otherwise sign any path).
+ * user's object (the service role would otherwise sign any path). `ttlSeconds` defaults to the
+ * web's 1 h; the MCP passes its own validity.
  */
-export async function signPaths(userId: string, paths: string[]): Promise<Map<string, string>> {
+export async function signPaths(
+  userId: string,
+  paths: string[],
+  ttlSeconds: number = SIGNED_URL_TTL_S,
+): Promise<Map<string, string>> {
   const signed = new Map<string, string>();
   const own = paths.filter((path) => path.startsWith(`${userId}/`));
   if (own.length === 0) return signed;
 
   const { data, error } = await createAdminClient()
     .storage.from(GENERATIONS_BUCKET)
-    .createSignedUrls(own, SIGNED_URL_TTL_S);
+    .createSignedUrls(own, ttlSeconds);
 
   if (error) {
     logError("generations: sign failed", error);
@@ -195,11 +200,12 @@ export function referencePathsFromParams(params: unknown): string[] {
  * Signs reference paths in one batch. The references live in two buckets
  * (`generations` for uploads, `elements` for cited elements), so the bucket is
  * derived from the path. Only paths under the caller's own `<userId>/` folder
- * are signed.
+ * are signed. `ttlSeconds` defaults to the web's 1 h.
  */
 export async function signReferencePaths(
   userId: string,
   paths: string[],
+  ttlSeconds: number = SIGNED_URL_TTL_S,
 ): Promise<Map<string, string>> {
   const signed = new Map<string, string>();
   const own = paths.filter((path) => path.startsWith(`${userId}/`));
@@ -220,7 +226,7 @@ export async function signReferencePaths(
   for (const [bucket, bucketPaths] of byBucket) {
     const { data, error } = await createAdminClient()
       .storage.from(bucket)
-      .createSignedUrls(bucketPaths, SIGNED_URL_TTL_S);
+      .createSignedUrls(bucketPaths, ttlSeconds);
     if (error) {
       logError("generations: reference sign failed", error);
       continue;

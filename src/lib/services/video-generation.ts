@@ -9,6 +9,7 @@ import { imageFactsFromDataUrl } from "@/lib/image-facts";
 import { getRunwareKey } from "@/lib/dal";
 import { toGenerationItem, type GenerationSource } from "@/lib/generations";
 import { rateLimit } from "@/lib/rate-limit";
+import { QUEUE_WINDOW_MS, queueFullMessage } from "@/lib/queue-limit";
 import { getCatalog, getModelSchema, MODEL_ID_PATTERN } from "@/lib/runware/catalog";
 import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
 import { attachmentImageFacts, validateInputImages } from "@/lib/runware/constraints";
@@ -185,6 +186,24 @@ async function createVideo(userId: string, body: unknown, grant: AudioGrant): Pr
   if (!model || !model.air || model.outputKind !== "video" || model.status !== "live") {
     return jsonError("Modelo não encontrado.", 404);
   }
+
+  // Fila: os vídeos em geração do usuário, mais o pedido agora, não passam do teto. Feito antes do
+  // schema, dos uploads de referência e de qualquer linha ou chamada à Runware. Os áudios já
+  // validados saem do Storage pelo `finally` de createVideoGeneration. Sem lock no banco: duas
+  // requisições simultâneas podem passar um pouco do teto. Aceito.
+  const { count: running, error: queueError } = await createAdminClient()
+    .from("generations")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("type", "video")
+    .eq("status", "generating")
+    .gt("created_at", new Date(Date.now() - QUEUE_WINDOW_MS).toISOString());
+  if (queueError || running === null) {
+    log("runware video: queue lookup failed", queueError ?? new Error("no count"));
+    return jsonError("Falha na geração.", 500);
+  }
+  const queueFull = queueFullMessage("video", running, 1);
+  if (queueFull) return jsonError(queueFull, 429);
 
   let schema;
   try {

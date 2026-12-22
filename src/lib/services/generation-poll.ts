@@ -138,22 +138,31 @@ export async function fetchRow(id: string, userId: string): Promise<{ row: Row |
   return { row: (data as Row | null) ?? null, error };
 }
 
-/** The item the panel renders: signed media and reference URLs, plus progress while generating. */
-export async function generationItem(row: Row, userId: string, progress?: number) {
+/**
+ * The item the panel renders: signed media and reference URLs, plus progress while generating.
+ * `ttlSeconds` is the validity of the signed URLs (default: the web's 1 h).
+ */
+export async function generationItem(
+  row: Row,
+  userId: string,
+  progress?: number,
+  ttlSeconds?: number,
+) {
   const paths = [row.image_path, row.video_path].filter((path): path is string => !!path);
-  const urls = await signPaths(userId, paths);
+  const urls = await signPaths(userId, paths, ttlSeconds);
   // The references live in their own buckets and need their own signed URLs.
   const referenceUrls = await signReferencePaths(
     userId,
     referencePathsFromParams(row.params),
+    ttlSeconds,
   );
   const generation = toGenerationItem(row, urls, referenceUrls);
   if (progress !== undefined) generation.progress = progress;
   return generation;
 }
 
-async function respond(row: Row, userId: string, progress?: number) {
-  const generation = await generationItem(row, userId, progress);
+async function respond(row: Row, userId: string, progress?: number, ttlSeconds?: number) {
+  const generation = await generationItem(row, userId, progress, ttlSeconds);
   return NextResponse.json({ generation }, { headers: NO_STORE });
 }
 
@@ -264,7 +273,7 @@ async function removeObject(path: string | undefined): Promise<void> {
 }
 
 /** Marks a still-generating row as failed (owner filter + status condition) and answers with it. */
-async function failRow(row: Row, userId: string, message: string) {
+async function failRow(row: Row, userId: string, message: string, ttlSeconds?: number) {
   const { error } = await createAdminClient()
     .from("generations")
     .update({ status: "failed", params: mergeParams(row.params, { error: message.slice(0, 300) }) })
@@ -274,15 +283,25 @@ async function failRow(row: Row, userId: string, message: string) {
     .select("id");
   if (error) log("generations: failure update failed", error);
   const refreshed = await fetchRow(row.id, userId);
-  return respond(!refreshed.error && refreshed.row ? refreshed.row : row, userId);
+  return respond(
+    !refreshed.error && refreshed.row ? refreshed.row : row,
+    userId,
+    undefined,
+    ttlSeconds,
+  );
 }
 
 /**
  * Estado atual de uma geração do usuário: consulta a Runware quando a linha ainda está gerando e
  * finaliza (baixa a mídia e marca como ready, ou marca como failed). Usado pelo GET da rota e pela
- * ferramenta MCP `generate` com `wait`. Responde com `{ generation }` ou erro JSON.
+ * ferramenta MCP `generate` com `wait`. Responde com `{ generation }` ou erro JSON. `ttlSeconds` é a
+ * validade dos links assinados da resposta (padrão: 1 h da web).
  */
-export async function refreshGeneration(userId: string, id: string): Promise<Response> {
+export async function refreshGeneration(
+  userId: string,
+  id: string,
+  ttlSeconds?: number,
+): Promise<Response> {
   const { row: loaded, error: loadError } = await fetchRow(id, userId);
   if (loadError) {
     log("generations: load failed", loadError);
@@ -309,17 +328,17 @@ export async function refreshGeneration(userId: string, id: string): Promise<Res
         // A definitive task error from Runware (errors[] with a message, or a 4xx other than
         // auth/rate limit) fails the row; 401, 5xx and timeouts are transient and keep it.
         if (isDefinitiveRunwareError(error)) {
-          return failRow(row, userId, error.detail ?? "Falha na geração.");
+          return failRow(row, userId, error.detail ?? "Falha na geração.", ttlSeconds);
         }
         log("generations: poll unavailable", error);
-        return respond(row, userId);
+        return respond(row, userId, undefined, ttlSeconds);
       }
 
       const items = data.filter((raw): raw is RawResult => !!raw && typeof raw === "object");
       const item = items.find((candidate) => candidate.taskUUID === row.task_uuid);
 
       if (item?.status === "error") {
-        return failRow(row, userId, errorText(item) ?? "Falha na geração.");
+        return failRow(row, userId, errorText(item) ?? "Falha na geração.", ttlSeconds);
       }
 
       const isImage = row.type === "image";
@@ -327,7 +346,12 @@ export async function refreshGeneration(userId: string, id: string): Promise<Res
       const mediaUrl =
         typeof rawUrl === "string" && isAllowedRunwareMediaUrl(rawUrl) ? rawUrl : null;
       if (item && typeof rawUrl === "string" && !mediaUrl) {
-        return failRow(row, userId, isImage ? "URL de imagem inválida." : "URL de vídeo inválida.");
+        return failRow(
+          row,
+          userId,
+          isImage ? "URL de imagem inválida." : "URL de vídeo inválida.",
+          ttlSeconds,
+        );
       }
       if (mediaUrl && item) {
         const storedVideo = isImage ? null : await downloadVideo(mediaUrl, userId, row.project_id);
@@ -355,22 +379,22 @@ export async function refreshGeneration(userId: string, id: string): Promise<Res
         if (updateError) {
           log("generations: finalize failed", updateError);
           await removeObject(storedPath);
-          return respond(row, userId);
+          return respond(row, userId, undefined, ttlSeconds);
         }
         if (!updated) {
           // Another poller finalized first: discard our object, return the winner's row.
           await removeObject(storedPath);
           const refreshed = await fetchRow(id, userId);
           if (!refreshed.error && refreshed.row) row = refreshed.row;
-          return respond(row, userId);
+          return respond(row, userId, undefined, ttlSeconds);
         }
-        return respond(updated as Row, userId);
+        return respond(updated as Row, userId, undefined, ttlSeconds);
       }
 
-      if (expired) return failRow(row, userId, "A geração expirou.");
-      return respond(row, userId, progressOf(item?.progress));
+      if (expired) return failRow(row, userId, "A geração expirou.", ttlSeconds);
+      return respond(row, userId, progressOf(item?.progress), ttlSeconds);
     }
   }
 
-  return respond(row, userId);
+  return respond(row, userId, undefined, ttlSeconds);
 }
