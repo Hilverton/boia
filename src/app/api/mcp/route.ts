@@ -52,7 +52,7 @@ export async function POST(request: Request): Promise<Response> {
     if (text !== null && isJsonRpcBatch(text)) return batchNotSupported();
 
     // Stateless: um servidor e um transporte novos por requisição, respostas em JSON.
-    const server = createMcpServer(ctx);
+    const server = createMcpServer({ ...ctx, origin: new URL(request.url).origin });
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

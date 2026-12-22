@@ -2,9 +2,13 @@
 // montagem de respostas. Sem `server-only` e sem I/O, para rodar em `node --test`.
 
 import { toUiModel, type UiModel } from "../../runware/model-adapter.ts";
-import type { RunwareModel } from "../../../types/index.ts";
+import type { RunwareModel, UploadItem } from "../../../types/index.ts";
 
 export const DEFAULT_LIMIT = 50;
+
+/** Intervalo entre consultas de `get_generation` com `wait`, e o tempo total da espera. */
+export const WAIT_STEP_MS = 4_000;
+export const WAIT_LIMIT_MS = 50_000;
 
 /** Mesmos valores aceitos por `src/app/api/runware/models/route.ts` (padrão `live`). */
 export const MODEL_STATUSES = ["live", "deprecated", "coming-soon", "all"] as const;
@@ -44,13 +48,76 @@ export function filterModels(models: readonly UiModel[], filter: ModelFilter): U
 
 export type ScopeCheck = { ok: true } | { ok: false; message: string };
 
-/** `list_assets` só tem o escopo `gallery`. Os outros escopos não existem no Palette Studio. */
+/** Escopos de `list_assets`: a galeria (padrão), os uploads do usuário, ou os dois juntos. */
+export const ASSET_SCOPES = ["gallery", "uploads", "all"] as const;
+export type AssetScope = (typeof ASSET_SCOPES)[number];
+
+/** Aceita ausente e os três escopos exatos (minúsculas). Qualquer outro valor é erro. */
 export function checkAssetScope(scope: string | undefined): ScopeCheck {
-  if (scope === undefined || scope === "gallery") return { ok: true };
+  if (scope === undefined || (ASSET_SCOPES as readonly string[]).includes(scope)) {
+    return { ok: true };
+  }
   return {
     ok: false,
-    message: `Escopo "${scope}" não é suportado: use "gallery", o único escopo disponível.`,
+    message: `Escopo "${scope}" não é suportado: use "gallery" (padrão), "uploads" ou "all".`,
   };
+}
+
+/** Escopo efetivo: ausente vira `gallery`. Só deve ser chamada depois de `checkAssetScope`. */
+export function resolveAssetScope(scope: string | undefined): AssetScope {
+  return scope === undefined ? "gallery" : (scope as AssetScope);
+}
+
+/** Uploads não pertencem a projetos: `projectId` só vale com o escopo `gallery`. */
+export function checkScopeProject(scope: AssetScope, projectId: string | undefined): ScopeCheck {
+  if (projectId === undefined || scope === "gallery") return { ok: true };
+  return {
+    ok: false,
+    message: `Escopo "${scope}" não aceita projectId: uploads não pertencem a projetos. Use scope "gallery" para filtrar por projeto.`,
+  };
+}
+
+/** Junta listas já ordenadas por `createdAt` desc, em ordem estável (empates ficam na ordem de entrada). */
+export function mergeNewestFirst<T extends { createdAt: string }>(
+  ...lists: ReadonlyArray<ReadonlyArray<T>>
+): T[] {
+  const time = (item: T) => {
+    const value = Date.parse(item.createdAt);
+    return Number.isNaN(value) ? 0 : value;
+  };
+  return lists.flat().sort((a, b) => time(b) - time(a));
+}
+
+export type UploadAsset = {
+  assetId: string;
+  kind: UploadItem["kind"];
+  label: string;
+  url: string;
+  mimeType: string;
+  createdAt: string;
+  durationSeconds?: number;
+};
+
+/** Item de upload para `list_assets`: o id do upload vira `assetId`. */
+export function toUploadAsset(item: UploadItem): UploadAsset {
+  const asset: UploadAsset = {
+    assetId: item.id,
+    kind: item.kind,
+    label: item.label,
+    url: item.url,
+    mimeType: item.mimeType,
+    createdAt: item.createdAt,
+  };
+  if (item.durationSeconds !== undefined) asset.durationSeconds = item.durationSeconds;
+  return asset;
+}
+
+/**
+ * Próximo intervalo de espera de `get_generation` com `wait`, dado o tempo já gasto. Devolve null
+ * quando mais uma consulta passaria de WAIT_LIMIT_MS: a espera para ali, com o estado atual.
+ */
+export function nextWaitDelay(elapsedMs: number): number | null {
+  return elapsedMs + WAIT_STEP_MS > WAIT_LIMIT_MS ? null : WAIT_STEP_MS;
 }
 
 /** Une listas de resoluções mantendo a ordem de aparição e sem repetir valores. */

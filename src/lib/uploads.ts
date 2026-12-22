@@ -113,6 +113,8 @@ export interface NewUploadInput {
   file: ParsedDataUrl;
   label: string;
   durationSeconds: number | null;
+  /** Id reservado antes do envio (ticket do MCP); sem ele, um UUID novo. */
+  id?: string;
 }
 
 /**
@@ -121,7 +123,7 @@ export interface NewUploadInput {
  */
 export async function createUpload(userId: string, input: NewUploadInput): Promise<UploadRow> {
   const client = await admin();
-  const id = crypto.randomUUID();
+  const id = input.id ?? crypto.randomUUID();
   const storagePath = `${userId}/${id}.${input.file.ext}`;
   const storage = client.storage.from(UPLOADS_BUCKET);
 

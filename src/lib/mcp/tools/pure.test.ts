@@ -6,12 +6,17 @@ import type { RunwareModel } from "../../../types/index.ts";
 
 import {
   checkAssetScope,
+  checkScopeProject,
   filterModels,
   mapInBatches,
+  mergeNewestFirst,
   mergeResolutions,
   MODEL_STATUSES,
+  nextWaitDelay,
   parsePage,
+  resolveAssetScope,
   selectModels,
+  toUploadAsset,
   uniqueIds,
 } from "./pure.ts";
 
@@ -86,20 +91,87 @@ test("filterModels combina tipo e query", () => {
   );
 });
 
-test("checkAssetScope aceita ausente e gallery", () => {
+test("checkAssetScope aceita ausente, gallery, uploads e all", () => {
   assert.deepEqual(checkAssetScope(undefined), { ok: true });
-  assert.deepEqual(checkAssetScope("gallery"), { ok: true });
+  for (const scope of ["gallery", "uploads", "all"]) {
+    assert.deepEqual(checkAssetScope(scope), { ok: true }, scope);
+  }
 });
 
-test("checkAssetScope rejeita uploads e all com mensagem que cita gallery", () => {
-  for (const scope of ["uploads", "all", "GALLERY"]) {
+test("checkAssetScope rejeita outros valores (inclusive maiúsculas) com mensagem que cita os três", () => {
+  for (const scope of ["GALLERY", "Uploads", "favorites", ""]) {
     const result = checkAssetScope(scope);
     assert.equal(result.ok, false, scope);
     if (!result.ok) {
       assert.match(result.message, /gallery/);
+      assert.match(result.message, /uploads/);
+      assert.match(result.message, /all/);
       assert.match(result.message, new RegExp(scope));
     }
   }
+});
+
+test("resolveAssetScope usa gallery quando o escopo é ausente", () => {
+  assert.equal(resolveAssetScope(undefined), "gallery");
+  assert.equal(resolveAssetScope("uploads"), "uploads");
+  assert.equal(resolveAssetScope("all"), "all");
+});
+
+test("checkScopeProject recusa projectId com uploads e all, e aceita com gallery ou sem projeto", () => {
+  const project = "44444444-4444-4444-8444-444444444444";
+  assert.deepEqual(checkScopeProject("gallery", project), { ok: true });
+  assert.deepEqual(checkScopeProject("uploads", undefined), { ok: true });
+  assert.deepEqual(checkScopeProject("all", undefined), { ok: true });
+  for (const scope of ["uploads", "all"] as const) {
+    const result = checkScopeProject(scope, project);
+    assert.equal(result.ok, false, scope);
+    if (!result.ok) assert.match(result.message, /projet/);
+  }
+});
+
+test("mergeNewestFirst ordena por data desc e mantém a ordem de entrada nos empates", () => {
+  const gallery = [
+    { id: "g1", createdAt: "2026-12-22T10:00:00.000Z" },
+    { id: "g2", createdAt: "2026-12-20T10:00:00.000Z" },
+  ];
+  const uploads = [
+    { id: "u1", createdAt: "2026-12-21T10:00:00.000Z" },
+    { id: "u2", createdAt: "2026-12-22T10:00:00.000Z" },
+    { id: "u3", createdAt: "not a date" },
+  ];
+  assert.deepEqual(
+    mergeNewestFirst(gallery, uploads).map((item) => item.id),
+    ["g1", "u2", "u1", "g2", "u3"],
+  );
+  assert.deepEqual(mergeNewestFirst([], []), []);
+});
+
+test("toUploadAsset troca id por assetId e só põe durationSeconds quando existe", () => {
+  const base = {
+    id: "55555555-5555-4555-8555-555555555555",
+    kind: "video" as const,
+    label: "Clipe",
+    url: "https://signed.example/x",
+    mimeType: "video/mp4",
+    createdAt: "2026-12-22T10:00:00.000Z",
+  };
+  assert.deepEqual(toUploadAsset(base), {
+    assetId: base.id,
+    kind: "video",
+    label: "Clipe",
+    url: base.url,
+    mimeType: "video/mp4",
+    createdAt: base.createdAt,
+  });
+  assert.equal("id" in toUploadAsset(base), false);
+  assert.equal(toUploadAsset({ ...base, durationSeconds: 3.5 }).durationSeconds, 3.5);
+});
+
+test("nextWaitDelay espera 4 s enquanto o total não passa de 50 s", () => {
+  assert.equal(nextWaitDelay(0), 4_000);
+  assert.equal(nextWaitDelay(46_000), 4_000);
+  assert.equal(nextWaitDelay(46_001), null);
+  assert.equal(nextWaitDelay(50_000), null);
 });
 
 test("mergeResolutions remove repetidos e vazios, mantendo a ordem", () => {
