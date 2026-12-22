@@ -10,8 +10,8 @@ import { getCatalog, getModelSchema, MODEL_ID_PATTERN } from "@/lib/runware/cata
 import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
 import { pickDimensions } from "@/lib/runware/dimensions";
 import { buildImageTask } from "@/lib/runware/image-payload";
-import { extractHandles } from "@/lib/runware/prompt-refs";
 import { buildReferenceRequest, MAX_PROMPT_HANDLES } from "@/lib/runware/reference-request";
+import { classifyPromptHandles } from "@/lib/runware/references";
 import {
   removeReferenceObjects,
   uploadReferenceAttachments,
@@ -26,6 +26,7 @@ import type {
   ModelSizeOption,
   RunwareModel,
 } from "@/types";
+import type { PromptHandles } from "@/lib/media-tags";
 import { logError } from "@/lib/safe-log";
 import { getLocale, getMessages } from "@/i18n/server";
 import { apiRunwareGenerateMessages } from "@/i18n/messages/app-api-runware-generate";
@@ -176,7 +177,19 @@ export async function POST(request: Request) {
   const credential = await getRunwareKey(user.userId);
   if (!credential) return jsonError(t.noKeyConfigured, 404);
 
-  const handles = extractHandles(prompt);
+  // `@image1`-style tags name the attachments of this request; the other handles are elements.
+  let promptHandles: PromptHandles;
+  try {
+    promptHandles = await classifyPromptHandles({
+      userId: user.userId,
+      prompt,
+      counts: { image: attachments.length, video: 0, audio: 0 },
+    });
+  } catch (error) {
+    logError("runware generate: handle lookup failed", error);
+    return jsonError(t.generationFailed, 500);
+  }
+  const handles = promptHandles.elements;
   if (handles.length > MAX_PROMPT_HANDLES) {
     return jsonError(t.tooManyPromptElements, 422);
   }
@@ -239,6 +252,7 @@ export async function POST(request: Request) {
       ignoreMissing,
       urlTtlSeconds: REFERENCE_URL_TTL_S,
       locale,
+      promptHandles,
     });
     if (!references.ok) {
       await removeReferenceObjects(attachmentPaths);

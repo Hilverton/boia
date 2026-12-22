@@ -31,7 +31,6 @@ export const composerMessages = defineMessages(
     oneFrameOnly: "Este modelo usa só o primeiro quadro.",
     frameSuffix: "(quadro)",
     // Attached media
-    audioChip: (n: number) => `Áudio ${n}`,
     attachedImageAlt: (n: number) => `Imagem anexada ${n}`,
     removeAttached: (kind: string, n: number) => `Remover ${kind} anexado ${n}`,
     wordImage: "imagem",
@@ -43,7 +42,12 @@ export const composerMessages = defineMessages(
     placeholderImage: "Descreva a imagem que você quer criar… (@ elementos · / skills)",
     placeholderVideo:
       "Descreva a cena e o movimento do vídeo que você quer gerar… (@ elementos · / skills)",
-    mentionListLabel: "Elementos para citar",
+    mediaRefLabel: {
+      image: (n: number) => `Imagem de referência ${n}`,
+      video: (n: number) => `Vídeo de referência ${n}`,
+      audio: (n: number) => `Áudio de referência ${n}`,
+    },
+    mentionListLabel: "Referências e elementos para citar",
     negativeLabel: "Prompt Negativo (o que evitar)",
     negativePlaceholder: "Ex: blurry, bad anatomy, deformed, watermark, low quality, artifacts",
     advancedTitle: "Configurações avançadas / Prompt negativo",
@@ -165,7 +169,6 @@ export const composerMessages = defineMessages(
       swap: "Swap",
       oneFrameOnly: "This model uses only the first frame.",
       frameSuffix: "(frame)",
-      audioChip: (n: number) => `Audio ${n}`,
       attachedImageAlt: (n: number) => `Attached image ${n}`,
       removeAttached: (kind: string, n: number) => `Remove attached ${kind} ${n}`,
       wordImage: "image",
@@ -176,7 +179,12 @@ export const composerMessages = defineMessages(
       placeholderImage: "Describe the image you want to create… (@ elements · / skills)",
       placeholderVideo:
         "Describe the scene and motion of the video you want to generate… (@ elements · / skills)",
-      mentionListLabel: "Elements to mention",
+      mediaRefLabel: {
+        image: (n: number) => `Image reference ${n}`,
+        video: (n: number) => `Video reference ${n}`,
+        audio: (n: number) => `Audio reference ${n}`,
+      },
+      mentionListLabel: "References and elements to mention",
       negativeLabel: "Negative prompt (what to avoid)",
       negativePlaceholder: "E.g.: blurry, bad anatomy, deformed, watermark, low quality, artifacts",
       advancedTitle: "Advanced settings / Negative prompt",
@@ -295,7 +303,6 @@ export const composerMessages = defineMessages(
       swap: "Intercambiar",
       oneFrameOnly: "Este modelo solo usa el primer fotograma.",
       frameSuffix: "(fotograma)",
-      audioChip: (n: number) => `Audio ${n}`,
       attachedImageAlt: (n: number) => `Imagen adjunta ${n}`,
       removeAttached: (kind: string, n: number) => `Quitar ${kind} adjunto ${n}`,
       wordImage: "imagen",
@@ -306,7 +313,12 @@ export const composerMessages = defineMessages(
       placeholderImage: "Describe la imagen que quieres crear… (@ elementos · / skills)",
       placeholderVideo:
         "Describe la escena y el movimiento del vídeo que quieres generar… (@ elementos · / skills)",
-      mentionListLabel: "Elementos para mencionar",
+      mediaRefLabel: {
+        image: (n: number) => `Imagen de referencia ${n}`,
+        video: (n: number) => `Vídeo de referencia ${n}`,
+        audio: (n: number) => `Audio de referencia ${n}`,
+      },
+      mentionListLabel: "Referencias y elementos para mencionar",
       negativeLabel: "Prompt negativo (qué evitar)",
       negativePlaceholder: "Ej.: blurry, bad anatomy, deformed, watermark, low quality, artifacts",
       advancedTitle: "Ajustes avanzados / Prompt negativo",

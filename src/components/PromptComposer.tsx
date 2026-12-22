@@ -87,6 +87,7 @@ import {
   type FrameSlot,
 } from "@/lib/runware/frame-images";
 import { extractHandles } from "@/lib/runware/prompt-refs";
+import { mediaTagNumbering, remapMediaTags, type MediaCounts } from "@/lib/media-tags";
 import { nearestAspectRatio, reachableAspectRatios } from "@/lib/runware/dimensions";
 import {
   applySkillPlan,
@@ -483,6 +484,32 @@ const QUALITIES: { value: ModelQuality; label: string }[] = [
   { value: "4K", label: "4K" },
 ];
 
+/** The pool items of `ids`, in that order; an id the pool does not hold is skipped. */
+function poolItemsOf(ids: readonly string[], source: readonly PoolItem[]): PoolItem[] {
+  return ids.flatMap((id) => {
+    const item = source.find((x) => x.id === id);
+    return item ? [item] : [];
+  });
+}
+
+/**
+ * The prompt after the attachments went from `previous` to `next`: its media tags follow their
+ * attachments to the new numbers, and the tag of an attachment that left goes with it.
+ */
+function renumberPromptTags(
+  text: string,
+  previous: readonly PoolItem[],
+  next: readonly PoolItem[],
+  elements: ReadonlyMap<string, ElementTag>,
+): string {
+  return remapMediaTags(
+    text,
+    mediaTagNumbering(previous),
+    mediaTagNumbering(next),
+    (handle) => elements.has(handle),
+  );
+}
+
 export function PromptComposer({
   onGenerate,
   isGenerating,
@@ -563,9 +590,6 @@ export function PromptComposer({
     const item = pool.find((x) => x.id === id);
     return item ? [item] : [];
   });
-  /** `Áudio N` numbering: the position of an audio chip among the audio chips. */
-  const audioNumberOf = (item: PoolItem) =>
-    attachments.filter((x) => x.kind === "audio").indexOf(item) + 1;
   const [attaching, setAttaching] = useState(0);
   const [attachError, setAttachError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -653,13 +677,9 @@ export function PromptComposer({
   const mentionQuery =
     !mentionDismissed ? findMentionQuery(prompt, caret) : null;
   const mentionText = mentionQuery?.query;
-  const mentionCandidates =
-    mentionText === undefined ? [] : filterMentionCandidates(elements, mentionText, 6);
   // `/` is the sibling of `@`: at the start of a word it opens the skills menu.
   const slashQuery = !slashDismissed ? findSlashQuery(prompt, caret) : null;
   const slashActive = slashQuery !== null;
-  const showMentionMenu =
-    mentionQuery !== null && mentionCandidates.length > 0 && !slashActive;
   const skillMenuOpen = showSkillMenu || slashActive;
   const skillQuery = slashActive ? slashQuery.query : skillSearch;
   const skillNeedle = skillQuery.trim().toLowerCase();
@@ -712,7 +732,7 @@ export function PromptComposer({
     if (slashActive) ensureSkillsLoaded();
   }, [slashActive, ensureSkillsLoaded]);
 
-  const mentionedHandles = React.useMemo(
+  const citedHandles = React.useMemo(
     () => extractHandles(prompt),
     [prompt],
   );
@@ -793,7 +813,17 @@ export function PromptComposer({
       return (!canAttachAudio && kind === "audio") || (!canAttachVideo && kind === "video");
     });
     if (dropped.length > 0) {
-      setAttachedIds(attachedIds.filter((id) => !dropped.includes(id)));
+      const kept = attachedIds.filter((id) => !dropped.includes(id));
+      setAttachedIds(kept);
+      // The tags of the dropped chips leave the prompt; the other tags keep their numbers.
+      setPrompt((current) =>
+        renumberPromptTags(
+          current,
+          poolItemsOf(attachedIds, pool),
+          poolItemsOf(kept, pool),
+          elementsByHandle,
+        ),
+      );
     }
   }
 
@@ -810,6 +840,44 @@ export function PromptComposer({
     return item ? [item] : [];
   });
 
+  // Media tags (`@image1`, `@video1`, `@audio1`) name the attachments the model takes, numbered as the
+  // server receives them (src/lib/media-tags.ts). None in frames mode: its request carries no attachment.
+  const mediaLimits: MediaCounts = {
+    image: !frameMode && canAttach ? attachmentLimit : 0,
+    video: !frameMode && canAttachVideo ? videoAttachmentLimit : 0,
+    audio: !frameMode && canAttachAudio ? audioAttachmentLimit : 0,
+  };
+  // Attachment id -> its tag without the `@`.
+  const mediaTags = mediaTagNumbering(attachments, mediaLimits);
+  const mediaHandles = new Set(mediaTags.values());
+  /** A tag names its attachment unless one of the user's elements has the same handle. */
+  const isMediaHandle = (handle: string) =>
+    mediaHandles.has(handle) && !elementsByHandle.has(handle);
+  const mentionCandidates =
+    mentionText === undefined ? [] : filterMentionCandidates(elements, mentionText, 6);
+  // The attached references come first in the `@` menu, then the elements.
+  const mentionNeedle = (mentionText ?? "").toLowerCase();
+  const mediaCandidates = mentionText === undefined
+    ? []
+    : attachments.flatMap((item) => {
+        const handle = mediaTags.get(item.id);
+        if (!handle || elementsByHandle.has(handle) || !handle.startsWith(mentionNeedle)) {
+          return [];
+        }
+        return [{
+          id: item.id,
+          kind: item.kind,
+          handle,
+          index: Number(handle.slice(item.kind.length)),
+          thumb: item.kind === "image" ? item.dataUrl : undefined,
+        }];
+      });
+  const mentionMenuSize = mediaCandidates.length + mentionCandidates.length;
+  const showMentionMenu =
+    mentionQuery !== null && mentionMenuSize > 0 && !slashActive;
+  // The chips row shows the cited elements only: a media tag is not an element, not even a missing one.
+  const mentionedHandles = citedHandles.filter((handle) => !isMediaHandle(handle));
+
   const addToPool = useCallback((items: PoolItem[]) => {
     poolRef.current = [...poolRef.current, ...items];
     setPool(poolRef.current);
@@ -824,6 +892,19 @@ export function PromptComposer({
   const setAttached = (ids: string[]) => {
     attachedRef.current = ids;
     setAttachedIds(ids);
+  };
+  /** Sets the attachments the user removes: the prompt's media tags are renumbered with them. */
+  const setAttachedRenumbering = (ids: string[]) => {
+    const previous = attachedRef.current;
+    setAttached(ids);
+    setPrompt((current) =>
+      renumberPromptTags(
+        current,
+        poolItemsOf(previous, poolRef.current),
+        poolItemsOf(ids, poolRef.current),
+        elementsByHandle,
+      ),
+    );
   };
 
   const removeUpload = async (id: string): Promise<string | null> => {
@@ -852,7 +933,7 @@ export function PromptComposer({
     }
     poolRef.current = poolRef.current.filter((x) => x.id !== id);
     setPool(poolRef.current);
-    setAttached(attachedRef.current.filter((attachedId) => attachedId !== id));
+    setAttachedRenumbering(attachedRef.current.filter((attachedId) => attachedId !== id));
     setFrameIds((prev) => {
       if (prev.first !== id && prev.last !== id) return prev;
       const next = { ...prev };
@@ -1216,7 +1297,18 @@ export function PromptComposer({
         next.push(id);
         chars += item.dataUrl.length;
       }
+      // Adding attachments can renumber the ones before them (a generated video goes first): the
+      // prompt's tags follow their attachments.
+      const previous = attachedRef.current;
       setAttached(next);
+      setPrompt((current) =>
+        renumberPromptTags(
+          current,
+          poolItemsOf(previous, poolRef.current),
+          poolItemsOf(next, poolRef.current),
+          elementsByHandle,
+        ),
+      );
       if (error) setAttachError(error);
       return error;
     },
@@ -1227,6 +1319,7 @@ export function PromptComposer({
       audioAttachmentLimit,
       canAttachAudio,
       canAttachVideo,
+      elementsByHandle,
       frameChars,
       t,
     ],
@@ -1831,6 +1924,17 @@ export function PromptComposer({
     }, 0);
   };
 
+  /** Cites the option at `index` of the `@` menu: the attached references first, then the elements. */
+  const selectMenuOption = (index: number) => {
+    const media = mediaCandidates[index];
+    if (media) {
+      selectMention(media.handle);
+      return;
+    }
+    const candidate = mentionCandidates[index - mediaCandidates.length];
+    if (candidate?.handle) selectMention(candidate.handle);
+  };
+
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!prompt.trim() || isGenerating || !effectiveModel || attaching > 0) return;
@@ -1905,7 +2009,7 @@ export function PromptComposer({
       item.genId ? [item.genId] : [],
     );
     const referenceVideoFiles = selectedVideoAttachments.flatMap((item) =>
-      item.videoFile ? [item.videoFile] : [],
+      !item.genId && item.videoFile ? [item.videoFile] : [],
     );
     onGenerate(
       prompt.trim(),
@@ -1982,20 +2086,19 @@ export function PromptComposer({
     if (showMentionMenu) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
-        setHighlighted((prev) => (prev + 1) % mentionCandidates.length);
+        setHighlighted((prev) => (prev + 1) % mentionMenuSize);
         return;
       }
       if (e.key === "ArrowUp") {
         e.preventDefault();
         setHighlighted(
-          (prev) => (prev - 1 + mentionCandidates.length) % mentionCandidates.length,
+          (prev) => (prev - 1 + mentionMenuSize) % mentionMenuSize,
         );
         return;
       }
       if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault();
-        const candidate = mentionCandidates[highlighted];
-        if (candidate?.handle) selectMention(candidate.handle);
+        selectMenuOption(highlighted);
         return;
       }
       if (e.key === "Escape") {
@@ -2324,9 +2427,8 @@ export function PromptComposer({
                     className="h-full w-full object-cover"
                   />
                 ) : item.kind === "audio" ? (
-                  <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 bg-[#2E2E2E] text-[#8F8F8F]">
+                  <div className="flex h-full w-full items-center justify-center bg-[#2E2E2E] text-[#8F8F8F]">
                     <Music size={16} />
-                    <span className="text-[10px] leading-none">{t.audioChip(audioNumberOf(item))}</span>
                   </div>
                 ) : (
                   <Image
@@ -2342,9 +2444,14 @@ export function PromptComposer({
                     <Film size={14} />
                   </span>
                 )}
+                {mediaTags.has(item.id) && (
+                  <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-black/70 px-1 text-center text-[9px] font-semibold leading-tight text-[#3ECF8E]">
+                    {`@${mediaTags.get(item.id)}`}
+                  </span>
+                )}
                 <button
                   type="button"
-                  onClick={() => setAttached(attachedRef.current.filter((id) => id !== item.id))}
+                  onClick={() => setAttachedRenumbering(attachedRef.current.filter((id) => id !== item.id))}
                   className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 cursor-pointer"
                   aria-label={t.removeAttached(item.kind === "video" ? t.wordVideo : item.kind === "audio" ? t.wordAudio : t.wordImage, index + 1)}
                 >
@@ -2402,7 +2509,7 @@ export function PromptComposer({
           <PromptHighlight
             textareaRef={textareaRef}
             text={prompt}
-            isKnown={(handle) => elementsByHandle.has(handle)}
+            isKnown={(handle) => elementsByHandle.has(handle) || mediaHandles.has(handle)}
           />
 
           <button
@@ -2424,7 +2531,38 @@ export function PromptComposer({
                 expanded ? "top-9" : "bottom-full mb-2",
               )}
             >
-              {mentionCandidates.map((candidate, index) => {
+              {mediaCandidates.map((candidate, index) => (
+                <button
+                  key={`media-${candidate.id}`}
+                  type="button"
+                  role="option"
+                  aria-selected={index === highlighted}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => selectMenuOption(index)}
+                  className={cn(
+                    "w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors cursor-pointer",
+                    index === highlighted
+                      ? "bg-[#3ECF8E]/15 text-white"
+                      : "hover:bg-[#333333] text-[#EDEDED]",
+                  )}
+                >
+                  {candidate.thumb ? (
+                    <Image src={candidate.thumb} alt="" width={28} height={28} unoptimized className="rounded object-contain" />
+                  ) : (
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-[#333333] text-[#8F8F8F]">
+                      {candidate.kind === "video" ? <Film size={14} /> : <Music size={14} />}
+                    </span>
+                  )}
+                  <span className="flex flex-col">
+                    <span className="text-xs font-semibold">
+                      {t.mediaRefLabel[candidate.kind](candidate.index)}
+                    </span>
+                    <span className="text-[10px] text-[#8F8F8F]">@{candidate.handle}</span>
+                  </span>
+                </button>
+              ))}
+              {mentionCandidates.map((candidate, position) => {
+                const index = mediaCandidates.length + position;
                 const thumb =
                   candidate.avatarUrl ??
                   candidate.images?.[0]?.thumb ??

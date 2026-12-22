@@ -13,10 +13,12 @@ import {
   describeAttachments,
   detectConvention,
   extractHandles,
+  mediaBodyLabel,
   rewritePrompt,
 } from "./prompt-refs";
 import { resolveElementReferences } from "./references";
 import { logError } from "@/lib/safe-log";
+import { translateMediaTags, type PromptHandles } from "../media-tags.ts";
 
 export type ReferenceOutcome =
   | {
@@ -49,6 +51,11 @@ export async function buildReferenceRequest(input: {
   urlTtlSeconds?: number;
   /** Language of the error and detail texts; pt-BR when omitted. */
   locale?: Locale;
+  /**
+   * The handles of the prompt, split by the route into element handles and media tags. Every `@handle`
+   * is an element handle when omitted.
+   */
+  promptHandles?: PromptHandles;
 }): Promise<ReferenceOutcome> {
   const {
     userId,
@@ -60,6 +67,8 @@ export async function buildReferenceRequest(input: {
     ignoreMissing,
   } = input;
   const locale = input.locale ?? "pt-BR";
+  const elementHandles = input.promptHandles?.elements ?? extractHandles(prompt);
+  const mediaTags = new Set(input.promptHandles?.media ?? []);
   const t = runwareReferencesMessages[locale];
   const referenceInput = spec.inputs.referenceImages;
   const modelMax = referenceInput?.maxItems ?? null;
@@ -99,7 +108,7 @@ export async function buildReferenceRequest(input: {
     }
   }
 
-  if (extractHandles(prompt).length > 0) {
+  if (elementHandles.length > 0) {
     // Attached images take their slots first; elements share what is left.
     const maxItems = modelMax === null ? null : modelMax - attachments.length;
     let plan;
@@ -107,6 +116,7 @@ export async function buildReferenceRequest(input: {
       plan = await resolveElementReferences({
         userId,
         prompt,
+        handles: elementHandles,
         maxItems,
         ...(input.urlTtlSeconds === undefined ? {} : { ttlSeconds: input.urlTtlSeconds }),
       });
@@ -166,6 +176,15 @@ export async function buildReferenceRequest(input: {
         positivePrompt = rewritePrompt({ prompt, convention, elements: plan.refs });
       }
     }
+  }
+
+  // A media tag takes the label of its reference: an image is numbered after the element images, which
+  // are the ones referenced so far (`referenceUrls` holds them until the attachments are added below).
+  if (mediaTags.size > 0) {
+    const imageOffset = referenceUrls.length;
+    positivePrompt = translateMediaTags(positivePrompt, mediaTags, (tag) =>
+      mediaBodyLabel(tag, convention, imageOffset),
+    );
   }
 
   if (attachments.length > 0) {

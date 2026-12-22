@@ -20,9 +20,9 @@ import { pickVideoSize } from "@/lib/runware/video-size";
 import {
   describeAudioAttachments,
   describeVideoAttachments,
-  extractHandles,
 } from "@/lib/runware/prompt-refs";
 import { buildReferenceRequest, MAX_PROMPT_HANDLES } from "@/lib/runware/reference-request";
+import { classifyPromptHandles } from "@/lib/runware/references";
 import {
   removeReferenceObjects,
   uploadReferenceAttachments,
@@ -47,6 +47,7 @@ import {
 import { resolveVideoReferences, type ResolvedVideoReference } from "@/lib/runware/video-references";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { AspectRatio, GenerationReference, RunwareModel } from "@/types";
+import type { PromptHandles } from "@/lib/media-tags";
 import { logError } from "@/lib/safe-log";
 import { getLocale, getMessages } from "@/i18n/server";
 import { apiRunwareGenerateMessages } from "@/i18n/messages/app-api-runware-generate";
@@ -169,7 +170,26 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
   }
   if (!validAttachments(attachments)) return jsonError(t.invalidAttachments, 400);
   if (!validAttachments(frameImages)) return jsonError(t.invalidFrames, 400);
-  if (extractHandles(prompt).length > MAX_PROMPT_HANDLES) {
+  // `@image1`-style tags name the attachments of this request; the other handles are elements. Frames
+  // take no references, so with frames every handle is an element.
+  let promptHandles: PromptHandles;
+  try {
+    promptHandles = await classifyPromptHandles({
+      userId: user.userId,
+      prompt,
+      counts: frameImages.length > 0
+        ? { image: 0, video: 0, audio: 0 }
+        : {
+            image: attachments.length,
+            video: referenceVideoIds.length + referenceVideoPaths.length,
+            audio: referenceAudioPaths.length,
+          },
+    });
+  } catch (error) {
+    log("runware video: handle lookup failed", error);
+    return jsonError(t.generationFailed, 500);
+  }
+  if (promptHandles.elements.length > MAX_PROMPT_HANDLES) {
     return jsonError(t.tooManyPromptElements, 422);
   }
 
@@ -370,7 +390,10 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
     audioUrls = signed;
   }
 
-  if (!useFrames && (extractHandles(prompt).length > 0 || attachments.length > 0)) {
+  if (
+    !useFrames &&
+    (promptHandles.elements.length > 0 || promptHandles.media.length > 0 || attachments.length > 0)
+  ) {
     const references = await buildReferenceRequest({
       userId: user.userId,
       prompt,
@@ -381,6 +404,7 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
       ignoreMissing,
       urlTtlSeconds: REFERENCE_URL_TTL_S,
       locale,
+      promptHandles,
     });
     if (!references.ok) {
       await removeReferenceObjects(uploadedObjects);
