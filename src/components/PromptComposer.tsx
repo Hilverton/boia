@@ -23,6 +23,9 @@ import {
   Images,
   ArrowLeftRight,
   Music,
+  AudioLines,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import {
   AspectRatio,
@@ -34,6 +37,7 @@ import {
   UploadItem,
 } from "@/types";
 import { cn } from "@/lib/utils";
+import { PromptHighlight } from "@/components/PromptHighlight";
 import { useLocale, useMessages } from "@/i18n/client";
 import { composerMessages, type ComposerCopy } from "@/i18n/messages/studio-composer";
 import { useRunwareCatalog } from "@/hooks/useRunwareCatalog";
@@ -99,7 +103,7 @@ import {
 import { SkillPickerMenu } from "@/components/SkillPickerMenu";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
-  addHandles,
+  insertHandles,
   applyMention,
   applySlash,
   removeHandle,
@@ -594,13 +598,21 @@ export function PromptComposer({
     void Promise.resolve().then(() => setMounted(true));
   }, []);
 
+  // Taller prompt box for reviewing long text.
+  const [expanded, setExpanded] = useState(false);
+
   // Auto-resize textarea
   useEffect(() => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "auto";
-      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 180)}px`;
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    if (expanded) {
+      // Leaves room for the composer bars on short screens.
+      textarea.style.height = "max(180px, min(60dvh, calc(100dvh - 320px)))";
+      return;
     }
-  }, [prompt]);
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 180)}px`;
+  }, [prompt, expanded]);
 
   // A tag coming from an element card lands at the end of the prompt. The
   // prompt is adjusted during render (the value that arrived is remembered so
@@ -1434,8 +1446,24 @@ export function PromptComposer({
     for (const handle of mentionedHandles) {
       if (!selection.handles.includes(handle)) next = removeHandle(next, handle);
     }
-    next = addHandles(next, selection.handles);
-    if (next !== prompt) setPrompt(next);
+    // The textarea keeps its caret while the picker is open.
+    let position = textareaRef.current?.selectionStart ?? prompt.length;
+    let beforeCaret = prompt.slice(0, position);
+    for (const handle of mentionedHandles) {
+      if (!selection.handles.includes(handle)) beforeCaret = removeHandle(beforeCaret, handle);
+    }
+    position = beforeCaret.length;
+    const inserted = insertHandles(next, selection.handles, position);
+    next = inserted.text;
+    if (next !== prompt) {
+      setPrompt(next);
+      setCaret(inserted.caret);
+      // Writing the value moves the real caret to the end: put it after the handle.
+      setTimeout(() => {
+        textareaRef.current?.focus();
+        textareaRef.current?.setSelectionRange(inserted.caret, inserted.caret);
+      }, 0);
+    }
     // Models that take video or audio still receive those picked in the Uploads tab.
     if (!canAttach && !canAttachVideo && !canAttachAudio) return;
     setAttachError(null);
@@ -2077,6 +2105,17 @@ export function PromptComposer({
               <Film size={13} />
               <span>{t.modeVideo}</span>
             </button>
+            <button
+              type="button"
+              disabled
+              className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold text-[#666666] cursor-not-allowed"
+            >
+              <AudioLines size={13} />
+              <span>{t.modeAudio}</span>
+              <span className="rounded-full border border-[#4A4A4A] bg-[#333333] px-1.5 text-[10px] font-medium text-[#B3B3B3]">
+                {t.comingSoon}
+              </span>
+            </button>
           </div>
 
           <div className="text-[11px] text-[#666666] font-medium hidden sm:flex items-center gap-1">
@@ -2116,6 +2155,18 @@ export function PromptComposer({
               )}
             >
               <Film size={14} />
+            </button>
+            <button
+              type="button"
+              disabled
+              title={t.generateAudioSoonTitle}
+              aria-label={t.generateAudioSoonTitle}
+              className="flex w-8 flex-col items-center gap-0.5 rounded-lg py-1 text-[#666666] cursor-not-allowed"
+            >
+              <AudioLines size={14} />
+              <span className="rounded bg-[#333333] px-0.5 text-[8px] font-medium leading-3 text-[#B3B3B3]">
+                {t.comingSoonShort}
+              </span>
             </button>
           </div>
         )}
@@ -2343,15 +2394,35 @@ export function PromptComposer({
             data-form-type="other"
             data-lpignore="true"
             className={cn(
-              "w-full resize-none bg-transparent px-3 py-1.5 text-sm text-[#EDEDED] placeholder-[#666666] focus:outline-none min-h-[46px] max-h-[180px] leading-relaxed font-sans",
+              "w-full resize-none bg-transparent py-1.5 pl-3 pr-11 text-sm text-transparent caret-[#EDEDED] selection:text-transparent placeholder-[#666666] focus:outline-none min-h-[46px] leading-relaxed font-sans",
+              !expanded && "max-h-[180px]",
             )}
           />
+
+          <PromptHighlight
+            textareaRef={textareaRef}
+            text={prompt}
+            isKnown={(handle) => elementsByHandle.has(handle)}
+          />
+
+          <button
+            type="button"
+            onClick={() => setExpanded((value) => !value)}
+            title={expanded ? t.collapsePrompt : t.expandPrompt}
+            aria-label={expanded ? t.collapsePrompt : t.expandPrompt}
+            className="absolute right-3 top-0 flex h-7 w-7 items-center justify-center rounded-lg text-[#8F8F8F] transition-colors hover:bg-[#333333] hover:text-white focus-visible:outline-2 focus-visible:outline-[#3ECF8E] cursor-pointer"
+          >
+            {expanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+          </button>
 
           {showMentionMenu && (
             <div
               role="listbox"
               aria-label={t.mentionListLabel}
-              className="absolute bottom-full left-0 mb-2 w-72 max-w-[calc(100vw-2.5rem)] max-h-64 overflow-y-auto rounded-xl border border-[#3A3A3A] bg-[#242424] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150"
+              className={cn(
+                "absolute left-0 w-72 max-w-[calc(100vw-2.5rem)] max-h-64 overflow-y-auto rounded-xl border border-[#3A3A3A] bg-[#242424] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150",
+                expanded ? "top-9" : "bottom-full mb-2",
+              )}
             >
               {mentionCandidates.map((candidate, index) => {
                 const thumb =
