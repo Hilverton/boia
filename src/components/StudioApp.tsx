@@ -1347,6 +1347,7 @@ export function StudioApp() {
               onUseAsReference={handleUseAsReference}
               onCancelGeneration={handleCancelGeneration}
               onMakeElement={handleMakeElement}
+              onDownloaded={handleDownloaded}
             />
 
             {/* Floating Composer */}
@@ -1383,6 +1384,7 @@ export function StudioApp() {
             onToggleFavorite={handleToggleFavorite}
             onUseAsReference={handleUseAsReference}
             onMakeElement={handleMakeElement}
+            onDownloaded={handleDownloaded}
           />
         )}
 
@@ -1427,6 +1429,7 @@ export function StudioApp() {
             onToggleFavorite={handleToggleFavorite}
             onUseAsReference={handleUseAsReference}
             onMakeElement={handleMakeElement}
+            onDownloaded={handleDownloaded}
           />
         )}
 

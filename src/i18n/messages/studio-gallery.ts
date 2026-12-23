@@ -19,6 +19,9 @@ export const mediaGalleryMessages = defineMessages(
     useVideoAsReference: "Usar o vídeo como referência (ou um quadro dele)",
     useAsReference: "Usar como referência",
     makeElement: "Tornar elemento",
+    download: "Baixar",
+    downloading: "Baixando…",
+    downloadFailed: "Não foi possível baixar o arquivo.",
   },
   {
     "en-US": {
@@ -39,6 +42,9 @@ export const mediaGalleryMessages = defineMessages(
       useVideoAsReference: "Use the video as a reference (or one of its frames)",
       useAsReference: "Use as reference",
       makeElement: "Make element",
+      download: "Download",
+      downloading: "Downloading…",
+      downloadFailed: "Couldn't download the file.",
     },
     "es-ES": {
       totalGenerated: "Total generado:",
@@ -58,6 +64,9 @@ export const mediaGalleryMessages = defineMessages(
       useVideoAsReference: "Usar el vídeo como referencia (o uno de sus fotogramas)",
       useAsReference: "Usar como referencia",
       makeElement: "Crear elemento",
+      download: "Descargar",
+      downloading: "Descargando…",
+      downloadFailed: "No se pudo descargar el archivo.",
     },
   },
 );

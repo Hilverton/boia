@@ -8,17 +8,20 @@ import {
   activeFilterCount,
   applyGalleryFilters,
   distinctModels,
-  formatCreatedAt,
   type GalleryFilterState,
 } from "@/lib/gallery-filters";
+import { downloadName } from "@/lib/download";
 import { formatUsd } from "@/lib/runware/pricing";
 import { cn } from "@/lib/utils";
+import { Tooltip } from "@/components/ui/tooltip";
 import { GenerationItem } from "@/types";
 import {
   AlertCircle,
   Check,
   Copy,
+  Download,
   ImagePlus,
+  Loader2,
   Play,
   Sparkles,
   Star,
@@ -59,6 +62,8 @@ interface MediaGalleryProps {
   onCancelGeneration?: (id: string) => void;
   /** Opens the element creation prefilled from a ready image generation. */
   onMakeElement?: (item: GenerationItem) => void;
+  /** Called once the download actually starts (marks the generation as downloaded). */
+  onDownloaded?: (item: GenerationItem) => void;
   /** Empty-state text when no filter is active (the page can say why it is empty). */
   emptyMessage?: string;
 }
@@ -70,6 +75,7 @@ export function MediaGallery({
   onUseAsReference,
   onCancelGeneration,
   onMakeElement,
+  onDownloaded,
   emptyMessage,
 }: MediaGalleryProps) {
   const t = useMessages(mediaGalleryMessages);
@@ -81,6 +87,7 @@ export function MediaGallery({
     DEFAULT_GALLERY_FILTERS,
   );
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   const now = new Date();
   const models = distinctModels(allItems, locale);
@@ -99,6 +106,33 @@ export function MediaGallery({
     navigator.clipboard.writeText(item.prompt);
     setCopiedId(item.id);
     setTimeout(() => setCopiedId(null), 1500);
+  };
+
+  const handleDownload = async (e: React.MouseEvent, item: GenerationItem) => {
+    e.stopPropagation();
+    if (downloadingId) return;
+    setDownloadingId(item.id);
+    try {
+      // The server answers with Content-Disposition: attachment, so the browser
+      // downloads the file instead of opening it in a new tab.
+      const response = await fetch(`/api/generations/${item.id}/download`);
+      if (!response.ok) throw new Error("download failed");
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = downloadName(item.id, item.type);
+      anchor.rel = "noopener";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+      onDownloaded?.(item);
+    } catch {
+      // Silent: the row has no room for an inline error, same tradeoff as the copy button.
+    } finally {
+      setDownloadingId(null);
+    }
   };
 
   return (
@@ -275,78 +309,94 @@ export function MediaGallery({
 
                     <div className="flex items-center justify-between pt-2 border-t border-white/15">
                       <div className="flex items-center gap-1.5">
-                        <button
-                          onClick={(e) => handleCopy(e, item)}
-                          className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
-                          title={t.copyPrompt}
-                        >
-                          {copiedId === item.id ? (
-                            <Check size={14} />
-                          ) : (
-                            <Copy size={14} />
-                          )}
-                        </button>
+                        <Tooltip content={t.copyPrompt}>
+                          <button
+                            onClick={(e) => handleCopy(e, item)}
+                            className="p-1.5 rounded-lg bg-white/10 hover:bg-[#3ECF8E] text-white hover:text-[#1C1C1C] transition-colors cursor-pointer"
+                          >
+                            {copiedId === item.id ? (
+                              <Check size={14} />
+                            ) : (
+                              <Copy size={14} />
+                            )}
+                          </button>
+                        </Tooltip>
 
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onToggleFavorite(item.id);
-                          }}
-                          className={cn(
-                            "p-1.5 rounded-lg transition-colors",
-                            item.isFavorite
-                              ? "bg-[#F5BA4F]/30 text-[#F5BA4F]"
-                              : "bg-white/10 hover:bg-white/20 text-white",
-                          )}
-                          title={t.favorite}
-                        >
-                          <Star
-                            size={14}
-                            fill={item.isFavorite ? "currentColor" : "none"}
-                          />
-                        </button>
+                        <Tooltip content={t.favorite}>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onToggleFavorite(item.id);
+                            }}
+                            className={cn(
+                              "p-1.5 rounded-lg transition-colors cursor-pointer",
+                              item.isFavorite
+                                ? "bg-[#F5BA4F]/30 text-[#F5BA4F]"
+                                : "bg-white/10 hover:bg-[#3ECF8E] text-white hover:text-[#1C1C1C]",
+                            )}
+                          >
+                            <Star
+                              size={14}
+                              fill={item.isFavorite ? "currentColor" : "none"}
+                            />
+                          </button>
+                        </Tooltip>
+
+                        <Tooltip content={downloadingId === item.id ? t.downloading : t.download}>
+                          <button
+                            onClick={(e) => void handleDownload(e, item)}
+                            disabled={downloadingId === item.id}
+                            className="p-1.5 rounded-lg bg-white/10 hover:bg-[#3ECF8E] text-white hover:text-[#1C1C1C] transition-colors cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
+                          >
+                            {downloadingId === item.id ? (
+                              <Loader2 size={14} className="animate-spin" />
+                            ) : (
+                              <Download size={14} />
+                            )}
+                          </button>
+                        </Tooltip>
 
                         {onUseAsReference &&
                           item.status === "ready" &&
                           (item.imageUrl || item.videoUrl) && (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onUseAsReference(item);
-                              }}
-                              className="p-1.5 rounded-lg bg-white/10 hover:bg-[#3ECF8E] text-white hover:text-[#1C1C1C] transition-colors"
-                              title={
+                            <Tooltip
+                              content={
                                 item.type === "video"
                                   ? t.useVideoAsReference
                                   : t.useAsReference
                               }
-                              aria-label={t.useAsReference}
                             >
-                              <ImagePlus size={14} />
-                            </button>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onUseAsReference(item);
+                                }}
+                                className="p-1.5 rounded-lg bg-white/10 hover:bg-[#3ECF8E] text-white hover:text-[#1C1C1C] transition-colors cursor-pointer"
+                                aria-label={t.useAsReference}
+                              >
+                                <ImagePlus size={14} />
+                              </button>
+                            </Tooltip>
                           )}
 
                         {onMakeElement &&
                           item.type === "image" &&
                           item.status === "ready" &&
                           item.imageUrl && (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onMakeElement(item);
-                              }}
-                              className="p-1.5 rounded-lg bg-white/10 hover:bg-[#3ECF8E] text-white hover:text-[#1C1C1C] transition-colors"
-                              title={t.makeElement}
-                              aria-label={t.makeElement}
-                            >
-                              <UserPlus size={14} />
-                            </button>
+                            <Tooltip content={t.makeElement}>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onMakeElement(item);
+                                }}
+                                className="p-1.5 rounded-lg bg-white/10 hover:bg-[#3ECF8E] text-white hover:text-[#1C1C1C] transition-colors cursor-pointer"
+                                aria-label={t.makeElement}
+                              >
+                                <UserPlus size={14} />
+                              </button>
+                            </Tooltip>
                           )}
                       </div>
-
-                      <span className="text-[10px] text-[#8F8F8F]">
-                        {item.aspectRatio} · {formatCreatedAt(item.createdAt, locale)}
-                      </span>
                     </div>
                   </div>
                 )}
