@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import * as z from "zod";
 
-import { requireUser } from "@/lib/dal";
+import { requireAccess, requireUser } from "@/lib/dal";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/safe-log";
 import { getMessages } from "@/i18n/server";
@@ -47,7 +47,29 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/projects/[
   const parsed = updateSchema.safeParse(body);
   if (!parsed.success) return jsonError(t.invalidProjectData, 400);
 
-  const { data, error } = await createAdminClient()
+  const admin = createAdminClient();
+  const { data: current, error: readError } = await admin
+    .from("projects")
+    .select("id, archived")
+    .eq("id", id)
+    .eq("owner_id", user.userId)
+    .eq("hidden", false)
+    .maybeSingle();
+  if (readError) {
+    logError("projects: read failed", readError);
+    return jsonError(t.updateFailed, 500);
+  }
+  if (!current) return jsonError(t.notFound, 404);
+
+  // Desarquivar volta o projeto para a conta de ativos: passa pelo teto do plano (N1).
+  // Os demais PATCH (nome, fixar, arquivar) não têm gate.
+  const unarchives = "archived" in parsed.data && parsed.data.archived === false;
+  if (unarchives && current.archived) {
+    const denied = await requireAccess("project_create");
+    if (denied) return denied;
+  }
+
+  const { data, error } = await admin
     .from("projects")
     .update(parsed.data)
     .eq("id", id)

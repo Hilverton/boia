@@ -3,21 +3,34 @@
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { Eye, EyeOff } from "lucide-react";
-import { signup } from "@/actions/auth";
+import { signup, type SignupState } from "@/actions/auth";
 import { useMessages } from "@/i18n/client";
 import { authSignupMessages } from "@/i18n/messages/app-auth-signup";
-import type { AuthFormState } from "@/lib/validation";
 
 const inputClass =
   "w-full rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3.5 py-2.5 text-sm text-[#EDEDED] placeholder:text-[#666666] focus:border-[#3ECF8E] focus:outline-none";
 
 export function SignupForm() {
   const t = useMessages(authSignupMessages);
-  const [state, formAction, isPending] = useActionState<AuthFormState, FormData>(
+  const [state, formAction, isPending] = useActionState<SignupState, FormData>(
     signup,
     {},
   );
   const [showPassword, setShowPassword] = useState(false);
+
+  if (state.emailSent) {
+    return (
+      <div role="status" className="w-full max-w-[420px] rounded-2xl border border-[#4A4A4A] bg-[#242424] p-6 shadow-2xl">
+        <h1 className="text-lg font-bold text-[#FFFFFF]">{t.checkEmailTitle}</h1>
+        <p className="mt-3 text-sm text-[#B5B5B5]">{t.checkEmailBody}</p>
+        <p className="mt-6 text-center text-xs text-[#8F8F8F]">
+          <Link href="/login" className="text-[#24B47E] hover:underline">
+            {t.signIn}
+          </Link>
+        </p>
+      </div>
+    );
+  }
 
   const nameError = state.fieldErrors?.name;
   const emailError = state.fieldErrors?.email;

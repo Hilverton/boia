@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { UserProvider } from "@/components/auth/UserProvider";
+import { BillingProvider } from "@/components/billing/BillingProvider";
 import { verifySession } from "@/lib/dal";
 import { createClient } from "@/lib/supabase/server";
 import { LocaleProvider } from "@/i18n/client";
@@ -36,7 +37,9 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
 
   return (
     <LocaleProvider locale={locale}>
-      <UserProvider user={{ name, email: address }}>{children}</UserProvider>
+      <UserProvider user={{ name, email: address }}>
+        <BillingProvider>{children}</BillingProvider>
+      </UserProvider>
     </LocaleProvider>
   );
 }

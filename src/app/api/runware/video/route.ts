@@ -4,7 +4,7 @@ import * as z from "zod";
 import { STANDARD_SIZES } from "@/data/models";
 import { MAX_REQUEST_MEDIA_CHARS, totalMediaChars, validAttachments } from "@/lib/attachments";
 import { imageFactsFromDataUrl } from "@/lib/image-facts";
-import { getRunwareKey, requireUser } from "@/lib/dal";
+import { getRunwareKey, requireAccess, requireUser } from "@/lib/dal";
 import { toGenerationItem, type GenerationSource } from "@/lib/generations";
 import { rateLimit } from "@/lib/rate-limit";
 import { getCatalog, getModelSchema, MODEL_ID_PATTERN } from "@/lib/runware/catalog";
@@ -121,6 +121,8 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
   const locale = await getLocale();
   const user = await requireUser();
   if (!user) return jsonError(t.notAuthenticated, 401);
+  const denied = await requireAccess("generate");
+  if (denied) return denied;
 
   const limited = rateLimit({ key: `video:${user.userId}`, limit: 12, windowMs: 60_000 });
   if (!limited.ok) {

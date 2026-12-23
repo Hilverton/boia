@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import * as z from "zod";
 
-import { requireUser } from "@/lib/dal";
+import { requireAccess, requireUser } from "@/lib/dal";
 import {
   ELEMENT_COLUMNS,
   ELEMENT_KINDS,
@@ -93,6 +93,8 @@ export async function POST(request: Request) {
   const t = await getMessages(apiElementsMessages);
   const user = await requireUser();
   if (!user) return jsonError(t.notAuthenticated, 401);
+  const denied = await requireAccess("element_create");
+  if (denied) return denied;
 
   // Requiring JSON forces a CORS preflight for cross-site callers.
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {

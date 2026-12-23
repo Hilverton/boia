@@ -1,5 +1,8 @@
 "use client";
 
+import { BillingLateNotice } from "@/components/billing/BillingLateNotice";
+import { useBilling } from "@/components/billing/BillingProvider";
+import { billingErrorText } from "@/components/billing/billing-state";
 import { LocaleSwitcher } from "@/components/LocaleSwitcher";
 import { CreateElementModal } from "@/components/CreateElementModal";
 import {
@@ -109,6 +112,7 @@ async function uploadReferenceAudio(dataUrl: string, failedMessage: string): Pro
 
 export function StudioApp() {
   const t = useMessages(studioAppMessages);
+  const reportBillingDenial = useBilling().reportDenial;
   const locale = useLocale();
   // The section lives in the URL too (/galeria, /elementos, /favoritos, /ajuda).
   const activeTab: NavTab = tabFromPath(usePathname());
@@ -251,6 +255,7 @@ export function StudioApp() {
         error?: unknown;
       } | null;
       if (!response.ok) {
+        reportBillingDenial(data);
         setSkillsError(
           typeof data?.error === "string"
             ? data.error
@@ -264,7 +269,7 @@ export function StudioApp() {
     } finally {
       setSkillsLoading(false);
     }
-  }, [t]);
+  }, [t, reportBillingDenial]);
 
   // The skills list is fetched when the section opens, however it was reached
   // (URL, refresh, history or the sidebar). The fetch is asynchronous, so the
@@ -323,9 +328,11 @@ export function StudioApp() {
       });
       const data = (await response.json().catch(() => null)) as {
         project?: ProjectItem;
+        error?: unknown;
       } | null;
       if (!response.ok || !data?.project) {
-        setGenerateError(t.projectCreateFailed);
+        setGenerateError(billingErrorText(data, t.projectCreateFailed));
+        reportBillingDenial(data);
         return;
       }
       const created = data.project;
@@ -453,6 +460,7 @@ export function StudioApp() {
       } | null;
       if (!response.ok || !data?.project) {
         setGenerateError(data?.error ?? t.projectDuplicateFailed);
+        reportBillingDenial(data);
         return;
       }
       setProjects((prev) => [data.project!, ...prev]);
@@ -525,6 +533,7 @@ export function StudioApp() {
         error?: unknown;
       } | null;
       if (!response.ok || !data?.element) {
+        reportBillingDenial(data);
         return {
           error:
             typeof data?.error === "string"
@@ -606,6 +615,7 @@ export function StudioApp() {
         error?: unknown;
       } | null;
       if (!response.ok || !data?.skill) {
+        reportBillingDenial(data);
         return {
           error:
             typeof data?.error === "string"
@@ -691,6 +701,7 @@ export function StudioApp() {
     } | null;
 
     if (!response.ok || !data || !Array.isArray(data.generations)) {
+      reportBillingDenial(data);
       const base =
         typeof data?.error === "string"
           ? data.error
@@ -796,6 +807,7 @@ export function StudioApp() {
     } | null;
 
     if (!response.ok || !data?.generation) {
+      reportBillingDenial(data);
       const base =
         typeof data?.error === "string"
           ? data.error
@@ -1285,6 +1297,8 @@ export function StudioApp() {
             </div>
           </header>
         )}
+
+        <BillingLateNotice />
 
         {/* Page-level generation / action error banner */}
         {generateError && (

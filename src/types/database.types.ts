@@ -14,6 +14,34 @@ export type Database = {
   }
   public: {
     Tables: {
+      billing_events: {
+        Row: {
+          event_key: string
+          event_type: string
+          id: number
+          order_id: string | null
+          received_at: string
+          subscription_key: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          event_key: string
+          event_type: string
+          id?: never
+          order_id?: string | null
+          received_at?: string
+          subscription_key?: string | null
+        }
+        Update: {
+          event_key?: string
+          event_type?: string
+          id?: never
+          order_id?: string | null
+          received_at?: string
+          subscription_key?: string | null
+        }
+        Relationships: []
+      }
       element_images: {
         Row: {
           created_at: string
@@ -509,6 +537,49 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      subscriptions: {
+        Row: {
+          access_until: string | null
+          created_at: string
+          email: string | null
+          id: string
+          order_id: string | null
+          plan: string | null
+          revoked_order_ids: string[]
+          status: string
+          subscription_key: string
+          updated_at: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          access_until?: string | null
+          created_at?: string
+          email?: string | null
+          id?: string
+          order_id?: string | null
+          plan?: string | null
+          revoked_order_ids?: string[]
+          status: string
+          subscription_key: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          access_until?: string | null
+          created_at?: string
+          email?: string | null
+          id?: string
+          order_id?: string | null
+          plan?: string | null
+          revoked_order_ids?: string[]
+          status?: string
+          subscription_key?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: []
       }
       uploads: {
         Row: {

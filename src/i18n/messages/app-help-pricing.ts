@@ -13,7 +13,7 @@ const ptBR = {
     },
     {
       title: "Coloque créditos na Runware",
-      text: "O saldo fica na sua conta Runware. O Palette Studio não vende créditos nem cobra mensalidade.",
+      text: "O saldo fica na sua conta Runware. O Palette Studio não vende créditos: você paga uma assinatura mensal (Essencial R$ 20, Completo R$ 50), e a geração é cobrada direto na sua conta Runware.",
     },
     {
       title: "Conecte a chave",
@@ -86,7 +86,7 @@ export const helpPricingMessages = defineMessages(ptBR, {
       },
       {
         title: "Add credits to Runware",
-        text: "The balance stays in your Runware account. Palette Studio doesn't sell credits or charge a subscription.",
+        text: "The balance stays in your Runware account. Palette Studio doesn't sell credits: you pay a monthly subscription (Essential R$ 20, Complete R$ 50), and generations are charged straight to your Runware account.",
       },
       {
         title: "Connect the key",
@@ -157,7 +157,7 @@ export const helpPricingMessages = defineMessages(ptBR, {
       },
       {
         title: "Añade créditos en Runware",
-        text: "El saldo se queda en tu cuenta de Runware. Palette Studio no vende créditos ni cobra suscripción.",
+        text: "El saldo se queda en tu cuenta de Runware. Palette Studio no vende créditos: pagas una suscripción mensual (Esencial R$ 20, Completo R$ 50), y las generaciones se cobran directamente en tu cuenta de Runware.",
       },
       {
         title: "Conecta la clave",

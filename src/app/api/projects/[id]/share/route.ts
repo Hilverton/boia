@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import * as z from "zod";
 
-import { requireUser } from "@/lib/dal";
+import { requireAccess, requireUser } from "@/lib/dal";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/safe-log";
 import { getMessages } from "@/i18n/server";
@@ -71,6 +71,8 @@ export async function POST(
   const t = await getMessages(apiShareMessages);
   const user = await requireUser();
   if (!user) return jsonError(t.notAuthenticated, 401);
+  const denied = await requireAccess("share");
+  if (denied) return denied;
 
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
     return jsonError(t.invalidData, 415);

@@ -7,7 +7,7 @@ import {
   toProjectItem,
   type ProjectSummaryRow,
 } from "@/lib/generations";
-import { requireUser } from "@/lib/dal";
+import { requireAccess, requireUser } from "@/lib/dal";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/safe-log";
 import { getMessages } from "@/i18n/server";
@@ -96,6 +96,8 @@ export async function POST(request: Request) {
   const t = await getMessages(apiProjectsMessages);
   const user = await requireUser();
   if (!user) return jsonError(t.notAuthenticated, 401);
+  const denied = await requireAccess("project_create");
+  if (denied) return denied;
 
   // Requiring JSON forces a CORS preflight for cross-site callers.
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { requireUser } from "@/lib/dal";
+import { requireAccess, requireUser } from "@/lib/dal";
 import {
   parseDataUrl,
   prepareImages,
@@ -42,6 +42,8 @@ export async function GET() {
   const t = await getMessages(apiSkillsMessages);
   const user = await requireUser();
   if (!user) return jsonError(t.notAuthenticated, 401);
+  const denied = await requireAccess("skill_read");
+  if (denied) return denied;
 
   try {
     const admin = createAdminClient();
@@ -86,6 +88,8 @@ export async function POST(request: Request) {
   const locale = await getLocale();
   const user = await requireUser();
   if (!user) return jsonError(t.notAuthenticated, 401);
+  const denied = await requireAccess("skill_write");
+  if (denied) return denied;
 
   // Requiring JSON forces a CORS preflight for cross-site callers.
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {

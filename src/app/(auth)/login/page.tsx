@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { LoginForm } from "@/components/auth/LoginForm";
+import { loginNotice } from "@/lib/auth-confirm";
 import { authLoginMessages } from "@/i18n/messages/app-auth-login";
 import { getMessages } from "@/i18n/server";
 
@@ -10,6 +11,11 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t.pageTitle };
 }
 
-export default function LoginPage() {
-  return <LoginForm />;
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ notice?: string | string[] }>;
+}) {
+  const { notice } = await searchParams;
+  return <LoginForm notice={loginNotice(notice)} />;
 }

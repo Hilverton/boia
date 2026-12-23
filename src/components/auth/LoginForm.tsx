@@ -7,11 +7,12 @@ import { login } from "@/actions/auth";
 import { useMessages } from "@/i18n/client";
 import { authLoginMessages } from "@/i18n/messages/app-auth-login";
 import type { AuthFormState } from "@/lib/validation";
+import { CONFIRM_FAILED_NOTICE } from "@/lib/auth-confirm";
 
 const inputClass =
   "w-full rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3.5 py-2.5 text-sm text-[#EDEDED] placeholder:text-[#666666] focus:border-[#3ECF8E] focus:outline-none";
 
-export function LoginForm() {
+export function LoginForm({ notice = null }: { notice?: typeof CONFIRM_FAILED_NOTICE | null }) {
   const t = useMessages(authLoginMessages);
   const [state, formAction, isPending] = useActionState<AuthFormState, FormData>(
     login,
@@ -88,6 +89,15 @@ export function LoginForm() {
             </p>
           )}
         </div>
+
+        {notice === CONFIRM_FAILED_NOTICE && !state.error && (
+          <div
+            role="alert"
+            className="rounded-xl border border-[#F97066]/40 bg-[#F97066]/10 px-3.5 py-2.5 text-xs text-[#F97066]"
+          >
+            {t.confirmFailed}
+          </div>
+        )}
 
         {state.error && (
           <div

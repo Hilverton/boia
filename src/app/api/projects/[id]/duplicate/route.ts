@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import * as z from "zod";
 
-import { requireUser } from "@/lib/dal";
+import { requireAccess, requireUser } from "@/lib/dal";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/safe-log";
 import { getMessages } from "@/i18n/server";
@@ -31,6 +31,8 @@ export async function POST(
   const t = await getMessages(apiProjectsMessages);
   const user = await requireUser();
   if (!user) return jsonError(t.notAuthenticated, 401);
+  const denied = await requireAccess("project_create");
+  if (denied) return denied;
 
   const { id } = await ctx.params;
   if (!z.uuid().safeParse(id).success) return jsonError(t.invalidProject, 400);
