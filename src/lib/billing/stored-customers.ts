@@ -36,3 +36,20 @@ export async function readStoredSubscriptions(
     )
     .map((row) => ({ subscriptionKey: row.subscription_key, customerId: row.customer_id }));
 }
+
+/**
+ * Faturas estornadas (revoked_order_ids) de todas as linhas do usuário, manuais incluídas. Não tem
+ * o teto de 5: a lista é de faturas, não de assinaturas consultadas no Stripe.
+ */
+export async function readRevokedInvoiceIds(
+  client: ReturnType<typeof createAdminClient>,
+  userId: string,
+): Promise<string[]> {
+  const { data, error } = await client
+    .from("subscriptions")
+    .select("revoked_order_ids")
+    .eq("user_id", userId);
+  if (error) throw error;
+
+  return [...new Set(data.flatMap((row) => row.revoked_order_ids))];
+}

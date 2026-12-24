@@ -5,6 +5,8 @@
 import Stripe from "stripe";
 
 import type { CheckoutPort, CustomerRef } from "./checkout-flow.ts";
+import type { BillingInvoicesPort, InvoiceRecord } from "./invoice-history.ts";
+import { INVOICE_HISTORY_LIMIT } from "./invoice-history.ts";
 import type { PlanIds } from "./plans.ts";
 import { planIdsFromEnv } from "./plans.ts";
 import type { BillingStripe } from "./subscription.ts";
@@ -115,6 +117,48 @@ export function createStripeCheckoutPort(client: Stripe): CheckoutPort {
     async expireSession(sessionId) {
       await client.checkout.sessions.expire(sessionId);
     },
+  };
+}
+
+/**
+ * Porta de faturas (invoice-history.ts) sobre o cliente. Uma lista por cliente, da mais recente
+ * para a mais antiga. Rascunho não conta no teto; para ao chegar em INVOICE_HISTORY_LIMIT.
+ * Erro da API sobe: quem chama decide.
+ */
+export function createStripeInvoicesPort(client: Stripe): BillingInvoicesPort {
+  return {
+    async listInvoices(customerId) {
+      const found: InvoiceRecord[] = [];
+      for await (const invoice of client.invoices.list({
+        customer: customerId,
+        limit: INVOICE_HISTORY_LIMIT,
+      })) {
+        if (invoice.status === "draft") continue;
+        found.push(invoiceRecordOf(invoice));
+        if (found.length === INVOICE_HISTORY_LIMIT) break;
+      }
+      return found;
+    },
+  };
+}
+
+/** Campos da fatura que o histórico usa. lines.data é a página de linhas embutida na fatura (sem paginar). */
+function invoiceRecordOf(invoice: Stripe.Invoice): InvoiceRecord {
+  return {
+    id: invoice.id,
+    createdAt: invoice.created,
+    currency: invoice.currency,
+    total: invoice.total,
+    status: invoice.status,
+    receiptUrl: invoice.hosted_invoice_url ?? null,
+    pdfUrl: invoice.invoice_pdf ?? null,
+    lines: invoice.lines.data.map((line) => ({
+      amount: line.amount,
+      priceId: idOf(line.pricing?.price_details?.price),
+      proration:
+        line.parent?.invoice_item_details?.proration === true ||
+        line.parent?.subscription_item_details?.proration === true,
+    })),
   };
 }
 

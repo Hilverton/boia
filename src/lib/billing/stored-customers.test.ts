@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { readStoredSubscriptions, STORED_SUBSCRIPTIONS_LIMIT } from "./stored-customers.ts";
+import {
+  readRevokedInvoiceIds,
+  readStoredSubscriptions,
+  STORED_SUBSCRIPTIONS_LIMIT,
+} from "./stored-customers.ts";
 
 type Row = { subscription_key: string; customer_id: string | null; updated_at: string };
 type Step = [string, unknown[]];
@@ -88,4 +92,47 @@ test("assinaturas salvas: erro do banco sobe para quem chama", async () => {
   const { client } = fakeClient([], new Error("db down"));
 
   await assert.rejects(readStoredSubscriptions(client, "user-1"), /db down/);
+});
+
+/** Cadeia falsa para a leitura de revogadas: termina em eq, como a consulta real. */
+function fakeRevokedClient(rows: { revoked_order_ids: string[] }[], error: Error | null = null) {
+  const steps: Step[] = [];
+  const chain = {
+    from(table: string) {
+      steps.push(["from", [table]]);
+      return chain;
+    },
+    select(columns: string) {
+      steps.push(["select", [columns]]);
+      return chain;
+    },
+    eq(column: string, value: unknown) {
+      steps.push(["eq", [column, value]]);
+      return Promise.resolve({ data: error ? null : rows, error });
+    },
+  };
+  return { client: chain as unknown as Parameters<typeof readRevokedInvoiceIds>[0], steps };
+}
+
+test("faturas revogadas: lê revoked_order_ids só das linhas do próprio usuário, sem teto", async () => {
+  const { client, steps } = fakeRevokedClient([
+    { revoked_order_ids: ["in_1"] },
+    { revoked_order_ids: [] },
+    { revoked_order_ids: ["in_1", "in_2"] },
+  ]);
+
+  const result = await readRevokedInvoiceIds(client, "user-1");
+
+  assert.deepEqual(result, ["in_1", "in_2"]);
+  assert.deepEqual(steps, [
+    ["from", ["subscriptions"]],
+    ["select", ["revoked_order_ids"]],
+    ["eq", ["user_id", "user-1"]],
+  ]);
+});
+
+test("faturas revogadas: erro do banco sobe para quem chama", async () => {
+  const { client } = fakeRevokedClient([], new Error("db down"));
+
+  await assert.rejects(readRevokedInvoiceIds(client, "user-1"), /db down/);
 });
