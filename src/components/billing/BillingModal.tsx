@@ -9,6 +9,10 @@ import { billingMessages } from "@/i18n/messages/app-billing";
 
 const PLANS: readonly BillingPlan[] = ["essencial", "completo"];
 
+// A Kiwify não tem API de assinaturas: o comprador cancela pelo link do e-mail dela.
+const CANCEL_HELP_URL =
+  "https://ajuda.kiwify.com.br/pt-br/article/como-cancelar-a-assinatura-do-produto-que-comprei-19d0my1/";
+
 function PlanCard({
   plan,
   status,
@@ -50,14 +54,24 @@ function PlanCard({
           </li>
         ))}
       </ul>
-      {link !== null ? (
-        <a
-          href={link}
-          aria-label={`${t.subscribe}: ${name}`}
-          className="mt-auto flex w-full items-center justify-center rounded-xl bg-[#3ECF8E] py-2.5 text-sm font-semibold text-[#1C1C1C] transition-colors hover:bg-[#24B47E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3ECF8E]"
-        >
-          {t.subscribe}
-        </a>
+      {link !== null && !isCurrent ? (
+        <div className="mt-auto flex flex-col gap-2">
+          {status?.plan ? (
+            <p id={`billing-switch-${plan}`} className="text-xs text-amber-200">
+              {t.switchWarning(t.planNames[status.plan])}
+            </p>
+          ) : null}
+          <a
+            href={link}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${t.subscribe}: ${name} (${t.newTab})`}
+            aria-describedby={status?.plan ? `billing-switch-${plan}` : undefined}
+            className="flex w-full items-center justify-center rounded-xl bg-[#3ECF8E] py-2.5 text-sm font-semibold text-[#1C1C1C] transition-colors hover:bg-[#24B47E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3ECF8E]"
+          >
+            {t.subscribe}
+          </a>
+        </div>
       ) : null}
     </article>
   );
@@ -115,6 +129,24 @@ export function BillingModal({
         {hasCheckout ? null : (
           <p className="text-xs text-[#8F8F8F]">{t.noCheckout}</p>
         )}
+
+        {status?.plan || status?.late ? (
+          <section aria-labelledby="billing-cancel-title" className="border-t border-[#3A3A3A] pt-4 text-xs">
+            <h3 id="billing-cancel-title" className="font-semibold text-[#EDEDED]">
+              {t.cancelTitle}
+            </h3>
+            <p className="mt-1 text-[#B5B5B5]">{t.cancelBody}</p>
+            <a
+              href={CANCEL_HELP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`${t.cancelHelp} (${t.newTab})`}
+              className="mt-2 inline-block font-semibold text-[#3ECF8E] underline underline-offset-2 hover:text-[#24B47E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3ECF8E]"
+            >
+              {t.cancelHelp}
+            </a>
+          </section>
+        ) : null}
       </DialogContent>
     </Dialog>
   );

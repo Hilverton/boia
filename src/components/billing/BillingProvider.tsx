@@ -33,7 +33,10 @@ export function BillingProvider({ children }: { children: React.ReactNode }) {
       }
     };
     void load();
+    // O checkout abre em outra aba: ao voltar para esta, relê o estado.
+    window.addEventListener("focus", load);
     return () => {
+      window.removeEventListener("focus", load);
       cancelled = true;
     };
   }, []);
