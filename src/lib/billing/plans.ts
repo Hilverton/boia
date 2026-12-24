@@ -16,25 +16,45 @@ export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 /** Estados que cortam o acesso na hora e nunca são reativados pelo webhook. */
 export const REVOKED_STATUSES: readonly SubscriptionStatus[] = ["refunded", "chargeback"];
 
-export type PlanIds = Partial<Record<PlanKey, string>>;
+/**
+ * Plano de teste (R$ 5 na Kiwify). Não é um PlanKey: só existe como opção de checkout
+ * e como segundo id da Kiwify que concede o acesso do essencial, e só fora de produção.
+ */
+export const TEST_PLAN = "teste";
 
-/** Lê KIWIFY_PLAN_ID_ESSENCIAL e KIWIFY_PLAN_ID_COMPLETO. Vazio conta como ausente. */
+export type PlanIds = Partial<Record<PlanKey | typeof TEST_PLAN, string>>;
+
+/** O plano de teste vale em qualquer NODE_ENV que não seja "production" (ausente conta como fora). */
+export function testPlanEnabled(env: Record<string, string | undefined>): boolean {
+  return env.NODE_ENV !== "production";
+}
+
+/**
+ * Lê KIWIFY_PLAN_ID_ESSENCIAL e KIWIFY_PLAN_ID_COMPLETO, e KIWIFY_PLAN_ID_TESTE fora de
+ * produção. Vazio conta como ausente.
+ */
 export function planIdsFromEnv(env: Record<string, string | undefined>): PlanIds {
   const ids: PlanIds = {};
   const essencial = env.KIWIFY_PLAN_ID_ESSENCIAL?.trim();
   const completo = env.KIWIFY_PLAN_ID_COMPLETO?.trim();
   if (essencial) ids.essencial = essencial;
   if (completo) ids.completo = completo;
+  if (testPlanEnabled(env)) {
+    const teste = env.KIWIFY_PLAN_ID_TESTE?.trim();
+    if (teste) ids[TEST_PLAN] = teste;
+  }
   return ids;
 }
 
-/** Plano pelo id da Kiwify. Id ausente, vazio ou desconhecido devolve null. */
+/** Plano pelo id da Kiwify. Id ausente, vazio ou desconhecido devolve null. O id de teste vira essencial. */
 export function resolvePlan(planId: string | null | undefined, ids: PlanIds): PlanKey | null {
   if (!planId) return null;
   for (const key of PLAN_KEYS) {
     const configured = ids[key];
     if (configured && configured === planId) return key;
   }
+  const teste = ids[TEST_PLAN];
+  if (teste && teste === planId) return "essencial";
   return null;
 }
 

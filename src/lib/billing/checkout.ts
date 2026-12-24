@@ -1,12 +1,16 @@
 // URL de checkout da Kiwify para cada plano (função pura). A URL base vem do ambiente
-// (KIWIFY_CHECKOUT_URL_ESSENCIAL / KIWIFY_CHECKOUT_URL_COMPLETO); aqui só anexamos
-// e-mail, nome e sck (id do usuário, para o webhook casar a compra com a conta).
+// (KIWIFY_CHECKOUT_URL_ESSENCIAL / KIWIFY_CHECKOUT_URL_COMPLETO / KIWIFY_CHECKOUT_URL_TESTE);
+// aqui só anexamos e-mail, nome e sck (id do usuário, para o webhook casar a compra com a conta).
+// A opção "teste" não existe fora de produção: em produção devolve null.
 
-import type { PlanKey } from "./plans.ts";
+import { TEST_PLAN, testPlanEnabled, type PlanKey } from "./plans.ts";
 
-export const CHECKOUT_ENV: Record<PlanKey, string> = {
+export type CheckoutOption = PlanKey | typeof TEST_PLAN;
+
+export const CHECKOUT_ENV: Record<CheckoutOption, string> = {
   essencial: "KIWIFY_CHECKOUT_URL_ESSENCIAL",
   completo: "KIWIFY_CHECKOUT_URL_COMPLETO",
+  [TEST_PLAN]: "KIWIFY_CHECKOUT_URL_TESTE",
 };
 
 export type CheckoutBuyer = {
@@ -15,12 +19,16 @@ export type CheckoutBuyer = {
   name?: string | null;
 };
 
-/** URL de compra do plano, ou null se a variável estiver ausente, vazia, inválida ou não for https. */
+/**
+ * URL de compra do plano, ou null se a variável estiver ausente, vazia, inválida ou não for https.
+ * A opção "teste" devolve null em produção, mesmo com a variável preenchida.
+ */
 export function checkoutUrl(
-  plan: PlanKey,
+  plan: CheckoutOption,
   buyer: CheckoutBuyer,
   env: Record<string, string | undefined>,
 ): string | null {
+  if (plan === TEST_PLAN && !testPlanEnabled(env)) return null;
   const raw = env[CHECKOUT_ENV[plan]]?.trim();
   if (!raw) return null;
 

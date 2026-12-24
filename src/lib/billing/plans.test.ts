@@ -37,6 +37,50 @@ test("plans: sem o id configurado, nenhum plano casa", () => {
   assert.equal(resolvePlan("", {}), null);
 });
 
+test("plans: id de teste resolve para essencial fora de produção (development, test e NODE_ENV ausente)", () => {
+  for (const env of [
+    { NODE_ENV: "development", KIWIFY_PLAN_ID_TESTE: " t-1 " },
+    { NODE_ENV: "test", KIWIFY_PLAN_ID_TESTE: "t-1" },
+    { KIWIFY_PLAN_ID_TESTE: "t-1" },
+  ]) {
+    const ids = planIdsFromEnv(env);
+    assert.deepEqual(ids, { teste: "t-1" }, JSON.stringify(env));
+    assert.equal(resolvePlan("t-1", ids), "essencial", JSON.stringify(env));
+    assert.equal(resolvePlan("teste", ids), null, JSON.stringify(env));
+  }
+});
+
+test("plans: id de teste é ignorado em produção (os ids do webhook saem daqui)", () => {
+  const ids = planIdsFromEnv({ NODE_ENV: "production", KIWIFY_PLAN_ID_TESTE: "t-1" });
+  assert.deepEqual(ids, {});
+  assert.equal(resolvePlan("t-1", ids), null);
+});
+
+test("plans: KIWIFY_PLAN_ID_ESSENCIAL continua valendo com o id de teste configurado", () => {
+  const ids = planIdsFromEnv({
+    NODE_ENV: "development",
+    KIWIFY_PLAN_ID_ESSENCIAL: "e-1",
+    KIWIFY_PLAN_ID_COMPLETO: "c-1",
+    KIWIFY_PLAN_ID_TESTE: "t-1",
+  });
+  assert.equal(resolvePlan("e-1", ids), "essencial");
+  assert.equal(resolvePlan("t-1", ids), "essencial");
+  assert.equal(resolvePlan("c-1", ids), "completo");
+  assert.equal(resolvePlan("t-2", ids), null);
+
+  const prod = planIdsFromEnv({
+    NODE_ENV: "production",
+    KIWIFY_PLAN_ID_ESSENCIAL: "e-1",
+    KIWIFY_PLAN_ID_TESTE: "t-1",
+  });
+  assert.equal(resolvePlan("e-1", prod), "essencial");
+  assert.equal(resolvePlan("t-1", prod), null);
+});
+
+test("plans: id de teste vazio ou só com espaços conta como ausente", () => {
+  assert.deepEqual(planIdsFromEnv({ NODE_ENV: "development", KIWIFY_PLAN_ID_TESTE: "   " }), {});
+});
+
 test("currentAccess: sem linhas válidas, não há plano", () => {
   assert.deepEqual(currentAccess([], NOW), { plan: null, late: false, accessUntil: null });
   assert.deepEqual(

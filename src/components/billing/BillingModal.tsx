@@ -2,23 +2,25 @@
 
 import { X } from "lucide-react";
 
-import { type BillingPlan, type BillingStatus } from "@/components/billing/billing-state";
+import { type BillingCheckoutOption, type BillingStatus } from "@/components/billing/billing-state";
 import { DialogContent, DialogDescription, DialogPrimitive, DialogTitle, Dialog } from "@/components/ui/dialog";
 import { useMessages } from "@/i18n/client";
 import { billingMessages } from "@/i18n/messages/app-billing";
 
-const PLANS: readonly BillingPlan[] = ["essencial", "completo"];
+const PLANS: readonly BillingCheckoutOption[] = ["essencial", "completo"];
+// O cartão "teste" (R$ 5) só aparece quando o servidor devolve o link; tem as features do essencial.
+const TEST_CARD: BillingCheckoutOption = "teste";
 
 function PlanCard({
   plan,
   status,
 }: {
-  plan: BillingPlan;
+  plan: BillingCheckoutOption;
   status: BillingStatus | null;
 }) {
   const t = useMessages(billingMessages);
   const name = t.planNames[plan];
-  const features = plan === "essencial" ? t.essencialFeatures : t.completoFeatures;
+  const features = plan === "completo" ? t.completoFeatures : t.essencialFeatures;
   const link = status?.checkout[plan] ?? null;
   const isCurrent = status?.plan === plan;
 
@@ -75,7 +77,12 @@ export function BillingModal({
 }) {
   const t = useMessages(billingMessages);
   const hasCheckout =
-    status !== null && (status.checkout.essencial !== null || status.checkout.completo !== null);
+    status !== null &&
+    (status.checkout.essencial !== null ||
+      status.checkout.completo !== null ||
+      status.checkout.teste !== null);
+  const cards: readonly BillingCheckoutOption[] =
+    status !== null && status.checkout.teste !== null ? [...PLANS, TEST_CARD] : PLANS;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -107,7 +114,7 @@ export function BillingModal({
         </p>
 
         <div className="grid gap-3 sm:grid-cols-2">
-          {PLANS.map((plan) => (
+          {cards.map((plan) => (
             <PlanCard key={plan} plan={plan} status={status} />
           ))}
         </div>
