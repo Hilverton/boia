@@ -1,5 +1,5 @@
-// Planos e acesso (funções puras, sem banco). Os ids dos planos vêm do painel
-// da Kiwify por variável de ambiente; um id desconhecido nunca concede acesso.
+// Planos e acesso (funções puras, sem banco). Os ids dos planos são os price ids
+// do Stripe, vindos por variável de ambiente; um price id desconhecido nunca concede acesso.
 
 export const PLAN_KEYS = ["essencial", "completo"] as const;
 export type PlanKey = (typeof PLAN_KEYS)[number];
@@ -18,17 +18,17 @@ export const REVOKED_STATUSES: readonly SubscriptionStatus[] = ["refunded", "cha
 
 export type PlanIds = Partial<Record<PlanKey, string>>;
 
-/** Lê KIWIFY_PLAN_ID_ESSENCIAL e KIWIFY_PLAN_ID_COMPLETO. Vazio conta como ausente. */
+/** Lê STRIPE_PRICE_ESSENCIAL e STRIPE_PRICE_COMPLETO. Vazio conta como ausente. */
 export function planIdsFromEnv(env: Record<string, string | undefined>): PlanIds {
   const ids: PlanIds = {};
-  const essencial = env.KIWIFY_PLAN_ID_ESSENCIAL?.trim();
-  const completo = env.KIWIFY_PLAN_ID_COMPLETO?.trim();
+  const essencial = env.STRIPE_PRICE_ESSENCIAL?.trim();
+  const completo = env.STRIPE_PRICE_COMPLETO?.trim();
   if (essencial) ids.essencial = essencial;
   if (completo) ids.completo = completo;
   return ids;
 }
 
-/** Plano pelo id da Kiwify. Id ausente, vazio ou desconhecido devolve null. */
+/** Plano pelo price id do Stripe. Id ausente, vazio ou desconhecido devolve null. */
 export function resolvePlan(planId: string | null | undefined, ids: PlanIds): PlanKey | null {
   if (!planId) return null;
   for (const key of PLAN_KEYS) {

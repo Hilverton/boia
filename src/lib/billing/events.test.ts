@@ -1,190 +1,85 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parseWebhookBody, readLimitedBody } from "./events.ts";
+import type Stripe from "stripe";
 
-const enc = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
+import { toBillingTask } from "./events.ts";
 
-const SUB_ID = "5f6e7d8c-0000-4000-8000-000000000001";
+/** Evento como o SDK entrega (só os campos que o billing lê). */
+function event(type: string, object: unknown): Stripe.Event {
+  return { id: "evt_1", object: "event", type, data: { object } } as unknown as Stripe.Event;
+}
 
-test("events: order_approved do vetor oficial gera a chave order_id:tipo", () => {
-  const event = parseWebhookBody(
-    enc({
-      order_id: "9b1c2d3e-0000-4000-8000-000000000001",
-      order_status: "paid",
-      webhook_event_type: "order_approved",
-    }),
+test("checkout.session.completed: assinatura por id ou objeto expandido; sem assinatura não faz nada", () => {
+  assert.deepEqual(
+    toBillingTask(event("checkout.session.completed", { subscription: "sub_1" })),
+    { kind: "subscription", subscriptionId: "sub_1", action: { type: "sync" }, invoiceId: null },
   );
-  assert.ok(event);
-  assert.equal(
-    event.eventKey,
-    "9b1c2d3e-0000-4000-8000-000000000001:order_approved",
+  assert.deepEqual(
+    toBillingTask(event("checkout.session.completed", { subscription: { id: "sub_2" } })),
+    { kind: "subscription", subscriptionId: "sub_2", action: { type: "sync" }, invoiceId: null },
   );
-  assert.equal(event.subscriptionKey, "9b1c2d3e-0000-4000-8000-000000000001");
-  assert.equal(event.hasSubscription, false);
-  assert.equal(event.planId, null);
+  assert.deepEqual(toBillingTask(event("checkout.session.completed", { subscription: null })), { kind: "none" });
 });
 
-test("events: renovação com Subscription traz plano, acesso, e-mail e sck", () => {
-  const event = parseWebhookBody(
-    enc({
-      order_id: "9b1c2d3e-0000-4000-8000-000000000002",
-      order_status: "paid",
-      webhook_event_type: "subscription_renewed",
-      subscription_id: SUB_ID,
-      Customer: { email: "  Ana@Example.COM ", cpf: "00000000000", mobile: "+5511999999999" },
-      TrackingParameters: { sck: " 11111111-2222-4333-8444-555555555555 " },
-      Subscription: {
-        id: SUB_ID,
-        status: "active",
-        plan: { id: "plano-completo", name: "Completo", frequency: "monthly", qty_charges: 0 },
-        customer_access: { has_access: true, active_period: true, access_until: "2027-01-20T03:00:00.000Z" },
-      },
-    }),
-  );
-  assert.ok(event);
-  assert.equal(event.eventKey, "9b1c2d3e-0000-4000-8000-000000000002:subscription_renewed");
-  assert.equal(event.subscriptionKey, SUB_ID);
-  assert.equal(event.hasSubscription, true);
-  assert.equal(event.planId, "plano-completo");
-  assert.equal(event.accessUntil, "2027-01-20T03:00:00.000Z");
-  assert.equal(event.email, "ana@example.com");
-  assert.equal(event.sck, "11111111-2222-4333-8444-555555555555");
-});
-
-test("events: sem customer_access, a data de acesso vem de next_payment", () => {
-  const event = parseWebhookBody(
-    enc({
-      order_id: "o-1",
-      order_status: "refused",
-      webhook_event_type: "subscription_late",
-      subscription_id: SUB_ID,
-      Subscription: { id: SUB_ID, status: "waiting_payment", next_payment: "2026-12-30T03:00:00.000Z" },
-    }),
-  );
-  assert.ok(event);
-  assert.equal(event.accessUntil, "2026-12-30T03:00:00.000Z");
-});
-
-test("events: subscriptionKey cai para Subscription.id e depois para order_id", () => {
-  const viaSubscription = parseWebhookBody(
-    enc({
-      order_id: "o-2",
-      webhook_event_type: "subscription_canceled",
-      Subscription: { id: SUB_ID, status: "canceled" },
-    }),
-  );
-  assert.equal(viaSubscription?.subscriptionKey, SUB_ID);
-
-  const viaOrder = parseWebhookBody(
-    enc({ order_id: "o-3", webhook_event_type: "order_refunded" }),
-  );
-  assert.equal(viaOrder?.subscriptionKey, "o-3");
-});
-
-test("events: troca de plano usa plan_change.id:status e o plano novo", () => {
-  const event = parseWebhookBody(
-    enc({
-      order_id: null,
-      webhook_event_type: "subscription_plan_changed",
-      subscription_id: SUB_ID,
-      plan_change: { id: "pc-1", status: "applied", new_plan: { id: "plano-completo" } },
-      Subscription: { id: SUB_ID, status: "active", plan: { id: "plano-completo" } },
-    }),
-  );
-  assert.ok(event);
-  assert.equal(event.eventKey, "pc-1:applied");
-  assert.equal(event.orderId, null);
-  assert.equal(event.planId, "plano-completo");
-  assert.equal(event.planChangeStatus, "applied");
-});
-
-test("events: chargeback e estorno geram a chave de pedido", () => {
-  const chargeback = parseWebhookBody(
-    enc({ order_id: "o-9", order_status: "chargedback", webhook_event_type: "chargeback" }),
-  );
-  assert.equal(chargeback?.eventKey, "o-9:chargeback");
-});
-
-test("events: entrada inválida devolve null (JSON, UTF-8, formato e chave)", () => {
-  const cases: Uint8Array[] = [
-    new TextEncoder().encode("{não é json"),
-    new Uint8Array([0x7b, 0xff, 0x7d]), // UTF-8 inválido dentro de um objeto
-    enc([1, 2, 3]),
-    enc("texto"),
-    enc({ order_id: "o-1" }), // sem webhook_event_type
-    enc({ webhook_event_type: "order_approved" }), // sem order_id
-    enc({ webhook_event_type: "subscription_plan_changed", order_id: null }), // sem plan_change
-    enc({ order_id: "", webhook_event_type: "order_approved" }),
-  ];
-  for (const raw of cases) {
-    assert.equal(parseWebhookBody(raw), null);
+test("customer.subscription.created|updated|deleted: sincroniza a assinatura do próprio objeto", () => {
+  for (const type of ["customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"]) {
+    assert.deepEqual(
+      toBillingTask(event(type, { id: "sub_1", status: "active" })),
+      { kind: "subscription", subscriptionId: "sub_1", action: { type: "sync" }, invoiceId: null },
+      type,
+    );
   }
 });
 
-test("events: campos desconhecidos do payload são ignorados", () => {
-  const event = parseWebhookBody(
-    enc({
-      order_id: "o-4",
-      webhook_event_type: "order_approved",
-      Commissions: { my_commission: 2151 },
-      anything: { deep: true },
-    }),
-  );
-  assert.equal(event?.eventKey, "o-4:order_approved");
+test("invoice.paid: usa a fatura paga e a assinatura de invoice.parent", () => {
+  const invoice = { id: "in_2", parent: { type: "subscription_details", subscription_details: { subscription: "sub_1" } } };
+  assert.deepEqual(toBillingTask(event("invoice.paid", invoice)), {
+    kind: "subscription",
+    subscriptionId: "sub_1",
+    action: { type: "paid", invoiceId: "in_2" },
+    invoiceId: "in_2",
+  });
 });
 
-test("readLimitedBody: corpo dentro do limite é devolvido inteiro", async () => {
-  const request = new Request("https://example.test/hook", {
-    method: "POST",
-    body: "abcdef",
-  });
-  const body = await readLimitedBody(request, 6);
-  assert.ok(body);
-  assert.equal(new TextDecoder().decode(body), "abcdef");
+test("invoice.paid sem assinatura (fatura avulsa) não faz nada", () => {
+  assert.deepEqual(toBillingTask(event("invoice.paid", { id: "in_3", parent: null })), { kind: "none" });
 });
 
-test("readLimitedBody: Content-Length acima do limite recusa sem ler", async () => {
-  const request = new Request("https://example.test/hook", {
-    method: "POST",
-    headers: { "content-length": "100" },
-    body: "x".repeat(100),
+test("invoice.payment_failed: sincroniza a assinatura com a fatura da falha", () => {
+  const invoice = { id: "in_4", parent: { type: "subscription_details", subscription_details: { subscription: "sub_1" } } };
+  assert.deepEqual(toBillingTask(event("invoice.payment_failed", invoice)), {
+    kind: "subscription",
+    subscriptionId: "sub_1",
+    action: { type: "sync" },
+    invoiceId: "in_4",
   });
-  assert.equal(await readLimitedBody(request, 10), null);
 });
 
-test("readLimitedBody: corpo em stream acima do limite é recusado ao passar do limite", async () => {
-  const chunk = new TextEncoder().encode("x".repeat(8));
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(chunk);
-      controller.enqueue(chunk);
-      controller.enqueue(chunk);
-      controller.close();
-    },
+test("charge.refunded: só estorno total (refunded === true) vira tarefa; parcial é ignorado", () => {
+  assert.deepEqual(toBillingTask(event("charge.refunded", { id: "ch_1", refunded: true })), {
+    kind: "charge",
+    chargeId: "ch_1",
+    status: "refunded",
   });
-  // Sem Content-Length: o limite só aparece ao somar os pedaços.
-  const request = new Request("https://example.test/hook", {
-    method: "POST",
-    body: stream,
-    duplex: "half",
-  } as RequestInit);
-  assert.equal(await readLimitedBody(request, 20), null);
+  assert.deepEqual(toBillingTask(event("charge.refunded", { id: "ch_1", refunded: false })), { kind: "none" });
 });
 
-test("readLimitedBody: corpo de exatamente o limite passa", async () => {
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(new TextEncoder().encode("abcd"));
-      controller.close();
-    },
+test("charge.dispute.created: a cobrança da disputa, por id ou objeto expandido, vira chargeback", () => {
+  assert.deepEqual(toBillingTask(event("charge.dispute.created", { id: "dp_1", charge: "ch_1" })), {
+    kind: "charge",
+    chargeId: "ch_1",
+    status: "chargeback",
   });
-  const request = new Request("https://example.test/hook", {
-    method: "POST",
-    body: stream,
-    duplex: "half",
-  } as RequestInit);
-  const body = await readLimitedBody(request, 4);
-  assert.ok(body);
-  assert.equal(body.byteLength, 4);
+  assert.deepEqual(toBillingTask(event("charge.dispute.created", { id: "dp_1", charge: { id: "ch_2" } })), {
+    kind: "charge",
+    chargeId: "ch_2",
+    status: "chargeback",
+  });
+});
+
+test("tipos não tratados devolvem null, inclusive os que o Stripe envia e o billing ignora", () => {
+  for (const type of ["payment_intent.succeeded", "invoice.created", "charge.succeeded", "customer.updated"]) {
+    assert.equal(toBillingTask(event(type, {})), null, type);
+  }
 });

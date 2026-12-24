@@ -1,30 +1,68 @@
 "use client";
 
+import { useCallback, useRef, useState } from "react";
 import { X } from "lucide-react";
 
-import { type BillingPlan, type BillingStatus } from "@/components/billing/billing-state";
+import { openBillingPage, postBilling, type BillingResponse } from "@/components/billing/billing-actions";
+import { canSubscribe, type BillingPlan, type BillingStatus } from "@/components/billing/billing-state";
 import { DialogContent, DialogDescription, DialogPrimitive, DialogTitle, Dialog } from "@/components/ui/dialog";
 import { useMessages } from "@/i18n/client";
 import { billingMessages } from "@/i18n/messages/app-billing";
 
 const PLANS: readonly BillingPlan[] = ["essencial", "completo"];
 
-// A Kiwify não tem API de assinaturas: o comprador cancela pelo link do e-mail dela.
-const CANCEL_HELP_URL =
-  "https://ajuda.kiwify.com.br/pt-br/article/como-cancelar-a-assinatura-do-produto-que-comprei-19d0my1/";
+const checkoutRequest = (plan: BillingPlan) => () => postBilling("/api/billing/checkout", { plan });
+const portalRequest = () => postBilling("/api/billing/portal");
+
+/** Um pedido de checkout ou de portal por vez: enquanto roda, os botões ficam desabilitados. */
+function useBillingPage() {
+  const t = useMessages(billingMessages);
+  const inFlight = useRef(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = useCallback(
+    async (send: () => Promise<BillingResponse>) => {
+      if (inFlight.current) return;
+      inFlight.current = true;
+      setPending(true);
+      setError(null);
+      try {
+        setError(
+          await openBillingPage({
+            send,
+            openTab: () => window.open("", "_blank"),
+            assignCurrentTab: (url) => window.location.assign(url),
+            fallbackError: t.requestError,
+          }),
+        );
+      } finally {
+        inFlight.current = false;
+        setPending(false);
+      }
+    },
+    [t.requestError],
+  );
+
+  return { pending, error, run };
+}
 
 function PlanCard({
   plan,
   status,
+  pending,
+  onSubscribe,
 }: {
   plan: BillingPlan;
   status: BillingStatus | null;
+  pending: boolean;
+  onSubscribe: (plan: BillingPlan) => void;
 }) {
   const t = useMessages(billingMessages);
   const name = t.planNames[plan];
   const features = plan === "essencial" ? t.essencialFeatures : t.completoFeatures;
-  const link = status?.checkout[plan] ?? null;
   const isCurrent = status?.plan === plan;
+  const showSubscribe = status !== null && canSubscribe(status, plan);
 
   return (
     <article
@@ -54,30 +92,25 @@ function PlanCard({
           </li>
         ))}
       </ul>
-      {link !== null && !isCurrent ? (
-        <div className="mt-auto flex flex-col gap-2">
-          {status?.plan ? (
-            <p id={`billing-switch-${plan}`} className="text-xs text-amber-200">
-              {t.switchWarning(t.planNames[status.plan])}
-            </p>
-          ) : null}
-          <a
-            href={link}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`${t.subscribe}: ${name} (${t.newTab})`}
-            aria-describedby={status?.plan ? `billing-switch-${plan}` : undefined}
-            className="flex w-full items-center justify-center rounded-xl bg-[#3ECF8E] py-2.5 text-sm font-semibold text-[#1C1C1C] transition-colors hover:bg-[#24B47E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3ECF8E]"
-          >
-            {t.subscribe}
-          </a>
-        </div>
+      {showSubscribe ? (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => onSubscribe(plan)}
+          aria-label={`${t.subscribe}: ${name} (${t.newTab})`}
+          className="mt-auto flex w-full cursor-pointer items-center justify-center rounded-xl bg-[#3ECF8E] py-2.5 text-sm font-semibold text-[#1C1C1C] transition-colors hover:bg-[#24B47E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3ECF8E] disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {t.subscribe}
+        </button>
       ) : null}
     </article>
   );
 }
 
-/** Modal de planos: plano atual, aviso de atraso e os dois planos com link de compra quando houver. */
+/**
+ * Modal de planos: plano atual, aviso de atraso, planos à venda para assinar e, com assinatura
+ * no Stripe, o botão do portal (troca de plano e cancelamento).
+ */
 export function BillingModal({
   open,
   onOpenChange,
@@ -88,8 +121,9 @@ export function BillingModal({
   status: BillingStatus | null;
 }) {
   const t = useMessages(billingMessages);
-  const hasCheckout =
-    status !== null && (status.checkout.essencial !== null || status.checkout.completo !== null);
+  const { pending, error, run } = useBillingPage();
+  const manage = status?.manage === true;
+  const hasCheckout = status !== null && (status.checkout.essencial || status.checkout.completo);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -122,31 +156,43 @@ export function BillingModal({
 
         <div className="grid gap-3 sm:grid-cols-2">
           {PLANS.map((plan) => (
-            <PlanCard key={plan} plan={plan} status={status} />
+            <PlanCard
+              key={plan}
+              plan={plan}
+              status={status}
+              pending={pending}
+              onSubscribe={(chosen) => void run(checkoutRequest(chosen))}
+            />
           ))}
         </div>
 
-        {hasCheckout ? null : (
-          <p className="text-xs text-[#8F8F8F]">{t.noCheckout}</p>
-        )}
+        {error ? (
+          <p role="alert" className="text-xs text-red-300">
+            {error}
+          </p>
+        ) : null}
 
-        {status?.plan || status?.late ? (
-          <section aria-labelledby="billing-cancel-title" className="border-t border-[#3A3A3A] pt-4 text-xs">
-            <h3 id="billing-cancel-title" className="font-semibold text-[#EDEDED]">
-              {t.cancelTitle}
-            </h3>
-            <p className="mt-1 text-[#B5B5B5]">{t.cancelBody}</p>
-            <a
-              href={CANCEL_HELP_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`${t.cancelHelp} (${t.newTab})`}
-              className="mt-2 inline-block font-semibold text-[#3ECF8E] underline underline-offset-2 hover:text-[#24B47E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3ECF8E]"
+        {manage ? (
+          <section className="flex flex-col gap-2 border-t border-[#3A3A3A] pt-4 text-xs">
+            <p id="billing-manage-body" className="text-[#B5B5B5]">
+              {t.manageBody}
+            </p>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => void run(portalRequest)}
+              aria-label={`${t.manageAction} (${t.newTab})`}
+              aria-describedby="billing-manage-body"
+              className="flex w-full cursor-pointer items-center justify-center rounded-xl bg-[#3ECF8E] py-2.5 text-sm font-semibold text-[#1C1C1C] transition-colors hover:bg-[#24B47E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3ECF8E] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {t.cancelHelp}
-            </a>
+              {t.manageAction}
+            </button>
           </section>
         ) : null}
+
+        {manage || hasCheckout ? null : (
+          <p className="text-xs text-[#8F8F8F]">{t.noCheckout}</p>
+        )}
       </DialogContent>
     </Dialog>
   );

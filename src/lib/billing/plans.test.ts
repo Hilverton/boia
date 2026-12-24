@@ -13,10 +13,10 @@ const NOW = new Date("2026-12-22T12:00:00.000Z");
 const FUTURE = "2027-01-20T03:00:00.000Z";
 const PAST = "2026-11-20T03:00:00.000Z";
 
-test("plans: ids vêm do ambiente e vazio conta como ausente", () => {
+test("plans: price ids vêm do ambiente e vazio conta como ausente", () => {
   assert.deepEqual(
-    planIdsFromEnv({ KIWIFY_PLAN_ID_ESSENCIAL: " e-1 ", KIWIFY_PLAN_ID_COMPLETO: "" }),
-    { essencial: "e-1" },
+    planIdsFromEnv({ STRIPE_PRICE_ESSENCIAL: " price_e ", STRIPE_PRICE_COMPLETO: "" }),
+    { essencial: "price_e" },
   );
   assert.deepEqual(planIdsFromEnv({}), {});
 });

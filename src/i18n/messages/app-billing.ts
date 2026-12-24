@@ -27,11 +27,10 @@ const ptBR = {
   lateBody: "O pagamento da sua assinatura está atrasado. Regularize para evitar a perda do acesso.",
   lateAction: "Ver assinatura",
   featuresLabel: "Recursos do plano",
-  switchWarning: (name: string) => `Assinar este plano não cancela o ${name}. Cancele o anterior pelo e-mail da Kiwify para não pagar os dois.`,
   newTab: "abre em nova aba",
-  cancelTitle: "Cancelar plano",
-  cancelBody: "O cancelamento é feito na Kiwify: abra o e-mail \"Pagamento de assinatura aprovado\" e use o botão para gerenciar a assinatura. O acesso continua até o fim do período pago.",
-  cancelHelp: "Ver como cancelar",
+  manageAction: "Gerenciar assinatura",
+  manageBody: "Troca de plano e cancelamento são feitos no portal da assinatura.",
+  requestError: "Não foi possível abrir a página de assinatura. Tente novamente mais tarde.",
 };
 
 export const billingMessages = defineMessages(ptBR, {
@@ -62,11 +61,10 @@ export const billingMessages = defineMessages(ptBR, {
     lateBody: "Your subscription payment is overdue. Settle it to avoid losing access.",
     lateAction: "View subscription",
     featuresLabel: "Plan features",
-    switchWarning: (name: string) => `Subscribing does not cancel ${name}. Cancel it through the Kiwify email to avoid paying for both.`,
     newTab: "opens in a new tab",
-    cancelTitle: "Cancel plan",
-    cancelBody: "You cancel on Kiwify: open the \"Pagamento de assinatura aprovado\" email and use the button to manage your subscription. Access lasts until the end of the paid period.",
-    cancelHelp: "How to cancel (in Portuguese)",
+    manageAction: "Manage subscription",
+    manageBody: "Plan changes and cancellation are done in the subscription portal.",
+    requestError: "Could not open the subscription page. Try again later.",
   },
   "es-ES": {
     title: "Suscripción",
@@ -95,10 +93,9 @@ export const billingMessages = defineMessages(ptBR, {
     lateBody: "El pago de tu suscripción está atrasado. Regularízalo para evitar perder el acceso.",
     lateAction: "Ver suscripción",
     featuresLabel: "Recursos del plan",
-    switchWarning: (name: string) => `Suscribirte a este plan no cancela ${name}. Cancela el anterior desde el correo de Kiwify para no pagar ambos.`,
     newTab: "se abre en una pestaña nueva",
-    cancelTitle: "Cancelar plan",
-    cancelBody: "La cancelación se hace en Kiwify: abre el correo \"Pagamento de assinatura aprovado\" y usa el botón para gestionar la suscripción. El acceso continúa hasta el final del período pagado.",
-    cancelHelp: "Cómo cancelar (en portugués)",
+    manageAction: "Gestionar suscripción",
+    manageBody: "El cambio de plan y la cancelación se hacen en el portal de la suscripción.",
+    requestError: "No se pudo abrir la página de suscripción. Inténtalo más tarde.",
   },
 });

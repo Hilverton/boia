@@ -1,152 +1,100 @@
-// Leitura do webhook da Kiwify: corpo limitado, JSON validado e evento
-// normalizado. Não loga nada: corpo, e-mail, CPF e token não saem daqui.
+// Tradução de um evento do Stripe para a tarefa de billing (função pura, sem rede).
+// O evento só diz QUAL assinatura ou cobrança mexer. O estado vem sempre da API,
+// no processamento (apply.ts), porque a ordem de chegada não é garantida.
+// Nada do corpo, e-mail ou segredo sai daqui.
 
-import * as z from "zod";
+import type Stripe from "stripe";
 
-import { normalizeEmail } from "./plans.ts";
-
-export const WEBHOOK_BODY_LIMIT_BYTES = 256 * 1024;
-
-/** Tipos com efeito no acesso. Os demais são gravados em billing_events e não mudam nada. */
-export const ACCESS_EVENT_TYPES = [
-  "order_approved",
-  "subscription_renewed",
-  "subscription_late",
-  "subscription_canceled",
-  "order_refunded",
-  "chargeback",
-  "subscription_plan_changed",
-] as const;
-
-export type NormalizedEvent = {
-  /** Chave de idempotência: order_id:webhook_event_type, ou plan_change.id:plan_change.status. */
-  eventKey: string;
-  eventType: string;
-  orderId: string | null;
-  /** subscription_id, senão Subscription.id, senão order_id. */
-  subscriptionKey: string;
-  /** Há objeto Subscription no payload. */
-  hasSubscription: boolean;
-  /** Id do plano: plan_change.new_plan.id na troca, senão Subscription.plan.id. */
-  planId: string | null;
-  /** customer_access.access_until, senão next_payment (ISO, UTC). */
-  accessUntil: string | null;
-  /** Customer.email normalizado (minúsculas). */
-  email: string | null;
-  /** TrackingParameters.sck, ainda não validado como usuário. */
-  sck: string | null;
-  planChangeStatus: string | null;
-};
-
-const subscriptionSchema = z.object({
-  id: z.string().nullish(),
-  status: z.string().nullish(),
-  next_payment: z.string().nullish(),
-  customer_access: z.object({ access_until: z.string().nullish() }).nullish(),
-  plan: z.object({ id: z.string().nullish() }).nullish(),
-});
-
-const payloadSchema = z.object({
-  webhook_event_type: z.string().min(1),
-  order_id: z.string().min(1).nullish(),
-  subscription_id: z.string().min(1).nullish(),
-  Subscription: subscriptionSchema.nullish(),
-  Customer: z.object({ email: z.string().nullish() }).nullish(),
-  TrackingParameters: z.object({ sck: z.string().nullish() }).nullish(),
-  plan_change: z
-    .object({
-      id: z.string().min(1),
-      status: z.string().min(1),
-      new_plan: z.object({ id: z.string().nullish() }).nullish(),
-    })
-    .nullish(),
-});
+import { idOf } from "./subscription.ts";
 
 /**
- * Lê o corpo cru até `limit` bytes. Devolve null se passar do limite (o chamador
- * responde 413). Checa Content-Length antes de ler, quando a Kiwify o envia.
+ * O que fazer com a assinatura.
+ *  - sync: lê a assinatura e aplica o mapeamento de status.
+ *  - paid: igual a sync, mas informa a fatura paga; só ela reativa uma linha revogada.
+ *  - revoke: estorno total (refunded) ou chargeback, com a fatura revogada.
  */
-export async function readLimitedBody(request: Request, limit: number): Promise<Uint8Array | null> {
-  const declared = request.headers.get("content-length");
-  if (declared !== null && Number(declared) > limit) return null;
-  if (!request.body) return new Uint8Array(0);
+export type SubscriptionAction =
+  | { type: "sync" }
+  | { type: "paid"; invoiceId: string }
+  | { type: "revoke"; status: "refunded" | "chargeback"; invoiceId: string };
 
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > limit) {
-      await reader.cancel();
-      return null;
+/**
+ * Tarefa de um evento:
+ *  - none: evento tratado sem efeito (estorno parcial, cobrança fora de assinatura, checkout sem assinatura).
+ *  - subscription: a assinatura e a ação.
+ *  - charge: uma cobrança que precisa ser resolvida até a assinatura (estorno total ou disputa).
+ */
+export type BillingTask =
+  | { kind: "none" }
+  | {
+      kind: "subscription";
+      subscriptionId: string;
+      action: SubscriptionAction;
+      /** Fatura ligada ao evento, para billing_events.order_id. */
+      invoiceId: string | null;
     }
-    chunks.push(value);
-  }
-
-  const body = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return body;
-}
+  | { kind: "charge"; chargeId: string; status: "refunded" | "chargeback" };
 
 /**
- * Corpo cru -> evento normalizado. Devolve null para UTF-8 inválido, JSON
- * inválido, formato fora do esperado ou falta de chave de idempotência.
+ * Tarefa do evento, ou null quando o tipo não é tratado (o chamador responde 200
+ * sem gravar nada).
  */
-export function parseWebhookBody(raw: Uint8Array): NormalizedEvent | null {
-  let json: unknown;
-  try {
-    json = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
-  } catch {
-    return null;
+export function toBillingTask(event: Stripe.Event): BillingTask | null {
+  switch (event.type) {
+    case "checkout.session.completed": {
+      const subscriptionId = idOf(event.data.object.subscription);
+      if (subscriptionId === null) return { kind: "none" };
+      return { kind: "subscription", subscriptionId, action: { type: "sync" }, invoiceId: null };
+    }
+
+    case "customer.subscription.created":
+    case "customer.subscription.updated":
+    case "customer.subscription.deleted":
+      return {
+        kind: "subscription",
+        subscriptionId: event.data.object.id,
+        action: { type: "sync" },
+        invoiceId: null,
+      };
+
+    case "invoice.paid": {
+      const invoice = event.data.object;
+      const subscriptionId = idOf(invoice.parent?.subscription_details?.subscription);
+      if (subscriptionId === null) return { kind: "none" };
+      return {
+        kind: "subscription",
+        subscriptionId,
+        action: { type: "paid", invoiceId: invoice.id },
+        invoiceId: invoice.id,
+      };
+    }
+
+    case "invoice.payment_failed": {
+      const invoice = event.data.object;
+      const subscriptionId = idOf(invoice.parent?.subscription_details?.subscription);
+      if (subscriptionId === null) return { kind: "none" };
+      return {
+        kind: "subscription",
+        subscriptionId,
+        action: { type: "sync" },
+        invoiceId: invoice.id,
+      };
+    }
+
+    case "charge.refunded": {
+      // Só estorno total: o campo refunded do payload é true. Parcial não muda acesso.
+      const charge = event.data.object;
+      if (charge.refunded !== true) return { kind: "none" };
+      return { kind: "charge", chargeId: charge.id, status: "refunded" };
+    }
+
+    case "charge.dispute.created": {
+      const chargeId = idOf(event.data.object.charge);
+      if (chargeId === null) return { kind: "none" };
+      return { kind: "charge", chargeId, status: "chargeback" };
+    }
+
+    default:
+      return null;
   }
-
-  const parsed = payloadSchema.safeParse(json);
-  if (!parsed.success) return null;
-  const data = parsed.data;
-
-  const eventType = data.webhook_event_type;
-  const orderId = data.order_id ?? null;
-  const planChange = data.plan_change ?? null;
-
-  let eventKey: string | null;
-  if (eventType === "subscription_plan_changed") {
-    eventKey = planChange ? `${planChange.id}:${planChange.status}` : null;
-  } else {
-    eventKey = orderId ? `${orderId}:${eventType}` : null;
-  }
-
-  const subscription = data.Subscription ?? null;
-  const subscriptionKey =
-    data.subscription_id ?? subscription?.id ?? orderId ?? null;
-
-  if (!eventKey || !subscriptionKey) return null;
-
-  const sck = data.TrackingParameters?.sck?.trim() || null;
-  const planId =
-    planChange?.new_plan?.id ?? subscription?.plan?.id ?? null;
-  const accessUntil =
-    subscription?.customer_access?.access_until ?? subscription?.next_payment ?? null;
-
-  return {
-    eventKey,
-    eventType,
-    orderId,
-    subscriptionKey,
-    hasSubscription: subscription !== null,
-    planId: planId || null,
-    accessUntil: accessUntil || null,
-    email: normalizeEmail(data.Customer?.email),
-    sck,
-    planChangeStatus: planChange?.status ?? null,
-  };
-}
-
-export function isAccessEventType(eventType: string): boolean {
-  return (ACCESS_EVENT_TYPES as readonly string[]).includes(eventType);
 }

@@ -1,840 +1,593 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type Stripe from "stripe";
+
 import {
-  type BillingStore,
   BillingConflictError,
-  GrantGapError,
-  type ProcessDeps,
-  processKiwifyEvent,
+  BillingGrantError,
+  processStripeEvent,
   reduceSubscription,
+  type BillingStore,
   type RecordEventInput,
+  type ReduceContext,
   type SubscriptionRow,
+  type SubscriptionWrite,
 } from "./apply.ts";
-import { parseWebhookBody, type NormalizedEvent } from "./events.ts";
-import { currentAccess } from "./plans.ts";
-import type { SaleLookup } from "./sales.ts";
+import type { SubscriptionAction } from "./events.ts";
+import type { BillingStripe, SubscriptionSnapshot } from "./subscription.ts";
 
-const NOW = new Date("2026-12-22T12:00:00.000Z");
-const U_OLD = "2027-01-20T03:00:00.000Z";
-const U_NEW = "2027-02-20T03:00:00.000Z";
-const U_EARLY = "2026-12-01T03:00:00.000Z";
-const SUB = "5f6e7d8c-0000-4000-8000-000000000001";
-const USER = "11111111-2222-4333-8444-555555555555";
-const PLAN_C = "plano-completo";
-const PLAN_E = "plano-essencial";
-const PLAN_IDS = { essencial: PLAN_E, completo: PLAN_C };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NOW = new Date("2026-06-01T12:00:00.000Z");
+const PLAN_IDS = { essencial: "price_essencial", completo: "price_completo" };
+const USER = "11111111-1111-4111-8111-111111111111";
+const OTHER_USER = "22222222-2222-4222-8222-222222222222";
+const PERIOD_END_SECONDS = Date.parse("2026-07-01T00:00:00.000Z") / 1000;
+const ENDED_SECONDS = Date.parse("2026-05-20T00:00:00.000Z") / 1000;
+const PERIOD_END_ISO = "2026-07-01T00:00:00.000Z";
+const CTX: ReduceContext = { now: NOW, planIds: PLAN_IDS, linkUserId: null };
+const SYNC: SubscriptionAction = { type: "sync" };
 
-// ---------------------------------------------------------------------------
-// Fixtures
-// ---------------------------------------------------------------------------
-
-type Opts = {
-  plan?: string;
-  email?: string | null;
-  sck?: string | null;
-  status?: string;
-};
-
-/** Evento de assinatura (renovação, atraso, cancelamento) com Subscription. */
-function subEvent(type: string, order: string, until: string | null, opts: Opts = {}): Record<string, unknown> {
+function snap(overrides: Partial<SubscriptionSnapshot> = {}): SubscriptionSnapshot {
   return {
-    order_id: order,
-    order_status: opts.status ?? "paid",
-    webhook_event_type: type,
-    subscription_id: SUB,
-    Customer: opts.email === undefined ? { email: "Ana@Example.com" } : opts.email === null ? {} : { email: opts.email },
-    TrackingParameters: { sck: opts.sck ?? null },
-    Subscription: {
-      id: SUB,
-      status: "active",
-      plan: { id: opts.plan ?? PLAN_C, name: "Completo", frequency: "monthly", qty_charges: 0 },
-      customer_access: { has_access: true, active_period: true, access_until: until },
-    },
+    id: "sub_1",
+    customerId: "cus_1",
+    status: "active",
+    priceId: "price_essencial",
+    currentPeriodEnd: PERIOD_END_SECONDS,
+    endedAt: null,
+    latestInvoiceId: "in_1",
+    metadataUserId: USER,
+    ...overrides,
   };
 }
 
-/**
- * Estorno ou chargeback de um pedido. Por padrão traz subscription_id, como
- * uma cobrança de assinatura. `standalone` simula um pedido sem assinatura
- * (o payload pode não trazer o id: ver o caso de teste correspondente).
- */
-function revokeEvent(
-  type: "order_refunded" | "chargeback",
-  order: string,
-  standalone = false,
-): Record<string, unknown> {
+function row(overrides: Partial<SubscriptionRow> = {}): SubscriptionRow {
   return {
-    order_id: order,
-    order_status: type === "order_refunded" ? "refunded" : "chargedback",
-    webhook_event_type: type,
-    ...(standalone ? {} : { subscription_id: SUB }),
+    subscription_key: "sub_1",
+    order_id: "in_1",
+    email: null,
+    user_id: USER,
+    customer_id: "cus_1",
+    plan: "essencial",
+    status: "active",
+    access_until: "2026-06-15T00:00:00.000Z",
+    revoked_order_ids: [],
+    updated_at: "2026-05-01T00:00:00.000Z",
+    ...overrides,
   };
 }
 
-type PlanChangeOpts = {
-  /** customer_access.access_until do payload (null: ausente). */
-  until?: string | null;
-  /** next_payment do payload, usado quando customer_access não traz a data. */
-  nextPayment?: string;
-};
+/** Evento como o SDK entrega (só os campos que o billing lê). */
+function event(id: string, type: string, object: unknown): Stripe.Event {
+  return { id, object: "event", type, data: { object } } as unknown as Stripe.Event;
+}
 
-function planChangeEvent(
-  status: "scheduled" | "applied",
-  planId: string,
-  planChangeId = "pc-1",
-  opts: PlanChangeOpts = {},
-): Record<string, unknown> {
-  const until = opts.until === undefined ? U_OLD : opts.until;
-  const access = until === null ? {} : { customer_access: { has_access: true, active_period: true, access_until: until } };
+function invoiceOf(id: string, subscriptionId: string | null) {
   return {
-    order_id: null,
-    webhook_event_type: "subscription_plan_changed",
-    subscription_id: SUB,
-    plan_change: { id: planChangeId, status, new_plan: { id: planId } },
-    Subscription: {
-      id: SUB,
-      status: "active",
-      plan: { id: planId, name: "x", frequency: "monthly", qty_charges: 0 },
-      ...access,
-      ...(opts.nextPayment ? { next_payment: opts.nextPayment } : {}),
-    },
+    id,
+    parent: subscriptionId
+      ? { type: "subscription_details", subscription_details: { subscription: subscriptionId } }
+      : null,
   };
 }
 
-function eventOf(body: Record<string, unknown>): NormalizedEvent {
-  const event = parseWebhookBody(new TextEncoder().encode(JSON.stringify(body)));
-  assert.ok(event, "fixture de evento inválido");
-  return event;
-}
-
 // ---------------------------------------------------------------------------
-// Memory store: implementa a porta BillingStore com ordem e conflitos controláveis
+// reduceSubscription (função pura)
 // ---------------------------------------------------------------------------
 
-type MemoryOptions = {
-  /** Quantas próximas atualizações devolvem "conflict" antes de aceitar. */
-  conflictUpdates?: number;
-  /** Erro lançado na próxima atualização (falha de banco). */
-  updateError?: Error;
-  users?: string[];
-};
+test("mapeia active: plano pelo price id, fim do período do item, cliente, fatura e vínculo", () => {
+  const next = reduceSubscription(null, snap(), SYNC, { ...CTX, linkUserId: USER });
+  assert.deepEqual(next, {
+    subscription_key: "sub_1",
+    order_id: "in_1",
+    email: null,
+    user_id: USER,
+    customer_id: "cus_1",
+    plan: "essencial",
+    status: "active",
+    access_until: PERIOD_END_ISO,
+    revoked_order_ids: [],
+  });
+});
 
-function memoryStore(options: MemoryOptions = {}) {
-  const subs = new Map<string, SubscriptionRow>();
+test("mapeia trialing como active", () => {
+  const next = reduceSubscription(null, snap({ status: "trialing" }), SYNC, CTX);
+  assert.equal(next?.status, "active");
+  assert.equal(next?.access_until, PERIOD_END_ISO);
+});
+
+test("active com o price do completo grava o plano completo", () => {
+  const next = reduceSubscription(null, snap({ priceId: "price_completo" }), SYNC, CTX);
+  assert.equal(next?.plan, "completo");
+});
+
+test("past_due e paused viram late sem estender access_until nem trocar o plano", () => {
+  for (const status of ["past_due", "paused"]) {
+    const next = reduceSubscription(
+      row({ access_until: "2026-06-15T00:00:00.000Z", plan: "essencial" }),
+      snap({ status, priceId: "price_completo" }),
+      SYNC,
+      CTX,
+    );
+    assert.equal(next?.status, "late", status);
+    assert.equal(next?.access_until, "2026-06-15T00:00:00.000Z", status);
+    assert.equal(next?.plan, "essencial", status);
+  }
+});
+
+test("late em linha nova não concede acesso: access_until fica null", () => {
+  const next = reduceSubscription(null, snap({ status: "past_due" }), SYNC, CTX);
+  assert.equal(next?.status, "late");
+  assert.equal(next?.access_until, null);
+  assert.equal(next?.plan, "essencial");
+});
+
+test("unpaid vira late com access_until = agora", () => {
+  const next = reduceSubscription(row(), snap({ status: "unpaid" }), SYNC, CTX);
+  assert.equal(next?.status, "late");
+  assert.equal(next?.access_until, NOW.toISOString());
+});
+
+test("canceled vira canceled com access_until = ended_at e mantém o plano", () => {
+  const next = reduceSubscription(
+    row({ plan: "completo" }),
+    snap({ status: "canceled", endedAt: ENDED_SECONDS, priceId: "price_essencial" }),
+    SYNC,
+    CTX,
+  );
+  assert.equal(next?.status, "canceled");
+  assert.equal(next?.access_until, new Date(ENDED_SECONDS * 1000).toISOString());
+  assert.equal(next?.plan, "completo");
+});
+
+test("incomplete e incomplete_expired não escrevem nada", () => {
+  for (const status of ["incomplete", "incomplete_expired"]) {
+    assert.equal(reduceSubscription(null, snap({ status }), SYNC, CTX), null, status);
+    assert.equal(reduceSubscription(row(), snap({ status }), SYNC, CTX), null, status);
+  }
+});
+
+test("status desconhecido não escreve nada", () => {
+  assert.equal(reduceSubscription(null, snap({ status: "novo_status" }), SYNC, CTX), null);
+});
+
+test("active com price id desconhecido lança e não concede acesso", () => {
+  for (const priceId of ["price_outro", null]) {
+    assert.throws(
+      () => reduceSubscription(null, snap({ priceId }), SYNC, CTX),
+      (error: unknown) => error instanceof BillingGrantError && error.reason === "unknown_price",
+    );
+  }
+});
+
+test("active sem fim de período lança: nada é concedido sem data", () => {
+  assert.throws(
+    () => reduceSubscription(null, snap({ currentPeriodEnd: null }), SYNC, CTX),
+    (error: unknown) => error instanceof BillingGrantError && error.reason === "no_access_date",
+  );
+});
+
+test("price id desconhecido em late ou canceled não lança: o plano só é preenchido se faltava", () => {
+  const late = reduceSubscription(null, snap({ status: "past_due", priceId: "price_outro" }), SYNC, CTX);
+  assert.equal(late?.plan, null);
+  const canceled = reduceSubscription(row({ plan: null }), snap({ status: "canceled", priceId: "price_outro", endedAt: ENDED_SECONDS }), SYNC, CTX);
+  assert.equal(canceled?.plan, null);
+});
+
+test("vínculo de usuário: preenche linha sem user_id e nunca troca um vínculo existente", () => {
+  const fresh = reduceSubscription(row({ user_id: null }), snap(), SYNC, { ...CTX, linkUserId: USER });
+  assert.equal(fresh?.user_id, USER);
+
+  const kept = reduceSubscription(row({ user_id: OTHER_USER }), snap(), SYNC, { ...CTX, linkUserId: USER });
+  assert.equal(kept?.user_id, OTHER_USER);
+});
+
+test("sem linkUserId (metadata inválido ou usuário inexistente), a linha nova fica sem user_id", () => {
+  const next = reduceSubscription(null, snap({ metadataUserId: "nao-e-uuid" }), SYNC, { ...CTX, linkUserId: null });
+  assert.equal(next?.user_id, null);
+});
+
+test("estorno total: refunded, acesso até agora, fatura na lista e order_id na fatura", () => {
+  const next = reduceSubscription(row(), snap(), { type: "revoke", status: "refunded", invoiceId: "in_1" }, CTX);
+  assert.equal(next?.status, "refunded");
+  assert.equal(next?.access_until, NOW.toISOString());
+  assert.deepEqual(next?.revoked_order_ids, ["in_1"]);
+  assert.equal(next?.order_id, "in_1");
+});
+
+test("chargeback: status chargeback, mesma regra de revogação", () => {
+  const next = reduceSubscription(row(), snap(), { type: "revoke", status: "chargeback", invoiceId: "in_1" }, CTX);
+  assert.equal(next?.status, "chargeback");
+  assert.equal(next?.access_until, NOW.toISOString());
+  assert.deepEqual(next?.revoked_order_ids, ["in_1"]);
+});
+
+test("revogar a mesma fatura de novo não repete o id na lista", () => {
+  const once = reduceSubscription(row(), snap(), { type: "revoke", status: "refunded", invoiceId: "in_1" }, CTX);
+  const twice = reduceSubscription(
+    row({ status: "refunded", revoked_order_ids: once?.revoked_order_ids ?? [] }),
+    snap(),
+    { type: "revoke", status: "refunded", invoiceId: "in_1" },
+    CTX,
+  );
+  assert.deepEqual(twice?.revoked_order_ids, ["in_1"]);
+});
+
+test("estorno ou chargeback: eventos de sincronização não reativam (fatura mais recente revogada)", () => {
+  const revoked = row({ status: "refunded", revoked_order_ids: ["in_1"], access_until: NOW.toISOString() });
+  for (const status of ["active", "past_due", "canceled", "trialing"]) {
+    assert.equal(reduceSubscription(revoked, snap({ status, latestInvoiceId: "in_1" }), SYNC, CTX), null, status);
+  }
+  const charged = row({ status: "chargeback", revoked_order_ids: ["in_1"] });
+  assert.equal(reduceSubscription(charged, snap({ latestInvoiceId: "in_1" }), SYNC, CTX), null);
+});
+
+test("estorno: fatura antiga paga de novo (replay) não reativa a fatura revogada", () => {
+  const revoked = row({ status: "refunded", revoked_order_ids: ["in_1"] });
+  const replay = { type: "paid", invoiceId: "in_1" } as const;
+  assert.equal(reduceSubscription(revoked, snap({ latestInvoiceId: "in_1" }), replay, CTX), null);
+});
+
+test("estorno: fatura nova paga e mais recente reativa, com o novo access_until e a fatura nova", () => {
+  const revoked = row({ status: "refunded", revoked_order_ids: ["in_1"], access_until: NOW.toISOString() });
+  const next = reduceSubscription(
+    revoked,
+    snap({ latestInvoiceId: "in_2", priceId: "price_completo" }),
+    { type: "paid", invoiceId: "in_2" },
+    CTX,
+  );
+  assert.equal(next?.status, "active");
+  assert.equal(next?.plan, "completo");
+  assert.equal(next?.access_until, PERIOD_END_ISO);
+  assert.equal(next?.order_id, "in_2");
+  assert.deepEqual(next?.revoked_order_ids, ["in_1"]);
+});
+
+test("estorno: fatura nova ainda não paga (sync, ou paid de outra fatura) não reativa", () => {
+  const revoked = row({ status: "refunded", revoked_order_ids: ["in_1"] });
+  assert.equal(reduceSubscription(revoked, snap({ latestInvoiceId: "in_2" }), SYNC, CTX), null);
+  assert.equal(
+    reduceSubscription(revoked, snap({ latestInvoiceId: "in_2" }), { type: "paid", invoiceId: "in_3" }, CTX),
+    null,
+  );
+});
+
+test("estorno: fatura nova paga mas assinatura atrasada não reativa", () => {
+  const revoked = row({ status: "refunded", revoked_order_ids: ["in_1"] });
+  assert.equal(
+    reduceSubscription(revoked, snap({ status: "past_due", latestInvoiceId: "in_2" }), { type: "paid", invoiceId: "in_2" }, CTX),
+    null,
+  );
+});
+
+test("estorno: um novo estorno de outra fatura entra na lista e continua revogado", () => {
+  const revoked = row({ status: "refunded", revoked_order_ids: ["in_1"] });
+  const next = reduceSubscription(
+    revoked,
+    snap({ latestInvoiceId: "in_2" }),
+    { type: "revoke", status: "chargeback", invoiceId: "in_2" },
+    CTX,
+  );
+  assert.equal(next?.status, "chargeback");
+  assert.deepEqual(next?.revoked_order_ids, ["in_1", "in_2"]);
+});
+
+// ---------------------------------------------------------------------------
+// processStripeEvent (com store e porta Stripe falsas)
+// ---------------------------------------------------------------------------
+
+function fakeStore(initial: SubscriptionRow[] = [], users: string[] = [USER]) {
+  const subs = new Map<string, SubscriptionRow>(
+    initial.map((r): [string, SubscriptionRow] => [r.subscription_key, { ...r }]),
+  );
   const events = new Map<string, RecordEventInput>();
-  const log: string[] = [];
-  let clock = 0;
-  let conflictsLeft = options.conflictUpdates ?? 0;
-  let updateError = options.updateError;
-  const users = new Set(options.users ?? []);
-  const stamp = () => String(++clock).padStart(9, "0");
-
-  const store: BillingStore = {
-    async hasEvent(eventKey) {
-      return events.has(eventKey);
+  const writes: string[] = [];
+  let stamp = 0;
+  const nextStamp = () => {
+    stamp += 1;
+    return `2026-06-01T00:00:00.${String(stamp).padStart(6, "0")}+00:00`;
+  };
+  const store: BillingStore & { conflictsLeft: number } = {
+    conflictsLeft: 0,
+    async hasEvent(key) {
+      return events.has(key);
     },
     async findSubscription(key) {
-      const row = subs.get(key);
-      return row ? { ...row, revoked_order_ids: [...row.revoked_order_ids] } : null;
+      const found = subs.get(key);
+      return found ? { ...found } : null;
     },
-    async findSubscriptionsByOrderId(orderId) {
-      return [...subs.values()]
-        .filter((row) => row.order_id === orderId)
-        .map((row) => ({ ...row, revoked_order_ids: [...row.revoked_order_ids] }));
-    },
-    async insertSubscription(row) {
-      log.push("insert");
-      if (subs.has(row.subscription_key)) return "conflict";
-      subs.set(row.subscription_key, { ...row, updated_at: stamp() });
+    async insertSubscription(write: SubscriptionWrite) {
+      if (subs.has(write.subscription_key)) return "conflict";
+      subs.set(write.subscription_key, { ...write, updated_at: nextStamp() });
+      writes.push("insert");
       return "inserted";
     },
-    async updateSubscription(key, expected, row) {
-      log.push("update");
-      if (updateError) {
-        const error = updateError;
-        updateError = undefined;
-        throw error;
-      }
-      const current = subs.get(key);
-      if (conflictsLeft > 0) {
-        conflictsLeft -= 1;
+    async updateSubscription(key, expectedUpdatedAt, write: SubscriptionWrite) {
+      if (this.conflictsLeft > 0) {
+        this.conflictsLeft -= 1;
         return "conflict";
       }
-      if (!current || current.updated_at !== expected) return "conflict";
-      subs.set(key, { ...row, updated_at: stamp() });
+      const current = subs.get(key);
+      if (!current || current.updated_at !== expectedUpdatedAt) return "conflict";
+      subs.set(key, { ...write, updated_at: nextStamp() });
+      writes.push("update");
       return "updated";
     },
-    async recordEvent(event) {
-      log.push("record");
-      if (events.has(event.eventKey)) return "duplicate";
-      events.set(event.eventKey, event);
+    async recordEvent(input) {
+      if (events.has(input.eventKey)) return "duplicate";
+      events.set(input.eventKey, input);
+      writes.push("record");
       return "inserted";
     },
     async userExists(id) {
-      return users.has(id);
+      // Como o Postgres: a coluna users.id é uuid, e um texto que não é uuid estoura o erro.
+      if (!UUID.test(id)) throw new Error("invalid input syntax for type uuid");
+      return users.includes(id);
     },
   };
-  return { store, subs, events, log };
+  return { store, subs, events, writes };
 }
 
-function harness(options: { store?: MemoryOptions; sales?: SaleLookup | null; planIds?: ProcessDeps["planIds"] } = {}) {
-  const memory = memoryStore(options.store);
-  const deps: ProcessDeps = {
-    store: memory.store,
-    sales: options.sales === undefined || options.sales === null ? null : { lookupSale: options.sales },
-    planIds: options.planIds ?? PLAN_IDS,
-    now: () => NOW,
+function fakeStripe(subscriptions: Record<string, SubscriptionSnapshot>, charges: Record<string, { invoiceId: string; subscriptionId: string } | null> = {}) {
+  const calls: string[] = [];
+  const port: BillingStripe = {
+    async retrieveSubscription(id) {
+      calls.push(`subscription:${id}`);
+      const found = subscriptions[id];
+      if (!found) throw new Error(`no subscription ${id}`);
+      return found;
+    },
+    async chargeSubscription(id) {
+      calls.push(`charge:${id}`);
+      return charges[id] ?? null;
+    },
   };
-  const run = (body: Record<string, unknown>) => processKiwifyEvent(deps, eventOf(body));
-  return { ...memory, deps, run };
+  return { port, calls };
 }
 
-const row = (subs: Map<string, SubscriptionRow>) => subs.get(SUB);
-
-function access(subs: Map<string, SubscriptionRow>) {
-  const current = row(subs);
-  return currentAccess(current ? [current] : [], NOW);
+function deps(store: BillingStore, stripe: BillingStripe) {
+  return { store, stripe, planIds: PLAN_IDS, now: () => NOW };
 }
 
-// ---------------------------------------------------------------------------
-// Pure reducer
-// ---------------------------------------------------------------------------
+test("processa evento de assinatura: cria a linha e registra o evento depois da escrita", async () => {
+  const { store, subs, events, writes } = fakeStore();
+  const { port, calls } = fakeStripe({ sub_1: snap({ metadataUserId: USER }) });
 
-const CTX = { now: NOW, planIds: PLAN_IDS, saleRevoked: false, linkUserId: null };
-
-test("reducer: order_approved sem Subscription não muda assinatura", () => {
-  const event = eventOf({ order_id: "o-1", webhook_event_type: "order_approved" });
-  assert.equal(reduceSubscription(null, event, CTX), null);
-});
-
-test("reducer: aprovação com plano desconhecido não concede nem troca plano", () => {
-  const event = eventOf(subEvent("subscription_renewed", "o-1", U_NEW, { plan: "desconhecido" }));
-  assert.equal(reduceSubscription(null, event, CTX), null);
-});
-
-test("reducer: pedido aprovado e e-mail do payload entram com minúsculas", () => {
-  const event = eventOf(subEvent("subscription_renewed", "o-1", U_NEW, { email: "Ana@Example.com" }));
-  const next = reduceSubscription(null, event, CTX);
-  assert.ok(next);
-  assert.equal(next.status, "active");
-  assert.equal(next.plan, "completo");
-  assert.equal(next.access_until, U_NEW);
-  assert.equal(next.email, "ana@example.com");
-  assert.equal(next.order_id, "o-1");
-});
-
-// ---------------------------------------------------------------------------
-// Eventos e ordem de chegada
-// ---------------------------------------------------------------------------
-
-test("vetor oficial: order_approved sem assinatura é ignorado e não grava o evento (F1)", async () => {
-  const h = harness();
-  const outcome = await h.run({
-    order_id: "9b1c2d3e-0000-4000-8000-000000000001",
-    order_status: "paid",
-    webhook_event_type: "order_approved",
-  });
-  assert.equal(outcome, "ignored");
-  assert.equal(h.subs.size, 0);
-  assert.equal(h.events.size, 0, "não pode ficar dedupado: a entrega seguinte precisa poder processar");
-});
-
-test("cada evento de assinatura cria ou altera a linha como o brief manda", async () => {
-  const h = harness();
-
-  await h.run(subEvent("subscription_renewed", "o-1", U_OLD));
-  assert.equal(row(h.subs)?.status, "active");
-  assert.equal(row(h.subs)?.plan, "completo");
-  assert.equal(access(h.subs).plan, "completo");
-
-  await h.run(subEvent("subscription_late", "o-2", U_OLD));
-  assert.equal(row(h.subs)?.status, "late");
-  assert.equal(access(h.subs).late, true, "atraso ainda mantém acesso até access_until");
-
-  await h.run(subEvent("subscription_canceled", "o-2", U_NEW));
-  assert.equal(row(h.subs)?.status, "canceled");
-  assert.equal(row(h.subs)?.access_until, U_OLD, "cancelamento não aumenta access_until");
-
-  await h.run(revokeEvent("order_refunded", "o-1"));
-  assert.equal(row(h.subs)?.status, "refunded");
-  assert.equal(access(h.subs).plan, null, "estorno corta o acesso na hora");
-  assert.deepEqual(row(h.subs)?.revoked_order_ids, ["o-1"]);
-});
-
-test("chargeback depois canceled: continua em chargeback e sem acesso", async () => {
-  const h = harness();
-  await h.run(subEvent("subscription_renewed", "o-1", U_OLD));
-  await h.run(revokeEvent("chargeback", "o-1"));
-  await h.run(subEvent("subscription_canceled", "o-1", U_OLD));
-
-  assert.equal(row(h.subs)?.status, "chargeback");
-  assert.equal(access(h.subs).plan, null);
-  assert.deepEqual(row(h.subs)?.revoked_order_ids, ["o-1"]);
-});
-
-test("canceled depois chargeback: mesma situação final", async () => {
-  const h = harness();
-  await h.run(subEvent("subscription_renewed", "o-1", U_OLD));
-  await h.run(subEvent("subscription_canceled", "o-1", U_OLD));
-  await h.run(revokeEvent("chargeback", "o-1"));
-
-  assert.equal(row(h.subs)?.status, "chargeback");
-  assert.equal(access(h.subs).plan, null);
-});
-
-test("late depois renewed: fica active com o access_until da renovação", async () => {
-  const h = harness();
-  await h.run(subEvent("subscription_renewed", "o-1", U_EARLY));
-  await h.run(subEvent("subscription_late", "o-2", U_EARLY)); // falha da cobrança do período atual
-  await h.run(subEvent("subscription_renewed", "o-2", U_NEW)); // renovação paga
-
-  assert.equal(row(h.subs)?.status, "active");
-  assert.equal(row(h.subs)?.access_until, U_NEW);
-});
-
-test("renewed depois late (evento velho): não rebaixa para late", async () => {
-  const h = harness();
-  await h.run(subEvent("subscription_renewed", "o-1", U_EARLY));
-  await h.run(subEvent("subscription_renewed", "o-2", U_NEW));
-  const outcome = await h.run(subEvent("subscription_late", "o-2", U_EARLY));
-
-  assert.equal(outcome, "processed", "o evento velho é gravado, sem efeito");
-  assert.equal(row(h.subs)?.status, "active");
-  assert.equal(row(h.subs)?.access_until, U_NEW);
-});
-
-test("ordem trocada dá o mesmo estado final: renewed e late nos dois sentidos", async () => {
-  const forward = harness();
-  await forward.run(subEvent("subscription_renewed", "o-1", U_EARLY));
-  await forward.run(subEvent("subscription_late", "o-2", U_EARLY));
-  await forward.run(subEvent("subscription_renewed", "o-2", U_NEW));
-
-  const backward = harness();
-  await backward.run(subEvent("subscription_renewed", "o-1", U_EARLY));
-  await backward.run(subEvent("subscription_renewed", "o-2", U_NEW));
-  await backward.run(subEvent("subscription_late", "o-2", U_EARLY));
-
-  assert.equal(row(forward.subs)?.status, "active");
-  assert.equal(row(backward.subs)?.status, "active");
-  assert.equal(row(forward.subs)?.access_until, row(backward.subs)?.access_until);
-});
-
-test("todas as ordens de chargeback, canceled e renewed chegam ao mesmo estado", async () => {
-  const events = [
-    subEvent("subscription_renewed", "o-1", U_OLD),
-    revokeEvent("chargeback", "o-1"),
-    subEvent("subscription_canceled", "o-1", U_OLD),
-  ];
-  const permutations = [
-    [0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0],
-  ];
-  for (const order of permutations) {
-    const h = harness();
-    for (const index of order) await h.run(events[index]);
-    assert.equal(row(h.subs)?.status, "chargeback", `ordem ${order.join(",")}`);
-    assert.equal(access(h.subs).plan, null, `ordem ${order.join(",")} deu acesso`);
-    assert.deepEqual(row(h.subs)?.revoked_order_ids, ["o-1"], `ordem ${order.join(",")}`);
-  }
-});
-
-test("canceled não aumenta access_until, mas define quando estava vazio", async () => {
-  const h = harness();
-  await h.run(subEvent("subscription_canceled", "o-1", U_OLD));
-  assert.equal(row(h.subs)?.access_until, U_OLD, "sem linha, define a partir do payload");
-
-  await h.run(subEvent("subscription_canceled", "o-1", U_NEW));
-  assert.equal(row(h.subs)?.access_until, U_OLD, "com access_until já definido, não aumenta");
-});
-
-test("renovação depois de estorno com pedido novo reativa com o novo access_until, não o máximo", async () => {
-  const h = harness();
-  await h.run(subEvent("subscription_renewed", "o-1", U_NEW));
-  await h.run(revokeEvent("order_refunded", "o-1"));
-  await h.run(subEvent("subscription_renewed", "o-2", U_EARLY));
-
-  assert.equal(row(h.subs)?.status, "active");
-  assert.equal(row(h.subs)?.access_until, U_EARLY, "devia ser o novo, e não o máximo");
-  assert.deepEqual(row(h.subs)?.revoked_order_ids, ["o-1"]);
-});
-
-test("aprovação de pedido já estornado é ignorada (com chave diferente da renovação)", async () => {
-  // Se o mesmo evento chegasse de novo (subscription_renewed de o-1), a
-  // deduplicação por event_key o barraria antes do redutor. Por isso o caso
-  // usa order_approved, uma chave diferente, e quem barra é a lista de pedidos
-  // revogados.
-  const h = harness();
-  await h.run(subEvent("subscription_renewed", "o-1", U_OLD));
-  await h.run(revokeEvent("order_refunded", "o-1"));
-
-  const outcome = await h.run(subEvent("order_approved", "o-1", U_NEW));
-  assert.equal(outcome, "processed", "a chave é nova, então não é duplicado");
-  assert.equal(row(h.subs)?.status, "refunded");
-  assert.equal(access(h.subs).plan, null);
-});
-
-test("late nunca reativa linha revogada", async () => {
-  const h = harness();
-  await h.run(subEvent("subscription_renewed", "o-1", U_OLD));
-  await h.run(revokeEvent("chargeback", "o-1"));
-  await h.run(subEvent("subscription_late", "o-2", U_NEW));
-  assert.equal(row(h.subs)?.status, "chargeback");
-});
-
-test("estorno sem linha cria a linha já revogada", async () => {
-  const h = harness();
-  await h.run(revokeEvent("order_refunded", "o-7", true));
-  const created = h.subs.get("o-7");
-  assert.equal(created?.status, "refunded");
-  assert.deepEqual(created?.revoked_order_ids, ["o-7"]);
-  assert.equal(created?.access_until, NOW.toISOString());
-});
-
-test("estorno sem subscription_id também revoga a assinatura cujo último pedido é o estornado", async () => {
-  // Antes (relatório anterior) a assinatura ficava ativa. A correção 2 revoga a
-  // linha cujo order_id é o pedido estornado, mesmo sem subscription_id no payload.
-  const h = harness();
-  await h.run(subEvent("subscription_renewed", "o-1", U_OLD));
-  await h.run(revokeEvent("order_refunded", "o-1", true));
-  assert.equal(h.subs.get("o-1")?.status, "refunded");
-  assert.equal(row(h.subs)?.status, "refunded");
-  assert.equal(access(h.subs).plan, null);
-});
-
-test("troca de plano: só a aplicada muda o plano, e não reativa revogada", async () => {
-  const h = harness();
-  await h.run(subEvent("subscription_renewed", "o-1", U_OLD, { plan: PLAN_E }));
-  assert.equal(row(h.subs)?.plan, "essencial");
-
-  await h.run(planChangeEvent("scheduled", PLAN_C));
-  assert.equal(row(h.subs)?.plan, "essencial", "agendada não troca");
-
-  await h.run(planChangeEvent("applied", PLAN_C));
-  assert.equal(row(h.subs)?.plan, "completo");
-
-  await h.run(revokeEvent("chargeback", "o-1"));
-  await h.run(planChangeEvent("applied", PLAN_E, "pc-2"));
-  assert.equal(row(h.subs)?.status, "chargeback", "troca não reativa");
-  assert.equal(access(h.subs).plan, null);
-});
-
-test("plano ausente ou desconhecido no ambiente não concede acesso e falha sem gravar (F1)", async () => {
-  const unknownPlan = harness();
-  await assert.rejects(
-    () => unknownPlan.run(subEvent("subscription_renewed", "o-1", U_NEW, { plan: "outro" })),
-    (error) => error instanceof GrantGapError && error.message === "subscription_renewed: plan_unresolved",
+  const outcome = await processStripeEvent(
+    deps(store, port),
+    event("evt_1", "customer.subscription.created", { id: "sub_1" }),
   );
-  assert.equal(unknownPlan.subs.size, 0);
-  assert.equal(unknownPlan.events.size, 0);
 
-  const noEnv = harness({ planIds: {} });
-  await assert.rejects(
-    () => noEnv.run(subEvent("subscription_renewed", "o-1", U_NEW)),
-    (error) => error instanceof GrantGapError && error.gap === "plan_unresolved",
-  );
-  assert.equal(noEnv.subs.size, 0);
-  assert.equal(noEnv.events.size, 0);
+  assert.equal(outcome, "processed");
+  assert.deepEqual(calls, ["subscription:sub_1"]);
+  assert.equal(subs.get("sub_1")?.status, "active");
+  assert.equal(subs.get("sub_1")?.user_id, USER);
+  assert.deepEqual(writes, ["insert", "record"]);
+  assert.equal(events.get("evt_1")?.subscriptionKey, "sub_1");
+  assert.equal(events.get("evt_1")?.orderId, null);
 });
 
-test("evento já processado não faz efeito de novo", async () => {
-  const h = harness();
-  await h.run(subEvent("subscription_renewed", "o-1", U_OLD));
-  const before = row(h.subs)?.updated_at;
-  const outcome = await h.run(subEvent("subscription_renewed", "o-1", U_OLD));
+test("evento repetido: responde duplicate sem chamar a API nem gravar de novo", async () => {
+  const { store, events, writes } = fakeStore();
+  events.set("evt_1", { eventKey: "evt_1", eventType: "x", orderId: null, subscriptionKey: null });
+  const { port, calls } = fakeStripe({ sub_1: snap() });
+
+  const outcome = await processStripeEvent(deps(store, port), event("evt_1", "customer.subscription.updated", { id: "sub_1" }));
 
   assert.equal(outcome, "duplicate");
-  assert.equal(row(h.subs)?.updated_at, before, "a linha não pode ser reescrita");
-  assert.equal(h.events.size, 1);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(writes, []);
 });
 
-test("a linha é gravada antes do evento (ordem do brief)", async () => {
-  const h = harness();
-  await h.run(subEvent("subscription_renewed", "o-1", U_OLD));
-  assert.deepEqual(h.log, ["insert", "record"]);
+test("tipo não tratado: unhandled, sem ler nem gravar nada", async () => {
+  const { store, writes } = fakeStore();
+  const { port, calls } = fakeStripe({});
+
+  const outcome = await processStripeEvent(deps(store, port), event("evt_9", "payment_intent.created", {}));
+
+  assert.equal(outcome, "unhandled");
+  assert.deepEqual(calls, []);
+  assert.deepEqual(writes, []);
 });
 
-// ---------------------------------------------------------------------------
-// Vínculo: sck, e-mail, consulta à API
-// ---------------------------------------------------------------------------
-
-test("sck de usuário existente vincula; sck inválido ou inexistente não", async () => {
-  const linked = harness({ store: { users: [USER] } });
-  await linked.run(subEvent("subscription_renewed", "o-1", U_OLD, { sck: USER }));
-  assert.equal(row(linked.subs)?.user_id, USER);
-
-  const notUuid = harness({ store: { users: [USER] } });
-  await notUuid.run(subEvent("subscription_renewed", "o-1", U_OLD, { sck: "nao-e-uuid" }));
-  assert.equal(row(notUuid.subs)?.user_id, null);
-
-  const unknownUser = harness({ store: { users: [] } });
-  await unknownUser.run(subEvent("subscription_renewed", "o-1", U_OLD, { sck: USER }));
-  assert.equal(row(unknownUser.subs)?.user_id, null);
-});
-
-test("user_id já preenchido nunca é apagado por evento sem sck", async () => {
-  const h = harness({ store: { users: [USER] } });
-  await h.run(subEvent("subscription_renewed", "o-1", U_OLD, { sck: USER }));
-  await h.run(subEvent("subscription_late", "o-2", U_OLD, { sck: null }));
-  assert.equal(row(h.subs)?.user_id, USER);
-});
-
-test("sem sck nem e-mail no payload, consulta a venda; falha da API segue sem ela", async () => {
-  const seen: string[] = [];
-  const failing = harness({
-    sales: async (orderId) => {
-      seen.push(orderId);
-      return null;
-    },
-  });
-  const outcome = await failing.run(subEvent("subscription_renewed", "o-1", U_OLD, { email: null, sck: null }));
-  assert.equal(outcome, "processed");
-  assert.deepEqual(seen, ["o-1"]);
-  assert.equal(row(failing.subs)?.status, "active", "a falha da API não impede o processamento");
-  assert.equal(row(failing.subs)?.email, null);
-});
-
-test("venda consultada estornada ou em chargeback não concede", async () => {
-  for (const status of ["refunded", "chargedback"]) {
-    const h = harness({
-      sales: async () => ({ status, sck: null, email: "ana@example.com" }),
-    });
-    await h.run(subEvent("subscription_renewed", "o-1", U_NEW, { email: null, sck: null }));
-    assert.equal(h.subs.size, 0, `concedeu com venda ${status}`);
-  }
-});
-
-test("venda consultada paga completa e-mail e sck que faltavam", async () => {
-  const h = harness({
-    store: { users: [USER] },
-    sales: async () => ({ status: "paid", sck: USER, email: "ana@example.com" }),
-  });
-  await h.run(subEvent("subscription_renewed", "o-1", U_NEW, { email: null, sck: null }));
-  assert.equal(row(h.subs)?.email, "ana@example.com");
-  assert.equal(row(h.subs)?.user_id, USER);
-});
-
-// ---------------------------------------------------------------------------
-// Concorrência e falhas
-// ---------------------------------------------------------------------------
-
-test("conflito de concorrência: relê e repete, e aplica uma vez", async () => {
-  const h = harness({ store: { conflictUpdates: 1 } });
-  await h.run(subEvent("subscription_renewed", "o-1", U_OLD));
-  await h.run(subEvent("subscription_late", "o-2", U_OLD));
-
-  // Primeiro update da segunda entrega devolve conflito, a repetição grava.
-  assert.equal(row(h.subs)?.status, "late");
-  assert.equal(h.events.size, 2);
-});
-
-test("três conflitos seguidos: erro (a rota responde 500) e o evento não é gravado", async () => {
-  const h = harness();
-  await h.run(subEvent("subscription_renewed", "o-1", U_OLD)); // cria a linha
-  h.store.updateSubscription = async () => "conflict" as const; // toda gravação conflita
+test("price id desconhecido: lança, não concede e não registra o evento", async () => {
+  const { store, subs, events } = fakeStore();
+  const { port } = fakeStripe({ sub_1: snap({ priceId: "price_outro" }) });
 
   await assert.rejects(
-    () => h.run(subEvent("subscription_late", "o-2", U_OLD)),
+    processStripeEvent(deps(store, port), event("evt_1", "customer.subscription.created", { id: "sub_1" })),
+    (error: unknown) => error instanceof BillingGrantError && error.reason === "unknown_price",
+  );
+  assert.equal(subs.size, 0);
+  assert.equal(events.size, 0);
+});
+
+test("o payload não manda: vale o estado que a API devolve, mesmo que o evento diga outra coisa", async () => {
+  const { store, subs } = fakeStore([row()]);
+  const { port } = fakeStripe({ sub_1: snap({ status: "canceled", endedAt: ENDED_SECONDS }) });
+
+  await processStripeEvent(
+    deps(store, port),
+    event("evt_old", "customer.subscription.updated", { id: "sub_1", status: "active" }),
+  );
+
+  assert.equal(subs.get("sub_1")?.status, "canceled");
+});
+
+test("conflito de concorrência: relê a linha e a API e grava de novo", async () => {
+  const { store, subs, writes } = fakeStore([row()]);
+  store.conflictsLeft = 1;
+  const { port, calls } = fakeStripe({ sub_1: snap({ status: "past_due" }) });
+
+  const outcome = await processStripeEvent(deps(store, port), event("evt_1", "invoice.payment_failed", invoiceOf("in_1", "sub_1")));
+
+  assert.equal(outcome, "processed");
+  assert.deepEqual(calls, ["subscription:sub_1", "subscription:sub_1"]);
+  assert.equal(subs.get("sub_1")?.status, "late");
+  assert.deepEqual(writes, ["update", "record"]);
+});
+
+test("conflito persistente: três tentativas, erro, e o evento não fica registrado", async () => {
+  const { store, events } = fakeStore([row()]);
+  store.conflictsLeft = 10;
+  const { port, calls } = fakeStripe({ sub_1: snap({ status: "past_due" }) });
+
+  await assert.rejects(
+    processStripeEvent(deps(store, port), event("evt_1", "invoice.payment_failed", invoiceOf("in_1", "sub_1"))),
     BillingConflictError,
   );
-  assert.equal(h.events.has("o-2:subscription_late"), false, "o evento não pode ser gravado");
+  assert.equal(calls.length, 3);
+  assert.equal(events.size, 0);
 });
 
-test("falha de banco na gravação propaga e não grava o evento", async () => {
-  const h = harness({ store: { updateError: new Error("connection reset") } });
-  await h.run(subEvent("subscription_renewed", "o-1", U_OLD)); // insert, sem erro
-  await assert.rejects(
-    () => h.run(subEvent("subscription_late", "o-2", U_OLD)), // update: falha
-    /connection reset/,
-  );
-  assert.equal(h.events.size, 1, "só o primeiro evento foi gravado");
-});
-
-test("6 permutações de renewed, late e renewed seguinte chegam ao mesmo acesso", async () => {
-  const events = [
-    subEvent("subscription_renewed", "o-1", U_EARLY),
-    subEvent("subscription_late", "o-2", U_EARLY),
-    subEvent("subscription_renewed", "o-2", U_NEW),
-  ];
-  const permutations = [
-    [0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0],
-  ];
-  for (const order of permutations) {
-    const h = harness();
-    for (const index of order) await h.run(events[index]);
-    const current = access(h.subs);
-    assert.equal(current.plan, "completo", `ordem ${order.join(",")}`);
-    assert.equal(current.accessUntil, U_NEW, `ordem ${order.join(",")}`);
-    assert.equal(row(h.subs)?.status, "active", `ordem ${order.join(",")}`);
-  }
-});
-
-// ---------------------------------------------------------------------------
-// Correções (brief build-2-20261222T214544): troca de plano estende o acesso,
-// estorno revoga também a linha do pedido, consulta em toda aprovação/renovação.
-// ---------------------------------------------------------------------------
-
-test("troca aplicada estende access_until até o maior entre o atual e o do payload", async () => {
-  const h = harness();
-  await h.run(subEvent("subscription_renewed", "o-1", U_OLD, { plan: PLAN_E }));
-  await h.run(planChangeEvent("applied", PLAN_C, "pc-1", { until: U_NEW }));
-
-  assert.equal(row(h.subs)?.plan, "completo");
-  assert.equal(row(h.subs)?.access_until, U_NEW, "upgrade com cobrança devia estender o acesso");
-});
-
-test("controle da troca: payload com access_until menor mantém o atual (máximo)", async () => {
-  const h = harness();
-  await h.run(subEvent("subscription_renewed", "o-1", U_NEW, { plan: PLAN_E }));
-  await h.run(planChangeEvent("applied", PLAN_C, "pc-1", { until: U_OLD }));
-
-  assert.equal(row(h.subs)?.plan, "completo");
-  assert.equal(row(h.subs)?.access_until, U_NEW);
-});
-
-test("troca sem customer_access usa next_payment do payload", async () => {
-  const h = harness();
-  await h.run(subEvent("subscription_renewed", "o-1", U_OLD, { plan: PLAN_E }));
-  await h.run(planChangeEvent("applied", PLAN_C, "pc-1", { until: null, nextPayment: U_NEW }));
-
-  assert.equal(row(h.subs)?.access_until, U_NEW);
-});
-
-test("troca aplicada em linha revogada troca só o plano: não reativa nem estende", async () => {
-  const h = harness();
-  await h.run(subEvent("subscription_renewed", "o-1", U_OLD, { plan: PLAN_E }));
-  await h.run(revokeEvent("chargeback", "o-1"));
-  await h.run(planChangeEvent("applied", PLAN_C, "pc-1", { until: U_NEW }));
-
-  assert.equal(row(h.subs)?.status, "chargeback");
-  assert.equal(row(h.subs)?.plan, "completo");
-  assert.equal(row(h.subs)?.access_until, NOW.toISOString(), "a data da revogação não pode ser estendida");
-  assert.equal(access(h.subs).plan, null);
-});
-
-test("estorno pelo pedido revoga também a assinatura cujo último pedido é o estornado", async () => {
-  const h = harness();
-  await h.run(subEvent("subscription_renewed", "o-2", U_NEW)); // assinatura SUB, último pedido o-2
-  // Estorno sem subscription_id: a linha do evento é a do próprio pedido (o-2).
-  await h.run(revokeEvent("order_refunded", "o-2", true));
-
-  assert.equal(h.subs.get("o-2")?.status, "refunded");
-  assert.equal(row(h.subs)?.status, "refunded", "a assinatura ficou ativa depois do estorno");
-  assert.equal(access(h.subs).plan, null);
-  assert.deepEqual(row(h.subs)?.revoked_order_ids, ["o-2"]);
-
-  const activeOnOrder = [...h.subs.values()].filter(
-    (r) => r.order_id === "o-2" && r.status !== "refunded" && r.status !== "chargeback",
-  );
-  assert.equal(activeOnOrder.length, 0, "sobrou linha ativa do pedido estornado");
-});
-
-test("controle do estorno: pedido que não é o último de nenhuma linha não mexe na assinatura", async () => {
-  const h = harness();
-  await h.run(subEvent("subscription_renewed", "o-2", U_NEW));
-  await h.run(revokeEvent("order_refunded", "o-9", true));
-
-  assert.equal(row(h.subs)?.status, "active");
-  assert.equal(row(h.subs)?.access_until, U_NEW);
-  assert.equal(h.subs.get("o-9")?.status, "refunded");
-});
-
-test("controle do estorno: linha já cuberta pelo subscription_id é escrita uma vez só", async () => {
-  const h = harness();
-  await h.run(subEvent("subscription_renewed", "o-2", U_NEW));
-  const updatesBefore = h.log.filter((entry) => entry === "update").length;
-  await h.run(revokeEvent("order_refunded", "o-2"));
-
-  assert.equal(row(h.subs)?.status, "refunded");
-  assert.equal(h.log.filter((entry) => entry === "update").length - updatesBefore, 1);
-});
-
-test("falha na linha secundária: erro e evento não gravado; a reentrega converge", async () => {
-  const h = harness();
-  await h.run(subEvent("subscription_renewed", "o-2", U_NEW));
-
-  const original = h.store.updateSubscription;
-  let failOnce = true;
-  h.store.updateSubscription = async (key, expected, next) => {
-    if (key === SUB && failOnce) {
-      failOnce = false;
-      throw new Error("connection reset");
-    }
-    return original(key, expected, next);
-  };
-
-  await assert.rejects(
-    () => h.run(revokeEvent("order_refunded", "o-2", true)),
-    /connection reset/,
-  );
-  assert.equal(h.events.has("o-2:order_refunded"), false, "o evento não pode ser gravado antes das linhas");
-
-  // Reentrega: a linha do pedido já está revogada; a secundária agora grava.
-  await h.run(revokeEvent("order_refunded", "o-2", true));
-  assert.equal(row(h.subs)?.status, "refunded");
-  assert.equal(h.subs.get("o-2")?.status, "refunded");
-  assert.equal(h.events.has("o-2:order_refunded"), true);
-});
-
-test("aprovação sempre consulta a venda, mesmo com sck e e-mail no payload", async () => {
+test("a linha muda entre a leitura da linha e a da API: a foto antiga da API não grava por cima", async () => {
+  const { store, subs, writes } = fakeStore([row()]);
   const calls: string[] = [];
-  const h = harness({
-    sales: async (orderId) => {
-      calls.push(orderId);
-      return { status: "paid", sck: null, email: null };
+  const ENDED_ISO = new Date(ENDED_SECONDS * 1000).toISOString();
+  const stripe: BillingStripe = {
+    async retrieveSubscription(id) {
+      calls.push(`subscription:${id}`);
+      if (calls.length === 1) {
+        // Outra requisição (o cancelamento) grava exatamente entre as duas leituras.
+        const current = await store.findSubscription(id);
+        assert.ok(current);
+        await store.updateSubscription(id, current.updated_at, row({ status: "canceled", access_until: ENDED_ISO }));
+        return snap({ status: "active" }); // foto antiga, de antes do cancelamento
+      }
+      return snap({ status: "canceled", endedAt: ENDED_SECONDS });
     },
-  });
-  await h.run(subEvent("order_approved", "o-1", U_NEW, { sck: USER, email: "ana@example.com" }));
-
-  assert.deepEqual(calls, ["o-1"]);
-  assert.equal(row(h.subs)?.status, "active");
-});
-
-test("renovação consultada como refunded ou chargedback não concede, mesmo com dados completos", async () => {
-  for (const status of ["refunded", "chargedback"]) {
-    const h = harness({ sales: async () => ({ status, sck: null, email: null }) });
-    await h.run(subEvent("subscription_renewed", "o-1", U_NEW, { sck: USER, email: "ana@example.com" }));
-    assert.equal(h.subs.size, 0, `concedeu com venda ${status}`);
-    assert.equal(h.events.size, 1, "o evento é gravado mesmo assim");
-  }
-});
-
-test("controle da consulta: venda paga com dados completos concede", async () => {
-  const h = harness({ sales: async () => ({ status: "paid", sck: null, email: null }) });
-  await h.run(subEvent("subscription_renewed", "o-1", U_NEW, { sck: USER, email: "ana@example.com" }));
-  assert.equal(row(h.subs)?.status, "active");
-  assert.equal(row(h.subs)?.access_until, U_NEW);
-});
-
-test("falha da consulta não bloqueia a concessão", async () => {
-  const h = harness({ sales: async () => null });
-  await h.run(subEvent("subscription_renewed", "o-1", U_NEW, { email: "ana@example.com" }));
-  assert.equal(row(h.subs)?.status, "active");
-});
-
-test("controle da consulta: cancelamento com dados completos não consulta a venda", async () => {
-  const calls: string[] = [];
-  const h = harness({
-    sales: async (orderId) => {
-      calls.push(orderId);
+    async chargeSubscription() {
       return null;
     },
-  });
-  await h.run(subEvent("subscription_canceled", "o-1", U_NEW, { sck: USER, email: "ana@example.com" }));
-  assert.deepEqual(calls, []);
-});
+  };
 
-// ---------------------------------------------------------------------------
-// F1 (revisão de segurança): aprovação que não pode conceder não é dedupada.
-// ---------------------------------------------------------------------------
-
-test("F1: plano não resolvido falha sem gravar; a reentrega com a configuração certa concede", async () => {
-  const body = subEvent("order_approved", "o-1", U_NEW);
-  const h = harness({ planIds: {} });
-  await assert.rejects(
-    () => h.run(body),
-    (error) =>
-      error instanceof GrantGapError &&
-      error.gap === "plan_unresolved" &&
-      error.message === "order_approved: plan_unresolved",
+  const outcome = await processStripeEvent(
+    deps(store, stripe),
+    event("evt_1", "customer.subscription.updated", { id: "sub_1" }),
   );
-  assert.equal(h.events.size, 0);
-  assert.equal(h.subs.size, 0);
 
-  // Mesmo evento, depois de corrigir KIWIFY_PLAN_ID_*: não pode ficar dedupado.
-  const outcome = await processKiwifyEvent({ ...h.deps, planIds: PLAN_IDS }, eventOf(body));
   assert.equal(outcome, "processed");
-  assert.equal(row(h.subs)?.status, "active");
-  assert.equal(row(h.subs)?.access_until, U_NEW);
-  assert.equal(h.events.size, 1);
+  // A primeira tentativa perde o CAS (updated_at mudou); a segunda relê a linha e a API.
+  assert.deepEqual(calls, ["subscription:sub_1", "subscription:sub_1"]);
+  assert.equal(subs.get("sub_1")?.status, "canceled");
+  assert.equal(subs.get("sub_1")?.access_until, ENDED_ISO);
+  assert.deepEqual(writes, ["update", "update", "record"]);
 });
 
-test("F1: aprovação sem data de acesso falha sem gravar", async () => {
-  const h = harness();
-  await assert.rejects(
-    () => h.run(subEvent("order_approved", "o-1", null)),
-    (error) => error instanceof GrantGapError && error.gap === "no_access_date",
+test("estorno total pela cobrança: resolve cobrança -> fatura -> assinatura e revoga", async () => {
+  const { store, subs, events } = fakeStore([row()]);
+  const { port, calls } = fakeStripe(
+    { sub_1: snap() },
+    { ch_1: { invoiceId: "in_1", subscriptionId: "sub_1" } },
   );
-  assert.equal(h.events.size, 0);
-  assert.equal(h.subs.size, 0);
+
+  const outcome = await processStripeEvent(deps(store, port), event("evt_r", "charge.refunded", { id: "ch_1", refunded: true }));
+
+  assert.equal(outcome, "processed");
+  assert.deepEqual(calls, ["charge:ch_1", "subscription:sub_1"]);
+  assert.equal(subs.get("sub_1")?.status, "refunded");
+  assert.deepEqual(subs.get("sub_1")?.revoked_order_ids, ["in_1"]);
+  assert.equal(events.get("evt_r")?.orderId, "in_1");
+  assert.equal(events.get("evt_r")?.subscriptionKey, "sub_1");
 });
 
-// Captura o console.error de um caso; devolve a linha registrada.
-function captureLog(t: { mock: { method: (object: object, key: string, impl: (...args: unknown[]) => void) => unknown } }) {
-  const logged: string[] = [];
-  t.mock.method(console, "error", (...args: unknown[]) => {
-    logged.push(args.map(String).join(" "));
-  });
-  return logged;
-}
+test("estorno parcial: nada é lido nem gravado na assinatura; o evento fica registrado como ignorado", async () => {
+  const { store, subs, events, writes } = fakeStore([row()]);
+  const { port, calls } = fakeStripe({ sub_1: snap() }, { ch_1: { invoiceId: "in_1", subscriptionId: "sub_1" } });
 
-test("F1/N2: sem Subscription é ignorado, sem gravar, e loga tipo, motivo e prefixo do pedido", async (t) => {
-  const logged = captureLog(t);
-  const h = harness();
-  const outcome = await h.run({
-    order_id: "9b1c2d3e-0000-4000-8000-000000000001",
-    order_status: "paid",
-    webhook_event_type: "order_approved",
-    Customer: { email: "ana@example.com" },
-  });
+  const outcome = await processStripeEvent(deps(store, port), event("evt_p", "charge.refunded", { id: "ch_1", refunded: false }));
+
   assert.equal(outcome, "ignored");
-  assert.equal(h.events.size, 0);
-  assert.equal(h.subs.size, 0);
-  assert.equal(logged.length, 1);
-  // UUID inteiro é apagado pelo sanitizador: sai só o prefixo de 8 caracteres.
-  assert.match(logged[0], /order_approved: no_subscription order=9b1c2d3e/);
-  assert.doesNotMatch(logged[0], /000000000001/, "o UUID inteiro não pode sair no log");
-  assert.doesNotMatch(logged[0], /ana@example\.com|example\.com/, "o log não pode ter e-mail");
+  assert.deepEqual(calls, []);
+  assert.equal(subs.get("sub_1")?.status, "active");
+  assert.deepEqual(writes, ["record"]);
+  assert.equal(events.has("evt_p"), true);
 });
 
-test("N2 controle: id curto e seguro vai inteiro no log", async (t) => {
-  const logged = captureLog(t);
-  const h = harness();
-  await h.run({
-    order_id: "pedido-abc123",
-    order_status: "paid",
-    webhook_event_type: "order_approved",
-  });
-  assert.equal(logged.length, 1);
-  assert.match(logged[0], /order=pedido-abc123\b/);
-});
+test("chargeback pela disputa: resolve a cobrança e marca chargeback, e a revogação é pegajosa", async () => {
+  const { store, subs } = fakeStore([row()]);
+  const { port } = fakeStripe({ sub_1: snap() }, { ch_1: { invoiceId: "in_1", subscriptionId: "sub_1" } });
 
-test("N2 hostil: id com e-mail não aparece no log, nem em parte", async (t) => {
-  const logged = captureLog(t);
-  const h = harness();
-  await h.run({
-    order_id: "ana@example.com",
-    order_status: "paid",
-    webhook_event_type: "order_approved",
-  });
-  assert.equal(logged.length, 1);
-  assert.match(logged[0], /order=\[redacted\]/);
-  assert.doesNotMatch(logged[0], /ana|example/);
-});
-
-test("controle F1: o mesmo pedido com Subscription e plano válido concede e grava", async () => {
-  const h = harness();
-  const outcome = await h.run(subEvent("order_approved", "o-1", U_NEW));
+  const outcome = await processStripeEvent(
+    deps(store, port),
+    event("evt_d", "charge.dispute.created", { id: "dp_1", charge: "ch_1" }),
+  );
   assert.equal(outcome, "processed");
-  assert.equal(row(h.subs)?.status, "active");
-  assert.equal(h.events.size, 1);
+  assert.equal(subs.get("sub_1")?.status, "chargeback");
+
+  // Um sync depois da disputa, com a API ainda mostrando a fatura revogada, não reativa.
+  await processStripeEvent(deps(store, port), event("evt_u", "customer.subscription.updated", { id: "sub_1" }));
+  assert.equal(subs.get("sub_1")?.status, "chargeback");
 });
 
-test("controle F1: pedido já estornado com plano não resolvido é ignorado como antes, sem falhar", async () => {
-  const h = harness({ planIds: {} });
-  await h.run(revokeEvent("order_refunded", "o-1"));
-  const outcome = await h.run(subEvent("order_approved", "o-1", U_NEW));
-  assert.equal(outcome, "processed");
-  assert.equal(row(h.subs)?.status, "refunded");
-  assert.equal(h.events.size, 2);
+test("cobrança que não pertence a uma assinatura: ignorada, sem gravar", async () => {
+  const { store, subs, events } = fakeStore([row()]);
+  const { port } = fakeStripe({ sub_1: snap() }, { ch_9: null });
+
+  const outcome = await processStripeEvent(deps(store, port), event("evt_9", "charge.refunded", { id: "ch_9", refunded: true }));
+
+  assert.equal(outcome, "ignored");
+  assert.equal(subs.get("sub_1")?.status, "active");
+  assert.equal(events.has("evt_9"), true);
 });
 
-test("controle F1: venda consultada como estornada com plano não resolvido não falha", async () => {
-  const h = harness({
-    planIds: {},
-    sales: async () => ({ status: "refunded", sck: null, email: null }),
-  });
-  const outcome = await h.run(subEvent("subscription_renewed", "o-1", U_NEW));
-  assert.equal(outcome, "processed");
-  assert.equal(h.subs.size, 0);
-  assert.equal(h.events.size, 1);
+test("fatura paga reativa a linha revogada quando é a mais recente", async () => {
+  const { store, subs } = fakeStore([row({ status: "refunded", revoked_order_ids: ["in_1"] })]);
+  const { port } = fakeStripe({ sub_1: snap({ latestInvoiceId: "in_2" }) });
+
+  await processStripeEvent(deps(store, port), event("evt_paid", "invoice.paid", invoiceOf("in_2", "sub_1")));
+
+  assert.equal(subs.get("sub_1")?.status, "active");
+  assert.equal(subs.get("sub_1")?.order_id, "in_2");
+});
+
+test("sincronização de assinatura antes da fatura paga não reativa; a fatura paga reativa depois", async () => {
+  const { store, subs } = fakeStore([row({ status: "refunded", revoked_order_ids: ["in_1"] })]);
+  const { port } = fakeStripe({ sub_1: snap({ latestInvoiceId: "in_2" }) });
+
+  await processStripeEvent(deps(store, port), event("evt_u", "customer.subscription.updated", { id: "sub_1" }));
+  assert.equal(subs.get("sub_1")?.status, "refunded");
+
+  await processStripeEvent(deps(store, port), event("evt_paid", "invoice.paid", invoiceOf("in_2", "sub_1")));
+  assert.equal(subs.get("sub_1")?.status, "active");
+});
+
+test("falha de pagamento: late sem estender o acesso", async () => {
+  const { store, subs } = fakeStore([row({ access_until: "2026-06-15T00:00:00.000Z" })]);
+  const { port } = fakeStripe({ sub_1: snap({ status: "past_due" }) });
+
+  await processStripeEvent(deps(store, port), event("evt_f", "invoice.payment_failed", invoiceOf("in_1", "sub_1")));
+
+  assert.equal(subs.get("sub_1")?.status, "late");
+  assert.equal(subs.get("sub_1")?.access_until, "2026-06-15T00:00:00.000Z");
+});
+
+test("user_id do metadata: formato inválido e usuário inexistente não vinculam", async () => {
+  for (const metadataUserId of ["nao-e-uuid", "33333333-3333-4333-8333-333333333333"]) {
+    const { store, subs } = fakeStore([], [USER]);
+    const { port } = fakeStripe({ sub_1: snap({ metadataUserId }) });
+    await processStripeEvent(deps(store, port), event("evt_1", "customer.subscription.created", { id: "sub_1" }));
+    assert.equal(subs.get("sub_1")?.user_id, null, metadataUserId);
+    assert.equal(subs.get("sub_1")?.status, "active", metadataUserId);
+  }
+});
+
+test("user_id já vinculado não é trocado pelo metadata", async () => {
+  const { store, subs } = fakeStore([row({ user_id: OTHER_USER })], [USER, OTHER_USER]);
+  const { port } = fakeStripe({ sub_1: snap({ metadataUserId: USER }) });
+
+  await processStripeEvent(deps(store, port), event("evt_1", "customer.subscription.updated", { id: "sub_1" }));
+
+  assert.equal(subs.get("sub_1")?.user_id, OTHER_USER);
+});
+
+test("linhas manuais (manual:) não são tocadas pelo webhook", async () => {
+  const manual = row({ subscription_key: "manual:compra-1", user_id: OTHER_USER, status: "active" });
+  const { store, subs } = fakeStore([manual]);
+  const { port } = fakeStripe({ sub_1: snap({ status: "canceled", endedAt: ENDED_SECONDS }) });
+
+  await processStripeEvent(deps(store, port), event("evt_1", "customer.subscription.deleted", { id: "sub_1" }));
+
+  assert.deepEqual(subs.get("manual:compra-1"), manual);
 });

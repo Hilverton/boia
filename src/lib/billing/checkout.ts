@@ -1,41 +1,36 @@
-// URL de checkout da Kiwify para cada plano (função pura). A URL base vem do ambiente
-// (KIWIFY_CHECKOUT_URL_ESSENCIAL / KIWIFY_CHECKOUT_URL_COMPLETO); aqui só anexamos
-// e-mail, nome e sck (id do usuário, para o webhook casar a compra com a conta).
+// Parâmetros do checkout e do portal do Stripe (funções puras, sem rede).
+// Assinatura, só cartão, uma linha de preço. O id do usuário vai em client_reference_id e no
+// metadata da assinatura: o webhook lê dali. As URLs de retorno saem de SITE_URL, nunca do
+// cabeçalho da requisição.
 
-import type { PlanKey } from "./plans.ts";
+import type Stripe from "stripe";
 
-export const CHECKOUT_ENV: Record<PlanKey, string> = {
-  essencial: "KIWIFY_CHECKOUT_URL_ESSENCIAL",
-  completo: "KIWIFY_CHECKOUT_URL_COMPLETO",
-};
-
-export type CheckoutBuyer = {
+export type CheckoutInput = {
+  /** Price id do plano no Stripe. */
+  priceId: string;
   userId: string;
-  email?: string | null;
-  name?: string | null;
+  /** Cliente do Stripe do usuário, já resolvido por checkout-flow.ts. Sempre vai em customer. */
+  customerId: string;
+  /** Origem de SITE_URL (https://host[:porta]), sem barra final. */
+  origin: string;
 };
 
-/** URL de compra do plano, ou null se a variável estiver ausente, vazia, inválida ou não for https. */
-export function checkoutUrl(
-  plan: PlanKey,
-  buyer: CheckoutBuyer,
-  env: Record<string, string | undefined>,
-): string | null {
-  const raw = env[CHECKOUT_ENV[plan]]?.trim();
-  if (!raw) return null;
+/** URL de retorno do checkout e do portal: a raiz do site. */
+export function returnUrl(origin: string): string {
+  return `${origin}/`;
+}
 
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "https:") return null;
-
-  const email = buyer.email?.trim();
-  if (email) url.searchParams.set("email", email);
-  const name = buyer.name?.trim();
-  if (name) url.searchParams.set("name", name);
-  url.searchParams.set("sck", buyer.userId);
-  return url.toString();
+export function buildCheckoutParams(input: CheckoutInput): Stripe.Checkout.SessionCreateParams {
+  return {
+    mode: "subscription",
+    // Só cartão: payment_method_types saiu do SDK v23; allowed_payment_method_types filtra o conjunto.
+    allowed_payment_method_types: ["card"],
+    // Sempre o cliente, nunca customer_email: sem ele, cada checkout criaria um cliente novo.
+    customer: input.customerId,
+    line_items: [{ price: input.priceId, quantity: 1 }],
+    client_reference_id: input.userId,
+    subscription_data: { metadata: { user_id: input.userId } },
+    success_url: returnUrl(input.origin),
+    cancel_url: returnUrl(input.origin),
+  };
 }

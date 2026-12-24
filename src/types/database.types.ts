@@ -542,6 +542,7 @@ export type Database = {
         Row: {
           access_until: string | null
           created_at: string
+          customer_id: string | null
           email: string | null
           id: string
           order_id: string | null
@@ -556,6 +557,7 @@ export type Database = {
         Insert: {
           access_until?: string | null
           created_at?: string
+          customer_id?: string | null
           email?: string | null
           id?: string
           order_id?: string | null
@@ -569,6 +571,7 @@ export type Database = {
         Update: {
           access_until?: string | null
           created_at?: string
+          customer_id?: string | null
           email?: string | null
           id?: string
           order_id?: string | null
