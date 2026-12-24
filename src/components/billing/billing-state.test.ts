@@ -13,7 +13,7 @@ const OK = {
   enforced: true,
   plan: "essencial",
   late: false,
-  checkout: { essencial: "https://pay.test/essencial?sck=u", completo: null, teste: null },
+  checkout: { essencial: "https://pay.test/essencial?sck=u", completo: null },
 };
 
 const withPatch = (patch: Record<string, unknown>) => ({ ...OK, ...patch });
@@ -26,18 +26,7 @@ test("parseBillingStatus: aceita a forma completa e devolve só os campos conhec
 test("parseBillingStatus: plano null e links ausentes são válidos", () => {
   assert.deepEqual(
     parseBillingStatus({ enforced: false, plan: null, late: false, checkout: { essencial: null, completo: null } }),
-    { enforced: false, plan: null, late: false, checkout: { essencial: null, completo: null, teste: null } },
-  );
-});
-
-test("parseBillingStatus: checkout.teste ausente conta como null; presente e https é mantido", () => {
-  // Resposta antiga, sem a chave teste: continua válida.
-  const absent = parseBillingStatus(withPatch({ checkout: { essencial: null, completo: null } }));
-  assert.equal(absent?.checkout.teste, null);
-  const link = "https://pay.test/teste?sck=u";
-  assert.deepEqual(
-    parseBillingStatus(withPatch({ checkout: { ...OK.checkout, teste: link } }))?.checkout,
-    { essencial: OK.checkout.essencial, completo: null, teste: link },
+    { enforced: false, plan: null, late: false, checkout: { essencial: null, completo: null } },
   );
 });
 
@@ -50,14 +39,11 @@ test("parseBillingStatus: qualquer campo fora do formato rejeita a resposta inte
     withPatch({ late: 1 }),
     withPatch({ plan: "gratis" }),
     withPatch({ plan: "Essencial" }),
-    withPatch({ plan: "teste" }),
     withPatch({ plan: undefined }),
     { enforced: true, plan: null, late: false },
     withPatch({ checkout: null }),
     withPatch({ checkout: { essencial: null } }),
     withPatch({ checkout: { essencial: null, completo: 42 } }),
-    withPatch({ checkout: { essencial: null, completo: null, teste: 42 } }),
-    withPatch({ checkout: { essencial: null, completo: null, teste: true } }),
   ];
   for (const value of malformed) {
     assert.equal(parseBillingStatus(value), null, JSON.stringify(value));
@@ -76,15 +62,7 @@ test("parseBillingStatus: link de checkout só entra se for https (hostil → re
     "not a url",
   ];
   for (const link of hostile) {
-    const value = withPatch({ checkout: { essencial: link, completo: null, teste: null } });
-    assert.equal(parseBillingStatus(value), null, link);
-  }
-});
-
-test("parseBillingStatus: teste hostil rejeita a resposta inteira, como os outros planos", () => {
-  const hostile = ["http://pay.test/teste", "javascript:alert(1)", "data:text/html,oi", "", "not a url"];
-  for (const link of hostile) {
-    const value = withPatch({ checkout: { essencial: null, completo: null, teste: link } });
+    const value = withPatch({ checkout: { essencial: link, completo: null } });
     assert.equal(parseBillingStatus(value), null, link);
   }
 });
@@ -114,23 +92,17 @@ test("billingErrorText: usa data.error quando é texto não vazio, senão o rese
   assert.equal(billingErrorText(null, "reserva"), "reserva");
 });
 
-test("showSubscriptionEntry: oculta só com enforced=false e os três checkouts nulos", () => {
-  const status = (
-    enforced: boolean,
-    essencial: string | null,
-    completo: string | null,
-    teste: string | null = null,
-  ): BillingStatus => ({
+test("showSubscriptionEntry: oculta só com enforced=false e os dois checkouts nulos", () => {
+  const status = (enforced: boolean, essencial: string | null, completo: string | null): BillingStatus => ({
     enforced,
     plan: null,
     late: false,
-    checkout: { essencial, completo, teste },
+    checkout: { essencial, completo },
   });
   const link = "https://pay.test/x";
   assert.equal(showSubscriptionEntry(status(false, null, null)), false);
   assert.equal(showSubscriptionEntry(status(false, link, null)), true);
   assert.equal(showSubscriptionEntry(status(false, null, link)), true);
-  assert.equal(showSubscriptionEntry(status(false, null, null, link)), true);
   assert.equal(showSubscriptionEntry(status(true, null, null)), true);
   assert.equal(showSubscriptionEntry(null), false);
 });

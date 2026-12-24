@@ -26,42 +26,6 @@ test("checkoutUrl: cada plano usa a sua variável, nunca a do outro", () => {
   );
 });
 
-test("checkoutUrl: teste usa KIWIFY_CHECKOUT_URL_TESTE fora de produção, com email, name e sck", () => {
-  const env = { NODE_ENV: "development", KIWIFY_CHECKOUT_URL_TESTE: "https://pay.kiwify.com.br/teste-id" };
-  const url = new URL(checkoutUrl("teste", BUYER, env) as string);
-  assert.equal(url.origin + url.pathname, "https://pay.kiwify.com.br/teste-id");
-  assert.equal(url.searchParams.get("email"), "a@exemplo.test");
-  assert.equal(url.searchParams.get("name"), "Ana Souza");
-  assert.equal(url.searchParams.get("sck"), "user-1");
-  // NODE_ENV ausente também conta como fora de produção.
-  assert.ok(
-    checkoutUrl("teste", BUYER, { KIWIFY_CHECKOUT_URL_TESTE: env.KIWIFY_CHECKOUT_URL_TESTE })?.startsWith(
-      "https://pay.kiwify.com.br/teste-id?",
-    ),
-  );
-  assert.equal(checkoutUrl("essencial", BUYER, env), null);
-});
-
-test("checkoutUrl: teste é null em produção, mesmo com a variável preenchida; os outros planos seguem", () => {
-  const env = {
-    NODE_ENV: "production",
-    KIWIFY_CHECKOUT_URL_TESTE: "https://pay.kiwify.com.br/teste-id",
-    KIWIFY_CHECKOUT_URL_ESSENCIAL: ENV.KIWIFY_CHECKOUT_URL_ESSENCIAL,
-  };
-  assert.equal(checkoutUrl("teste", BUYER, env), null);
-  assert.ok(checkoutUrl("essencial", BUYER, env)?.startsWith("https://pay.kiwify.com.br/essencial-id?"));
-});
-
-test("checkoutUrl: teste com URL hostil ou vazia devolve null, como os outros planos", () => {
-  for (const raw of ["", "   ", "http://pay.kiwify.com.br/x", "javascript:alert(1)", "not a url"]) {
-    assert.equal(
-      checkoutUrl("teste", BUYER, { NODE_ENV: "development", KIWIFY_CHECKOUT_URL_TESTE: raw }),
-      null,
-      raw,
-    );
-  }
-});
-
 test("checkoutUrl: variável ausente, vazia ou só com espaços devolve null", () => {
   for (const env of [{}, { KIWIFY_CHECKOUT_URL_ESSENCIAL: "" }, { KIWIFY_CHECKOUT_URL_ESSENCIAL: "   " }]) {
     assert.equal(checkoutUrl("essencial", BUYER, env), null, JSON.stringify(env));

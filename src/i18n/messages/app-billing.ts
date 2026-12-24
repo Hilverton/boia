@@ -9,8 +9,8 @@ const ptBR = {
   current: "Plano atual",
   subscribe: "Assinar",
   noCheckout: "A compra não está disponível agora. Tente novamente mais tarde.",
-  planNames: { essencial: "Essencial", completo: "Completo", teste: "Teste" },
-  prices: { essencial: "R$ 20/mês", completo: "R$ 50/mês", teste: "R$ 5" },
+  planNames: { essencial: "Essencial", completo: "Completo" },
+  prices: { essencial: "R$ 20/mês", completo: "R$ 50/mês" },
   essencialFeatures: [
     "Sem skills",
     "Até 3 projetos",
@@ -39,8 +39,8 @@ export const billingMessages = defineMessages(ptBR, {
     current: "Current plan",
     subscribe: "Subscribe",
     noCheckout: "Checkout is not available right now. Try again later.",
-    planNames: { essencial: "Essential", completo: "Complete", teste: "Test" },
-    prices: { essencial: "R$ 20/month", completo: "R$ 50/month", teste: "R$ 5" },
+    planNames: { essencial: "Essential", completo: "Complete" },
+    prices: { essencial: "R$ 20/month", completo: "R$ 50/month" },
     essencialFeatures: [
       "No skills",
       "Up to 3 projects",
@@ -67,8 +67,8 @@ export const billingMessages = defineMessages(ptBR, {
     current: "Plan actual",
     subscribe: "Suscribirse",
     noCheckout: "La compra no está disponible ahora. Inténtalo más tarde.",
-    planNames: { essencial: "Esencial", completo: "Completo", teste: "Prueba" },
-    prices: { essencial: "R$ 20/mes", completo: "R$ 50/mes", teste: "R$ 5" },
+    planNames: { essencial: "Esencial", completo: "Completo" },
+    prices: { essencial: "R$ 20/mes", completo: "R$ 50/mes" },
     essencialFeatures: [
       "Sin skills",
       "Hasta 3 proyectos",

@@ -41,7 +41,6 @@ export async function GET() {
       checkout: {
         essencial: checkoutUrl("essencial", buyer, process.env),
         completo: checkoutUrl("completo", buyer, process.env),
-        teste: checkoutUrl("teste", buyer, process.env),
       },
     },
     { headers: NO_STORE },

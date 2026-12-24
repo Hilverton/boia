@@ -3,14 +3,11 @@
 
 export type BillingPlan = "essencial" | "completo";
 
-/** Opções com link de compra: os dois planos e o "teste" (só fora de produção; concede essencial). */
-export type BillingCheckoutOption = BillingPlan | "teste";
-
 export type BillingStatus = {
   enforced: boolean;
   plan: BillingPlan | null;
   late: boolean;
-  checkout: { essencial: string | null; completo: string | null; teste: string | null };
+  checkout: { essencial: string | null; completo: string | null };
 };
 
 export const BILLING_DENIAL_CODES = ["subscription_required", "plan_required", "plan_limit"] as const;
@@ -35,7 +32,6 @@ function isCheckoutLink(value: unknown): value is string | null {
 /**
  * Valida a resposta inteira de GET /api/billing/status. Qualquer campo fora do formato
  * rejeita a resposta (null): nada de aceitar parcialmente um estado malformado.
- * checkout.teste ausente conta como null; presente tem de ser null ou https, como os outros.
  */
 export function parseBillingStatus(value: unknown): BillingStatus | null {
   if (!isRecord(value)) return null;
@@ -44,15 +40,13 @@ export function parseBillingStatus(value: unknown): BillingStatus | null {
   if (typeof enforced !== "boolean" || typeof late !== "boolean") return null;
   if (!(plan === null || plan === "essencial" || plan === "completo")) return null;
   if (!isRecord(checkout)) return null;
-  const teste = checkout.teste === undefined ? null : checkout.teste;
   if (!isCheckoutLink(checkout.essencial) || !isCheckoutLink(checkout.completo)) return null;
-  if (!isCheckoutLink(teste)) return null;
 
   return {
     enforced,
     plan,
     late,
-    checkout: { essencial: checkout.essencial, completo: checkout.completo, teste },
+    checkout: { essencial: checkout.essencial, completo: checkout.completo },
   };
 }
 
@@ -73,13 +67,8 @@ export function billingErrorText(data: unknown, fallback: string): string {
   return fallback;
 }
 
-/** A entrada "Assinatura" aparece quando a cobrança está ligada ou há algum link de compra (teste incluído). */
+/** A entrada "Assinatura" aparece quando a cobrança está ligada ou há algum link de compra. */
 export function showSubscriptionEntry(status: BillingStatus | null): boolean {
   if (status === null) return false;
-  return (
-    status.enforced ||
-    status.checkout.essencial !== null ||
-    status.checkout.completo !== null ||
-    status.checkout.teste !== null
-  );
+  return status.enforced || status.checkout.essencial !== null || status.checkout.completo !== null;
 }
