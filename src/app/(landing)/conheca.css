@@ -3,16 +3,16 @@
 
 /* Tokens do tema (prefixo cn-). O verde e o texto sobre ele vêm de globals.css. */
 :root {
-  --cn-bg: oklch(12.5% 0.027 290);
-  --cn-surface: oklch(16% 0.03 290);
-  --cn-panel: oklch(20% 0.032 290);
-  --cn-text: oklch(96% 0.01 300);
-  --cn-text2: oklch(85% 0.017 298);
-  --cn-muted: oklch(69% 0.026 295);
-  --cn-line: oklch(27% 0.034 290);
-  --cn-line-strong: oklch(36% 0.04 292);
-  --cn-blueprint: oklch(96% 0.01 300 / 0.05);
-  --cn-veil: oklch(16% 0.03 290 / 0.82);
+  --cn-bg: color-mix(in oklab, var(--accent-ember), black 55%);
+  --cn-surface: color-mix(in oklab, var(--accent-ember), black 45%);
+  --cn-panel: color-mix(in oklab, var(--accent-ember), black 30%);
+  --cn-text: oklch(97% 0.008 160);
+  --cn-text2: oklch(92% 0.015 160);
+  --cn-muted: oklch(84% 0.025 160);
+  --cn-line: oklch(97% 0.008 160 / 0.16);
+  --cn-line-strong: oklch(97% 0.008 160 / 0.34);
+  --cn-blueprint: oklch(97% 0.008 160 / 0.06);
+  --cn-veil: color-mix(in oklab, var(--accent-ember) 45%, transparent);
 }
 
 .conheca {

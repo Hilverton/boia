@@ -111,3 +111,11 @@ body {
   border-color: var(--line2);
   background: var(--bx-hover);
 }
+
+/* Fundo verde escuro, o mesmo da landing. A classe cobre os componentes que fixam o hexadecimal antigo. */
+:root {
+  --bg: color-mix(in oklab, var(--accent-ember), black 55%);
+}
+.bg-\[\#1C1C1C\] {
+  background-color: var(--bg);
+}
