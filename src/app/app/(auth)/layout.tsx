@@ -66,11 +66,12 @@ export default function AuthLayout({
     <div
       className={`${display.variable} ${text.variable} grid min-h-screen grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] font-[family-name:var(--font-auth-text)]`}
     >
-      <aside className="m-3 hidden flex-col justify-between gap-8 rounded-2xl bg-[var(--accent)] p-10 text-[var(--accent-ink)] lg:flex">
-        <Suspense>
-          <PanelText />
-        </Suspense>
-        <div className="max-w-[520px]">
+      <aside className="m-3 hidden items-center justify-center rounded-2xl bg-[var(--accent)] p-10 text-[var(--accent-ink)] lg:flex">
+        {/* A largura segue a altura da janela, para texto e artes caberem juntos sem sobra nas telas largas. */}
+        <div className="flex w-full max-w-[clamp(26rem,calc((100vh-22rem)*1.18),48rem)] flex-col gap-8">
+          <Suspense>
+            <PanelText />
+          </Suspense>
           <PanelArt />
         </div>
       </aside>

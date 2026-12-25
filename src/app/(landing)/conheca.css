@@ -1,5 +1,5 @@
-/* Hallmark v2.0.0 · theme: custom · idea: "a cena se monta com blocos que se repetem" · vibe: "estúdio escuro, claro na leitura, em blocos" · reference: Keyvo (structure only) · paper: dark (app charcoal) · display: Bricolage Grotesque · text: Inter · accent: app brand green · hero: mosaic of composer, price block and @ tile · posture: dark/grotesk-heavy/chromatic-green */
-/* critique: one green, used solid on the price tile and the closing block. waive: 3 (centred head over three columns, requested reference) */
+/* Hallmark v2.0.0 · theme: custom · idea: "um elemento por vez, grande, sobre a cor do próprio fundo" · vibe: "vitrine escura, direta, com as artes em primeiro plano" · paper: dark (app charcoal) · display: Bricolage Grotesque · text: Inter · accent: app brand green · hero: full-bleed stage that changes with the @ tag · posture: dark/grotesk-heavy/chromatic-green */
+/* critique: the artwork is the one subject; green is for actions; no card trios, icons or dividers. waive: none */
 
 /* Escala e tokens da página. Cores vêm de globals.css; nada novo em hexadecimal. */
 .conheca {
@@ -35,8 +35,8 @@
   --cn-t-lead: clamp(1.125rem, 1.6vw, 1.3rem);
   --cn-t-h3: 1.125rem;
   --cn-t-h2: clamp(2rem, 3.6vw, 3rem);
-  --cn-t-statement: clamp(1.75rem, 3vw, 2.5rem);
-  --cn-t-h1: clamp(2.5rem, 4.4vw, 3.5rem);
+  --cn-t-statement: clamp(2.25rem, 4.6vw, 4rem);
+  --cn-t-h1: clamp(2.5rem, 4.2vw, 3.5rem);
   --cn-t-step: clamp(2rem, 3vw, 2.75rem);
 
   --cn-hairline: 1px;
@@ -48,6 +48,11 @@
   --cn-measure: 62ch;
   --cn-gutter: clamp(1.25rem, 4vw, 3rem);
   --cn-ratio-shot: 16 / 9;
+  /* Campos de cor tirados do fundo de cada arte. */
+  --cn-field-personagem: #27564c;
+  --cn-field-locacao: #8a6a48;
+  --cn-field-objeto: #666b73;
+  --cn-field-ink: #ffffff;
 
   background-color: var(--cn-bg);
   color: var(--cn-text);
@@ -160,7 +165,6 @@
 
 .conheca .cn-section {
   padding-block: var(--cn-s9);
-  border-top: var(--cn-hairline) solid var(--cn-line);
 }
 
 .conheca .cn-band {
@@ -168,10 +172,6 @@
 }
 
 /* Cabeçalho */
-.conheca .cn-header {
-  border-bottom: var(--cn-hairline) solid var(--cn-line);
-}
-
 .conheca .cn-header-row,
 .conheca .cn-footer-row {
   display: flex;
@@ -259,50 +259,87 @@
   background-color: var(--cn-panel);
 }
 
-/* Herói: texto à esquerda, composer à direita */
+/* Herói: texto à esquerda, palco de cor até a borda */
 .conheca .cn-hero {
-  padding-block: var(--cn-s8);
-}
-
-.conheca .cn-hero-row {
   display: grid;
-  grid-template-columns: minmax(0, 9fr) minmax(0, 11fr);
-  gap: var(--cn-s8);
-  align-items: center;
+  /* A coluna do texto acompanha o contêiner; o que sobrar em telas largas vai para o palco. */
+  grid-template-columns:
+    minmax(0, calc(max(0px, (100% - var(--cn-max)) / 2) + min(100%, var(--cn-max)) * 5 / 12))
+    minmax(0, 1fr);
+  min-height: min(44rem, calc(100vh - 4.5rem));
 }
 
 .conheca .cn-hero-copy {
   min-width: 0;
+  align-self: center;
+  padding: var(--cn-s7) var(--cn-s6) var(--cn-s7) max(var(--cn-gutter), calc((100vw - var(--cn-max)) / 2 + var(--cn-gutter)));
 }
 
-/* Composer de exemplo (assinatura da página) */
-.conheca .cn-demo {
-  background-color: var(--cn-surface);
-  border: var(--cn-hairline) solid var(--cn-line);
-  border-radius: var(--cn-radius);
-  padding: var(--cn-s5);
+/* Arte, composer e nota têm a mesma largura, centrados no palco. */
+.conheca .cn-stage > * {
+  width: 100%;
+  max-width: 50rem;
+  margin-inline: auto;
+}
+
+.conheca .cn-stage {
+  background-color: var(--cn-field-personagem);
+  color: var(--cn-field-ink);
+  border-radius: var(--cn-radius) 0 0 var(--cn-radius);
   display: grid;
-  gap: var(--cn-s4);
+  align-content: center;
+  gap: var(--cn-s5);
+  padding: var(--cn-s6);
   min-width: 0;
+  transition: background-color 250ms ease;
 }
 
-.conheca .cn-demo-label {
+.conheca .cn-stage[data-scene="locacao"] {
+  background-color: var(--cn-field-locacao);
+}
+
+.conheca .cn-stage[data-scene="objeto"] {
+  background-color: var(--cn-field-objeto);
+}
+
+.conheca .cn-stage-art {
+  margin: 0 auto;
+}
+
+.conheca .cn-stage-art img {
+  width: 100%;
+  aspect-ratio: var(--cn-ratio-shot);
+  object-fit: cover;
+  border-radius: var(--cn-radius);
+}
+
+.conheca .cn-console {
+  background-color: var(--cn-bg);
+  color: var(--cn-text);
+  border-radius: var(--cn-radius);
+  padding: var(--cn-s3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cn-s3);
+}
+
+.conheca .cn-stage-note {
   font-size: var(--cn-t-small);
-  font-weight: 600;
-  color: var(--cn-muted);
+}
+
+.conheca .cn-stage :focus-visible {
+  outline-color: var(--cn-field-ink);
 }
 
 .conheca .cn-prompt {
-  background-color: var(--cn-bg);
-  border: var(--cn-hairline) solid var(--cn-line-strong);
-  border-radius: var(--cn-radius-small);
-  padding: var(--cn-s3) var(--cn-s4);
-  min-height: 3.5rem;
+  padding: var(--cn-s2) var(--cn-s3);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--cn-s2);
-  color: var(--cn-text);
+  min-width: 0;
 }
 
 .conheca .cn-prompt-empty {
@@ -311,9 +348,6 @@
 
 .conheca .cn-token {
   color: var(--cn-accent);
-  background-color: var(--cn-accent-soft);
-  border-radius: var(--cn-radius-small);
-  padding: var(--cn-s1) var(--cn-s2);
   font-weight: 600;
 }
 
@@ -324,7 +358,7 @@
 }
 
 .conheca .cn-chip {
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   padding: var(--cn-s2) var(--cn-s4);
   border-radius: var(--cn-pill);
   border: var(--cn-hairline) solid var(--cn-line-strong);
@@ -334,51 +368,21 @@
   font-size: var(--cn-t-small);
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease;
 }
 
 .conheca .cn-chip:hover {
   border-color: var(--cn-muted);
-  background-color: var(--cn-panel);
-}
-
-.conheca .cn-chip:active {
-  background-color: var(--cn-panel3);
-}
-
-.conheca .cn-chip:disabled,
-.conheca .cn-chip[aria-disabled="true"] {
-  color: var(--cn-muted);
-  border-color: var(--cn-line);
-  background-color: transparent;
-  cursor: not-allowed;
 }
 
 .conheca .cn-chip[aria-pressed="true"] {
   border-color: var(--cn-accent);
-  background-color: var(--cn-accent-soft);
-  color: var(--cn-accent);
+  background-color: var(--cn-accent);
+  color: var(--cn-accent-ink);
 }
 
-.conheca .cn-preview {
-  margin: 0;
-  display: grid;
-  gap: var(--cn-s3);
-  justify-items: start;
-}
-
-.conheca .cn-preview img {
-  width: 100%;
-  aspect-ratio: var(--cn-ratio-shot);
-  object-fit: cover;
-  border-radius: var(--cn-radius-small);
-  border: var(--cn-hairline) solid var(--cn-line);
-  background-color: var(--cn-bg);
-}
-
-.conheca .cn-preview figcaption {
-  font-size: var(--cn-t-small);
-  color: var(--cn-muted);
+.conheca .cn-console :focus-visible {
+  outline-color: var(--cn-accent);
 }
 
 /* Cabeçalho: navegação e ações */
@@ -412,92 +416,50 @@
   color: var(--cn-text);
 }
 
-/* Mosaico do herói */
-.conheca .cn-mosaic {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: var(--cn-s3);
-  min-width: 0;
+/* Listas de título e explicação, sem caixas */
+.conheca dl,
+.conheca dd {
+  margin: 0;
 }
 
-.conheca .cn-tiles {
-  display: grid;
-  grid-template-rows: 1fr auto;
-  gap: var(--cn-s3);
-  min-width: 0;
-}
-
-.conheca .cn-tile,
-.conheca .cn-card {
-  background-color: var(--cn-surface);
-  border: var(--cn-hairline) solid var(--cn-line);
-  border-radius: var(--cn-radius);
-  padding: var(--cn-s5);
-  display: grid;
-  gap: var(--cn-s2);
-  align-content: start;
-  min-width: 0;
-}
-
-.conheca .cn-tile-accent {
-  background-color: var(--cn-accent);
-  border-color: var(--cn-accent);
-  color: var(--cn-accent-ink);
-  font-size: var(--cn-t-small);
-}
-
-.conheca .cn-tile-figure {
+.conheca dt {
   font-family: var(--cn-font-display);
-  font-size: clamp(1.5rem, 2.3vw, 1.75rem);
-  font-weight: 700;
-  line-height: 1.1;
-  white-space: nowrap;
+  font-size: var(--cn-t-lead);
+  font-weight: 600;
 }
 
-/* Três e quatro colunas */
-.conheca .cn-center {
-  text-align: center;
-  max-width: 22ch;
-  margin-inline: auto;
+.conheca dd {
+  color: var(--cn-muted);
+  max-width: 40ch;
 }
 
-.conheca .cn-trio,
-.conheca .cn-quad,
-.conheca .cn-steps {
-  list-style: none;
-  padding: 0;
-  margin: var(--cn-s7) 0 0;
+.conheca .cn-statement {
+  max-width: 18ch;
+}
+
+.conheca .cn-lines,
+.conheca .cn-features-row {
   display: grid;
-  gap: var(--cn-s4);
-}
-
-.conheca .cn-trio {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--cn-s6);
+  margin-top: var(--cn-s7);
 }
 
-.conheca .cn-trio > li {
-  display: grid;
-  gap: var(--cn-s2);
-  align-content: start;
-  justify-items: center;
-  text-align: center;
-}
-
-.conheca .cn-trio-cards > li {
-  justify-items: start;
-  text-align: start;
-}
-
-.conheca .cn-quad {
+.conheca .cn-features-row {
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-top: var(--cn-s4);
+  margin-top: var(--cn-s6);
 }
 
-.conheca .cn-icon {
-  width: 2rem;
-  height: 2rem;
-  color: var(--cn-accent);
-  margin-bottom: var(--cn-s2);
+.conheca .cn-side {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--cn-s7);
+  align-items: start;
+}
+
+.conheca .cn-stack {
+  display: grid;
+  gap: var(--cn-s6);
 }
 
 /* Captura real do estúdio */
@@ -513,53 +475,66 @@
   width: 100%;
 }
 
-/* Como funciona */
+/* Como funciona: sequência numa coluna de leitura */
 .conheca .cn-how {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   gap: var(--cn-s7);
   align-items: start;
 }
 
-.conheca .cn-how .cn-steps {
+.conheca .cn-steps {
   margin: 0;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.conheca .cn-step-number {
+  list-style: decimal outside;
+  padding-inline-start: 1.5em;
+  display: grid;
+  gap: var(--cn-s6);
   font-family: var(--cn-font-display);
-  font-size: var(--cn-t-step);
-  font-weight: 600;
-  line-height: 1;
-  color: var(--cn-accent);
-  margin-bottom: var(--cn-s4);
+  font-size: var(--cn-t-lead);
 }
 
-/* Planos */
+.conheca .cn-steps li::marker {
+  color: var(--cn-accent);
+  font-weight: 600;
+}
+
+.conheca .cn-steps li {
+  padding-inline-start: var(--cn-s3);
+}
+
+.conheca .cn-steps p {
+  font-family: var(--cn-font-text);
+  font-size: var(--cn-t-body);
+  margin-top: var(--cn-s1);
+}
+
+/* Planos lado a lado; o Completo ganha o próprio fundo */
 .conheca .cn-plans {
-  margin-top: var(--cn-s6);
+  margin-top: var(--cn-s7);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--cn-s4);
 }
 
-.conheca .cn-plans .cn-card {
-  background-color: var(--cn-bg);
-  gap: var(--cn-s3);
+.conheca .cn-plan {
+  display: grid;
+  gap: var(--cn-s4);
+  align-content: start;
   padding: var(--cn-s6);
+  border-radius: var(--cn-radius);
+  min-width: 0;
 }
 
-.conheca .cn-plans .cn-plan-completo {
-  border-color: var(--cn-accent);
+.conheca .cn-plan-completo {
+  background-color: var(--cn-bg);
 }
 
 .conheca .cn-price {
   font-family: var(--cn-font-display);
-  font-size: var(--cn-t-step);
+  font-size: var(--cn-t-h1);
   font-weight: 600;
-  line-height: 1.1;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
-  color: var(--cn-accent);
 }
 
 .conheca .cn-features {
@@ -577,7 +552,6 @@
 
 /* Perguntas: texto e linhas, sem cartão */
 .conheca .cn-faq {
-  margin-top: var(--cn-s6);
   display: grid;
 }
 
@@ -629,49 +603,48 @@
 }
 
 .conheca .cn-closing {
-  padding-block: var(--cn-s7) var(--cn-s9);
+  background-color: var(--cn-field-personagem);
+  color: var(--cn-field-ink);
+  padding-block: var(--cn-s9);
 }
 
 .conheca .cn-closing-block {
-  background-color: var(--cn-accent);
-  color: var(--cn-accent-ink);
-  border-radius: var(--cn-radius);
-  padding: var(--cn-s8) var(--cn-s7);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--cn-s7);
-  align-items: center;
+  gap: var(--cn-s6);
 }
 
 .conheca .cn-closing-block h2 {
-  color: var(--cn-accent-ink);
+  font-size: var(--cn-t-h1);
+  line-height: 1.02;
+  letter-spacing: -0.025em;
+  color: var(--cn-field-ink);
+  max-width: 16ch;
 }
 
-.conheca .cn-closing-block :focus-visible {
-  outline-color: var(--cn-accent-ink);
+.conheca .cn-closing :focus-visible {
+  outline-color: var(--cn-field-ink);
 }
 
 .conheca .cn-button-ink {
-  background-color: var(--cn-accent-ink);
-  color: var(--cn-text);
-}
-
-.conheca .cn-button-ink:hover {
-  background-color: var(--cn-panel);
-}
-
-.conheca .cn-button-onaccent {
-  border-color: var(--cn-accent-ink);
+  background-color: var(--cn-accent);
   color: var(--cn-accent-ink);
 }
 
-.conheca .cn-button-onaccent:hover {
+.conheca .cn-button-ink:hover {
   background-color: var(--cn-accent-hover);
+}
+
+.conheca .cn-button-onaccent {
+  border-color: var(--cn-field-ink);
+  color: var(--cn-field-ink);
+}
+
+.conheca .cn-button-onaccent:hover {
+  background-color: var(--cn-bg);
 }
 
 /* Rodapé */
 .conheca .cn-footer {
-  border-top: var(--cn-hairline) solid var(--cn-line);
   padding-block: var(--cn-s6);
 }
 
@@ -683,13 +656,26 @@
 
 /* Telas estreitas */
 @media (max-width: 960px) {
-  .conheca .cn-hero-row,
+  .conheca .cn-hero,
   .conheca .cn-how,
-  .conheca .cn-closing-block {
+  .conheca .cn-side {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .conheca .cn-quad {
+  .conheca .cn-hero {
+    min-height: 0;
+  }
+
+  .conheca .cn-hero-copy {
+    padding: var(--cn-s6) var(--cn-gutter);
+  }
+
+  .conheca .cn-stage {
+    border-radius: 0;
+    padding: var(--cn-s5) var(--cn-gutter);
+  }
+
+  .conheca .cn-features-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -697,21 +683,15 @@
     display: none;
   }
 
-  .conheca .cn-section {
-    padding-block: var(--cn-s7);
-  }
-
-  .conheca .cn-hero {
-    padding-block: var(--cn-s6);
+  .conheca .cn-section,
+  .conheca .cn-closing {
+    padding-block: var(--cn-s8);
   }
 }
 
 @media (max-width: 640px) {
-  .conheca .cn-mosaic,
-  .conheca .cn-trio,
-  .conheca .cn-quad,
-  .conheca .cn-plans,
-  .conheca .cn-how .cn-steps {
+  .conheca .cn-lines,
+  .conheca .cn-plans {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -719,8 +699,8 @@
     display: none;
   }
 
-  .conheca .cn-closing-block {
-    padding: var(--cn-s6) var(--cn-s5);
+  .conheca .cn-plan {
+    padding: var(--cn-s5);
   }
 }
 

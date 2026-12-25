@@ -16,9 +16,11 @@ interface ComposerDemoProps {
   promptEmpty: string;
   promptSuffix: string;
   caption: string;
+  help: string;
   chips: DemoChip[];
 }
 
+/** Palco do herói: a arte escolhida domina, e o campo de cor acompanha o fundo dela. */
 export function ComposerDemo({
   label,
   groupLabel,
@@ -26,6 +28,7 @@ export function ComposerDemo({
   promptEmpty,
   promptSuffix,
   caption,
+  help,
   chips,
 }: ComposerDemoProps) {
   const [picked, setPicked] = useState<string[]>([]);
@@ -42,45 +45,45 @@ export function ComposerDemo({
   }
 
   return (
-    <section className="cn-demo" aria-label={label}>
-      <p className="cn-demo-label">{label}</p>
+    <section className="cn-stage" data-scene={active.key} aria-label={label}>
+      <figure className="cn-stage-art">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={active.scene} alt={active.alt} width={800} height={450} />
+      </figure>
 
-      <div className="cn-prompt" role="status" aria-atomic="true">
-        <span>{promptPrefix}</span>
-        {selected.length > 0 ? (
-          selected.map((chip) => (
-            <span className="cn-token" key={chip.key}>
-              {chip.tag}
-            </span>
-          ))
-        ) : (
-          <span className="cn-prompt-empty">{promptEmpty}</span>
-        )}
-        <span>{promptSuffix}</span>
-      </div>
+      <div className="cn-console">
+        <div className="cn-prompt" role="status" aria-atomic="true">
+          <span>{promptPrefix}</span>
+          {selected.length > 0 ? (
+            selected.map((chip) => (
+              <span className="cn-token" key={chip.key}>
+                {chip.tag}
+              </span>
+            ))
+          ) : (
+            <span className="cn-prompt-empty">{promptEmpty}</span>
+          )}
+          <span>{promptSuffix}</span>
+        </div>
 
-      <div className="cn-chips" role="group" aria-label={groupLabel}>
-        {chips.map((chip) => {
-          const isOn = picked.includes(chip.key);
-          return (
+        <div className="cn-chips" role="group" aria-label={groupLabel}>
+          {chips.map((chip) => (
             <button
               key={chip.key}
               type="button"
               className="cn-chip"
-              aria-pressed={isOn}
+              aria-pressed={picked.includes(chip.key)}
               onClick={() => toggle(chip.key)}
             >
               {chip.tag}
             </button>
-          );
-        })}
+          ))}
+        </div>
       </div>
 
-      <figure className="cn-preview">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={active.scene} alt={active.alt} width={800} height={450} />
-        <figcaption>{caption}</figcaption>
-      </figure>
+      <p className="cn-stage-note">
+        {help} {caption}
+      </p>
     </section>
   );
 }
