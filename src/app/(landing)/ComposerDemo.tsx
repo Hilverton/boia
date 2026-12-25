@@ -48,7 +48,7 @@ export function ComposerDemo({
     <section className="cn-stage" data-scene={active.key} aria-label={label}>
       <figure className="cn-stage-art">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={active.scene} alt={active.alt} width={800} height={450} />
+        <img key={active.key} src={active.scene} alt={active.alt} width={800} height={450} />
       </figure>
 
       <div className="cn-console">

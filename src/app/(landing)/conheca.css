@@ -704,6 +704,68 @@
   }
 }
 
+/* Movimento: só transform e opacity. O conteúdo termina sempre visível, sem depender de script. */
+@keyframes cn-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--cn-s5));
+  }
+}
+
+@keyframes cn-scene {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+
+.conheca .cn-hero-copy > * {
+  animation: cn-rise 600ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.conheca .cn-hero-copy > :nth-child(2) {
+  animation-delay: 90ms;
+}
+
+.conheca .cn-hero-copy > :nth-child(3) {
+  animation-delay: 180ms;
+}
+
+/* A chave da imagem no componente repete a entrada a cada troca de elemento. */
+.conheca .cn-stage-art img {
+  animation: cn-scene 500ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.conheca .cn-token,
+.conheca .cn-faq-item[open] p {
+  animation: cn-rise 300ms ease-out backwards;
+}
+
+.conheca .cn-button,
+.conheca .cn-chip {
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+.conheca .cn-button:hover,
+.conheca .cn-chip:hover {
+  transform: translateY(-2px);
+}
+
+.conheca .cn-button:active,
+.conheca .cn-chip:active {
+  transform: translateY(0);
+}
+
+/* Entrada das seções ao rolar, só onde o navegador liga a animação à rolagem. */
+@supports (animation-timeline: view()) {
+  .conheca .cn-section > .cn-container,
+  .conheca .cn-closing > .cn-container {
+    animation: cn-rise linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 14rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .conheca *,
   .conheca *::before,
