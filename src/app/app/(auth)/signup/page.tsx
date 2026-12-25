@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 
 import { SignupForm } from "@/components/auth/SignupForm";
@@ -11,11 +12,20 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t.pageTitle };
 }
 
-export default async function SignupPage({
+async function SignupContent({
   searchParams,
 }: {
   searchParams: Promise<{ next?: string | string[] }>;
 }) {
   const { next } = await searchParams;
   return <SignupForm next={validNextPath(next)} />;
+}
+
+// searchParams só é lido dentro do Suspense, para a navegação não bloquear.
+export default function SignupPage({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {
+  return (
+    <Suspense>
+      <SignupContent searchParams={searchParams} />
+    </Suspense>
+  );
 }

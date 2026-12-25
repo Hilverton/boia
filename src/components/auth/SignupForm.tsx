@@ -8,8 +8,7 @@ import { useMessages } from "@/i18n/client";
 import { authSignupMessages } from "@/i18n/messages/app-auth-signup";
 import { authPathWith } from "@/lib/auth-routes";
 
-const inputClass =
-  "w-full rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3.5 py-2.5 text-sm text-[#EDEDED] placeholder:text-[#666666] focus:border-[#3ECF8E] focus:outline-none";
+import { authStyles } from "./styles";
 
 export function SignupForm({ next = null }: {
   /** Validated project path to return to once the account has a session (see validNextPath). */
@@ -24,11 +23,11 @@ export function SignupForm({ next = null }: {
 
   if (state.emailSent) {
     return (
-      <div role="status" className="w-full max-w-[420px] rounded-2xl border border-[#4A4A4A] bg-[#242424] p-6 shadow-2xl">
-        <h1 className="text-lg font-bold text-[#FFFFFF]">{t.checkEmailTitle}</h1>
-        <p className="mt-3 text-sm text-[#B5B5B5]">{t.checkEmailBody}</p>
-        <p className="mt-6 text-center text-xs text-[#8F8F8F]">
-          <Link href={authPathWith("/app/login", next)} className="text-[#24B47E] hover:underline">
+      <div role="status" className={authStyles.box}>
+        <h1 className={authStyles.title}>{t.checkEmailTitle}</h1>
+        <p className={authStyles.subtitle}>{t.checkEmailBody}</p>
+        <p className={authStyles.footer}>
+          <Link href={authPathWith("/app/login", next)} className={authStyles.link}>
             {t.signIn}
           </Link>
         </p>
@@ -41,18 +40,18 @@ export function SignupForm({ next = null }: {
   const passwordError = state.fieldErrors?.password;
 
   return (
-    <div className="w-full max-w-[420px] rounded-2xl border border-[#4A4A4A] bg-[#242424] p-6 shadow-2xl">
-      <h1 className="text-lg font-bold text-[#FFFFFF]">{t.title}</h1>
-      <p className="mt-1 text-xs text-[#8F8F8F]">
+    <div className={authStyles.box}>
+      <h1 className={authStyles.title}>{t.title}</h1>
+      <p className={authStyles.subtitle}>
         {t.subtitle}
       </p>
 
-      <form action={formAction} className="mt-6 space-y-4">
+      <form action={formAction} className="mt-8 space-y-5">
         {next && <input type="hidden" name="next" value={next} />}
         <div>
           <label
             htmlFor="name"
-            className="mb-1.5 block text-xs font-medium text-[#B5B5B5]"
+            className={authStyles.label}
           >
             {t.nameLabel}
           </label>
@@ -66,10 +65,10 @@ export function SignupForm({ next = null }: {
             defaultValue={state.values?.name ?? ""}
             aria-invalid={!!nameError}
             aria-describedby={nameError ? "name-error" : undefined}
-            className={inputClass}
+            className={authStyles.input}
           />
           {nameError && (
-            <p id="name-error" className="mt-1.5 text-xs text-[#F97066]">
+            <p id="name-error" className={authStyles.fieldError}>
               {nameError}
             </p>
           )}
@@ -78,7 +77,7 @@ export function SignupForm({ next = null }: {
         <div>
           <label
             htmlFor="email"
-            className="mb-1.5 block text-xs font-medium text-[#B5B5B5]"
+            className={authStyles.label}
           >
             {t.emailLabel}
           </label>
@@ -92,10 +91,10 @@ export function SignupForm({ next = null }: {
             defaultValue={state.values?.email ?? ""}
             aria-invalid={!!emailError}
             aria-describedby={emailError ? "email-error" : undefined}
-            className={inputClass}
+            className={authStyles.input}
           />
           {emailError && (
-            <p id="email-error" className="mt-1.5 text-xs text-[#F97066]">
+            <p id="email-error" className={authStyles.fieldError}>
               {emailError}
             </p>
           )}
@@ -104,7 +103,7 @@ export function SignupForm({ next = null }: {
         <div>
           <label
             htmlFor="password"
-            className="mb-1.5 block text-xs font-medium text-[#B5B5B5]"
+            className={authStyles.label}
           >
             {t.passwordLabel}
           </label>
@@ -118,23 +117,23 @@ export function SignupForm({ next = null }: {
               placeholder="••••••••"
               aria-invalid={!!passwordError}
               aria-describedby={passwordError ? "password-error" : undefined}
-              className={`${inputClass} pr-11`}
+              className={`${authStyles.input} pr-12`}
             />
             <button
               type="button"
               onClick={() => setShowPassword((visible) => !visible)}
               aria-label={showPassword ? t.hidePassword : t.showPassword}
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#8F8F8F] hover:text-[#EDEDED] focus:outline-none"
+              className={authStyles.eye}
             >
               {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
           </div>
           {passwordError && (
-            <p id="password-error" className="mt-1.5 text-xs text-[#F97066]">
+            <p id="password-error" className={authStyles.fieldError}>
               {passwordError}
             </p>
           )}
-          <p className="mt-1.5 text-xs text-[#8F8F8F]">
+          <p className={authStyles.help}>
             {t.passwordHelp}
           </p>
         </div>
@@ -142,7 +141,7 @@ export function SignupForm({ next = null }: {
         {state.error && (
           <div
             role="alert"
-            className="rounded-xl border border-[#F97066]/40 bg-[#F97066]/10 px-3.5 py-2.5 text-xs text-[#F97066]"
+            className={authStyles.alert}
           >
             {state.error}
           </div>
@@ -151,15 +150,15 @@ export function SignupForm({ next = null }: {
         <button
           type="submit"
           disabled={isPending}
-          className="w-full rounded-xl bg-[#3ECF8E] hover:bg-[#24B47E] text-[#1C1C1C] font-semibold py-2.5 disabled:opacity-60 transition-colors"
+          className={authStyles.submit}
         >
           {isPending ? t.submitting : t.submit}
         </button>
       </form>
 
-      <p className="mt-6 text-center text-xs text-[#8F8F8F]">
+      <p className={authStyles.footer}>
         {t.hasAccount}{" "}
-        <Link href={authPathWith("/app/login", next)} className="text-[#24B47E] hover:underline">
+        <Link href={authPathWith("/app/login", next)} className={authStyles.link}>
           {t.signIn}
         </Link>
       </p>

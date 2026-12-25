@@ -10,8 +10,7 @@ import type { AuthFormState } from "@/lib/validation";
 import { CONFIRM_FAILED_NOTICE } from "@/lib/auth-confirm";
 import { authPathWith } from "@/lib/auth-routes";
 
-const inputClass =
-  "w-full rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3.5 py-2.5 text-sm text-[#EDEDED] placeholder:text-[#666666] focus:border-[#3ECF8E] focus:outline-none";
+import { authStyles } from "./styles";
 
 export function LoginForm({
   notice = null,
@@ -32,16 +31,16 @@ export function LoginForm({
   const passwordError = state.fieldErrors?.password;
 
   return (
-    <div className="w-full max-w-[420px] rounded-2xl border border-[#4A4A4A] bg-[#242424] p-6 shadow-2xl">
-      <h1 className="text-lg font-bold text-[#FFFFFF]">{t.title}</h1>
-      <p className="mt-1 text-xs text-[#8F8F8F]">{t.subtitle}</p>
+    <div className={authStyles.box}>
+      <h1 className={authStyles.title}>{t.title}</h1>
+      <p className={authStyles.subtitle}>{t.subtitle}</p>
 
-      <form action={formAction} className="mt-6 space-y-4">
+      <form action={formAction} className="mt-8 space-y-5">
         {next && <input type="hidden" name="next" value={next} />}
         <div>
           <label
             htmlFor="email"
-            className="mb-1.5 block text-xs font-medium text-[#B5B5B5]"
+            className={authStyles.label}
           >
             {t.emailLabel}
           </label>
@@ -55,10 +54,10 @@ export function LoginForm({
             defaultValue={state.values?.email ?? ""}
             aria-invalid={!!emailError}
             aria-describedby={emailError ? "email-error" : undefined}
-            className={inputClass}
+            className={authStyles.input}
           />
           {emailError && (
-            <p id="email-error" className="mt-1.5 text-xs text-[#F97066]">
+            <p id="email-error" className={authStyles.fieldError}>
               {emailError}
             </p>
           )}
@@ -67,7 +66,7 @@ export function LoginForm({
         <div>
           <label
             htmlFor="password"
-            className="mb-1.5 block text-xs font-medium text-[#B5B5B5]"
+            className={authStyles.label}
           >
             {t.passwordLabel}
           </label>
@@ -81,19 +80,19 @@ export function LoginForm({
               placeholder="••••••••"
               aria-invalid={!!passwordError}
               aria-describedby={passwordError ? "password-error" : undefined}
-              className={`${inputClass} pr-11`}
+              className={`${authStyles.input} pr-12`}
             />
             <button
               type="button"
               onClick={() => setShowPassword((visible) => !visible)}
               aria-label={showPassword ? t.hidePassword : t.showPassword}
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#8F8F8F] hover:text-[#EDEDED] focus:outline-none"
+              className={authStyles.eye}
             >
               {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
           </div>
           {passwordError && (
-            <p id="password-error" className="mt-1.5 text-xs text-[#F97066]">
+            <p id="password-error" className={authStyles.fieldError}>
               {passwordError}
             </p>
           )}
@@ -102,7 +101,7 @@ export function LoginForm({
         {notice === CONFIRM_FAILED_NOTICE && !state.error && (
           <div
             role="alert"
-            className="rounded-xl border border-[#F97066]/40 bg-[#F97066]/10 px-3.5 py-2.5 text-xs text-[#F97066]"
+            className={authStyles.alert}
           >
             {t.confirmFailed}
           </div>
@@ -111,7 +110,7 @@ export function LoginForm({
         {state.error && (
           <div
             role="alert"
-            className="rounded-xl border border-[#F97066]/40 bg-[#F97066]/10 px-3.5 py-2.5 text-xs text-[#F97066]"
+            className={authStyles.alert}
           >
             {state.error}
           </div>
@@ -120,15 +119,15 @@ export function LoginForm({
         <button
           type="submit"
           disabled={isPending}
-          className="w-full rounded-xl bg-[#3ECF8E] hover:bg-[#24B47E] text-[#1C1C1C] font-semibold py-2.5 disabled:opacity-60 transition-colors"
+          className={authStyles.submit}
         >
           {isPending ? t.submitting : t.submit}
         </button>
       </form>
 
-      <p className="mt-6 text-center text-xs text-[#8F8F8F]">
+      <p className={authStyles.footer}>
         {t.noAccount}{" "}
-        <Link href={authPathWith("/app/signup", next)} className="text-[#24B47E] hover:underline">
+        <Link href={authPathWith("/app/signup", next)} className={authStyles.link}>
           {t.createAccount}
         </Link>
       </p>
