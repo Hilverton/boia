@@ -78,7 +78,7 @@ export function ComposerDemo({
 
       <figure className="cn-preview">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={active.scene} alt={active.alt} width={480} height={600} />
+        <img src={active.scene} alt={active.alt} width={800} height={450} />
         <figcaption>{caption}</figcaption>
       </figure>
     </section>

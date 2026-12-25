@@ -1,5 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import {
+  BookOpen,
+  FolderOpen,
+  Images,
+  KeyRound,
+  Receipt,
+  Repeat2,
+  Shapes,
+  UsersRound,
+  Wallet,
+} from "lucide-react";
 
 import { billingMessages } from "@/i18n/messages/app-billing";
 
@@ -28,7 +39,7 @@ const copy = {
   },
   hero: {
     title: "Mesmo personagem em toda cena.",
-    lead: `Imagem e vídeo com IA. Assinatura a partir de ${billing.prices.essencial}, e cada geração paga direto à Runware.`,
+    lead: "Imagem e vídeo com IA, pagando cada geração direto à Runware.",
   },
   demo: {
     label: "Composer de exemplo",
@@ -36,54 +47,74 @@ const copy = {
     promptPrefix: "Mesma cena com",
     promptEmpty: "escolha um elemento",
     promptSuffix: ".",
-    caption: "Ilustração de demonstração, não é geração real.",
+    caption: "Imagens de elementos cadastrados no Palette Studio.",
     chips: [
       {
         key: "personagem",
         tag: "@personagem",
-        scene: "/hero/scene-1.svg",
-        alt: "Ilustração: paisagem ao pôr do sol",
+        scene: "/landing/personagem.jpg",
+        alt: "Personagem gerado: cachorro em 3D",
       },
       {
         key: "locacao",
         tag: "@locação",
-        scene: "/hero/scene-2.svg",
-        alt: "Ilustração: cidade neon à noite",
+        scene: "/landing/locacao.jpg",
+        alt: "Locação gerada: sala de estar em vários ângulos",
       },
       {
         key: "objeto",
         tag: "@objeto",
-        scene: "/hero/scene-3.svg",
-        alt: "Ilustração: aurora sobre montanhas",
+        scene: "/landing/objeto.jpg",
+        alt: "Objeto gerado: carrinho vermelho",
       },
     ],
   },
+  nav: {
+    label: "Seções",
+    items: [
+      { label: "Como funciona", href: "#como-funciona" },
+      { label: "Planos", href: "#planos" },
+      { label: "Perguntas", href: "#perguntas" },
+    ],
+  },
+  priceTile: {
+    lead: "Assinatura a partir de",
+    price: billing.prices.essencial,
+    note: "As gerações são pagas à parte, na sua conta Runware.",
+  },
+  tagsTile: {
+    title: "Cite com @",
+    text: "Cadastre o elemento uma vez e use em qualquer cena.",
+  },
   pain: {
     title: "Cada geração devolve um rosto diferente.",
-    text: "Sem um elemento fixo, o personagem muda de uma cena para outra. E cada tentativa de acertar o rosto custa outra geração.",
+    items: [
+      { icon: UsersRound, title: "O personagem muda", text: "Sem um elemento fixo, o rosto varia de cena para cena." },
+      { icon: Repeat2, title: "Tentar de novo custa", text: "Cada tentativa de acertar o rosto é outra geração paga." },
+      { icon: Shapes, title: "O material se espalha", text: "Referências, prompts e resultados ficam em lugares diferentes." },
+    ],
   },
   elements: {
     title: "Personagens, locações e objetos que se repetem.",
-    text: "Cadastre cada elemento uma vez e cite-o com @ no prompt. Cada um tem um status de produção, para você saber o que já está pronto.",
-    statusLabel: "Status de produção",
-    statuses: [
-      "Sem status",
-      "Em andamento",
-      "Aprovado",
-      "Precisa de revisão",
-      "Rejeitado",
+    shot: {
+      src: "/landing/elementos.jpg",
+      mobileSrc: "/landing/elementos-mobile.jpg",
+      alt: "Tela Meus Elementos: cachorro, gata, carrinho, sala, pote de biscoitos, mesa e almofadas, todos aprovados.",
+    },
+    features: [
+      { icon: UsersRound, title: "Elementos", text: "Cite com @ no prompt." },
+      { icon: BookOpen, title: "Skills", text: "Receitas para repetir um resultado. No plano Completo." },
+      { icon: FolderOpen, title: "Projetos", text: "Separe cada produção." },
+      { icon: Images, title: "Galeria", text: "Organize cada geração." },
     ],
   },
-  studio: {
-    title: "Receitas para repetir um resultado. Projetos para guardar a produção.",
-    skills: {
-      title: "Skills",
-      text: "Prompt, materiais de exemplo e guia de uso, para repetir um resultado quando quiser. Disponível no plano Completo.",
-    },
-    projects: {
-      title: "Projetos e galeria",
-      text: "Projetos para separar cada produção, e uma galeria para organizar cada geração.",
-    },
+  trust: {
+    title: "Sua chave, sua conta, seu saldo.",
+    items: [
+      { icon: KeyRound, title: "Chave no cofre", text: "A chave Runware fica guardada no Supabase Vault." },
+      { icon: Receipt, title: "Cobrança direta", text: "Cada geração é cobrada pela Runware, na sua conta." },
+      { icon: Wallet, title: "Sem créditos do estúdio", text: "O saldo nunca passa pelo Palette Studio." },
+    ],
   },
   cost: {
     title: "Uma assinatura pelo estúdio. As gerações, direto à Runware.",
@@ -113,7 +144,7 @@ const copy = {
       },
       {
         title: "Assine um plano",
-        text: `Essencial por ${billing.prices.essencial} ou Completo por ${billing.prices.completo}.`,
+        text: "Essencial ou Completo, dentro do estúdio.",
       },
       {
         title: "Crie sua conta e coloque créditos na Runware",
@@ -171,9 +202,21 @@ export default function ConhecaPage() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={copy.brand.logoSrc} alt={copy.brand.logoAlt} width={160} height={32} />
           </Link>
-          <Link href={copy.actions.secondaryHref} className="cn-link">
-            {copy.actions.secondary}
-          </Link>
+          <nav aria-label={copy.nav.label} className="cn-nav">
+            {copy.nav.items.map((item) => (
+              <a key={item.href} href={item.href} className="cn-nav-link">
+                {item.label}
+              </a>
+            ))}
+          </nav>
+          <div className="cn-header-actions">
+            <Link href={copy.actions.secondaryHref} className="cn-button cn-button-secondary">
+              {copy.actions.secondary}
+            </Link>
+            <Link href={copy.actions.primaryHref} className="cn-button cn-button-primary">
+              {copy.actions.primary}
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -192,57 +235,88 @@ export default function ConhecaPage() {
                 </Link>
               </div>
             </div>
-            <ComposerDemo {...copy.demo} />
+            <div className="cn-mosaic">
+              <ComposerDemo {...copy.demo} />
+              <div className="cn-tiles">
+                <div className="cn-tile cn-tile-accent">
+                  <p>{copy.priceTile.lead}</p>
+                  <p className="cn-tile-figure">{copy.priceTile.price}</p>
+                  <p>{copy.priceTile.note}</p>
+                </div>
+                <div className="cn-tile">
+                  <p className="cn-h3">{copy.tagsTile.title}</p>
+                  <p className="cn-small">{copy.tagsTile.text}</p>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
         <section className="cn-section" aria-labelledby="cn-pain">
           <div className="cn-container">
-            <div className="cn-narrow">
-              <h2 id="cn-pain" className="cn-statement">
-                {copy.pain.title}
-              </h2>
-              <p className="cn-body">{copy.pain.text}</p>
-            </div>
+            <h2 id="cn-pain" className="cn-h2 cn-center">
+              {copy.pain.title}
+            </h2>
+            <ul className="cn-trio">
+              {copy.pain.items.map(({ icon: Icon, title, text }) => (
+                <li key={title}>
+                  <Icon className="cn-icon" aria-hidden="true" />
+                  <h3 className="cn-h3">{title}</h3>
+                  <p className="cn-body">{text}</p>
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
 
         <section className="cn-section cn-band" aria-labelledby="cn-elements">
-          <div className="cn-container cn-split">
-            <h2 id="cn-elements" className="cn-statement">
+          <div className="cn-container">
+            <h2 id="cn-elements" className="cn-h2">
               {copy.elements.title}
             </h2>
-            <div>
-              <p className="cn-body">{copy.elements.text}</p>
-              <h3 className="cn-label">{copy.elements.statusLabel}</h3>
-              <ol className="cn-statuses">
-                {copy.elements.statuses.map((status) => (
-                  <li key={status}>{status}</li>
-                ))}
-              </ol>
-            </div>
+            <picture className="cn-shot">
+              <source media="(max-width: 640px)" srcSet={copy.elements.shot.mobileSrc} width={960} height={2572} />
+              <img src={copy.elements.shot.src} alt={copy.elements.shot.alt} width={1920} height={1302} loading="lazy" />
+            </picture>
+            <ul className="cn-quad">
+              {copy.elements.features.map(({ icon: Icon, title, text }) => (
+                <li key={title} className="cn-card">
+                  <Icon className="cn-icon" aria-hidden="true" />
+                  <h3 className="cn-h3">{title}</h3>
+                  <p className="cn-small">{text}</p>
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
 
-        <section className="cn-section" aria-labelledby="cn-studio">
-          <div className="cn-container">
-            <h2 id="cn-studio" className="cn-h2">
-              {copy.studio.title}
-            </h2>
-            <div className="cn-columns">
-              <article className="cn-column">
-                <h3 className="cn-h3">{copy.studio.skills.title}</h3>
-                <p className="cn-body">{copy.studio.skills.text}</p>
-              </article>
-              <article className="cn-column">
-                <h3 className="cn-h3">{copy.studio.projects.title}</h3>
-                <p className="cn-body">{copy.studio.projects.text}</p>
-              </article>
+        <section id="como-funciona" className="cn-section" aria-labelledby="cn-steps">
+          <div className="cn-container cn-how">
+            <div className="cn-how-head">
+              <h2 id="cn-steps" className="cn-h2">
+                {copy.steps.title}
+              </h2>
+              <div className="cn-actions">
+                <Link href={copy.actions.primaryHref} className="cn-button cn-button-primary">
+                  {copy.actions.primary}
+                </Link>
+              </div>
             </div>
+            <ol className="cn-steps">
+              {copy.steps.items.map((step, index) => (
+                <li key={step.title} className="cn-card">
+                  <span className="cn-step-number" aria-hidden="true">
+                    {index + 1}
+                  </span>
+                  <h3 className="cn-h3">{step.title}</h3>
+                  <p className="cn-small">{step.text}</p>
+                </li>
+              ))}
+            </ol>
           </div>
         </section>
 
-        <section className="cn-section cn-band" aria-labelledby="cn-cost">
+        <section id="planos" className="cn-section cn-band" aria-labelledby="cn-cost">
           <div className="cn-container">
             <div className="cn-narrow">
               <h2 id="cn-cost" className="cn-statement">
@@ -250,9 +324,9 @@ export default function ConhecaPage() {
               </h2>
               <p className="cn-body">{copy.cost.text}</p>
             </div>
-            <div className="cn-columns">
+            <div className="cn-plans">
               {copy.cost.plans.map((plan) => (
-                <article key={plan.key} className="cn-column">
+                <article key={plan.key} className={`cn-card cn-plan cn-plan-${plan.key}`}>
                   <h3 className="cn-h3">{plan.name}</h3>
                   <p className="cn-price">{plan.price}</p>
                   <ul className="cn-features">
@@ -267,28 +341,24 @@ export default function ConhecaPage() {
           </div>
         </section>
 
-        <section className="cn-section" aria-labelledby="cn-steps">
-          <div className="cn-container cn-split">
-            <h2 id="cn-steps" className="cn-h2">
-              {copy.steps.title}
+        <section className="cn-section" aria-labelledby="cn-trust">
+          <div className="cn-container">
+            <h2 id="cn-trust" className="cn-h2 cn-center">
+              {copy.trust.title}
             </h2>
-            <ol className="cn-steps">
-              {copy.steps.items.map((step, index) => (
-                <li key={step.title}>
-                  <span className="cn-step-number" aria-hidden="true">
-                    {index + 1}
-                  </span>
-                  <div>
-                    <h3 className="cn-h3">{step.title}</h3>
-                    <p className="cn-body">{step.text}</p>
-                  </div>
+            <ul className="cn-trio cn-trio-cards">
+              {copy.trust.items.map(({ icon: Icon, title, text }) => (
+                <li key={title} className="cn-card">
+                  <Icon className="cn-icon" aria-hidden="true" />
+                  <h3 className="cn-h3">{title}</h3>
+                  <p className="cn-small">{text}</p>
                 </li>
               ))}
-            </ol>
+            </ul>
           </div>
         </section>
 
-        <section className="cn-section" aria-labelledby="cn-faq">
+        <section id="perguntas" className="cn-section" aria-labelledby="cn-faq">
           <div className="cn-container cn-narrow">
             <h2 id="cn-faq" className="cn-h2">
               {copy.faq.title}
@@ -304,19 +374,23 @@ export default function ConhecaPage() {
           </div>
         </section>
 
-        <section className="cn-section cn-closing" aria-labelledby="cn-closing">
-          <div className="cn-container cn-narrow">
-            <h2 id="cn-closing" className="cn-statement">
-              {copy.closing.title}
-            </h2>
-            <p className="cn-body">{copy.closing.text}</p>
-            <div className="cn-actions">
-              <Link href={copy.actions.primaryHref} className="cn-button cn-button-primary">
-                {copy.actions.primary}
-              </Link>
-              <Link href={copy.actions.secondaryHref} className="cn-button cn-button-secondary">
-                {copy.actions.secondary}
-              </Link>
+        <section className="cn-closing" aria-labelledby="cn-closing">
+          <div className="cn-container">
+            <div className="cn-closing-block">
+              <h2 id="cn-closing" className="cn-h2">
+                {copy.closing.title}
+              </h2>
+              <div>
+                <p>{copy.closing.text}</p>
+                <div className="cn-actions">
+                  <Link href={copy.actions.primaryHref} className="cn-button cn-button-ink">
+                    {copy.actions.primary}
+                  </Link>
+                  <Link href={copy.actions.secondaryHref} className="cn-button cn-button-onaccent">
+                    {copy.actions.secondary}
+                  </Link>
+                </div>
+              </div>
             </div>
           </div>
         </section>
