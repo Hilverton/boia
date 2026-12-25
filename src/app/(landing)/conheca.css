@@ -1,21 +1,24 @@
-/* Hallmark v2.0.0 · theme: custom · idea: "um elemento por vez, grande, sobre a cor do próprio fundo" · vibe: "vitrine escura, direta, com as artes em primeiro plano" · paper: dark (app charcoal) · display: Bricolage Grotesque · text: Inter · accent: app brand green · hero: full-bleed stage that changes with the @ tag · posture: dark/grotesk-heavy/chromatic-green */
-/* critique: the artwork is the one subject; green is for actions; no card trios, icons or dividers. waive: none */
+/* Hallmark v2.0.0 · genre: atmospheric · theme: Lumen (by request, lumen: night) · redesign: full · brand: logo + app green · hero: head over the composer well · imagery: product art and one studio screenshot */
+/* critique: the composer is the picture; hairlines contain; green only on actions and the path. Head and text keep the written case. */
 
-/* Escala e tokens da página. Cores vêm de globals.css; nada novo em hexadecimal. */
+/* Tokens do tema (prefixo cn-). O verde e o texto sobre ele vêm de globals.css. */
+:root {
+  --cn-bg: oklch(12.5% 0.027 290);
+  --cn-surface: oklch(16% 0.03 290);
+  --cn-panel: oklch(20% 0.032 290);
+  --cn-text: oklch(96% 0.01 300);
+  --cn-text2: oklch(85% 0.017 298);
+  --cn-muted: oklch(69% 0.026 295);
+  --cn-line: oklch(27% 0.034 290);
+  --cn-line-strong: oklch(36% 0.04 292);
+  --cn-blueprint: oklch(96% 0.01 300 / 0.05);
+  --cn-veil: oklch(16% 0.03 290 / 0.82);
+}
+
 .conheca {
-  --cn-bg: var(--bg);
-  --cn-surface: var(--bg2);
-  --cn-panel: var(--panel);
-  --cn-panel3: var(--panel3);
-  --cn-line: var(--line);
-  --cn-line-strong: var(--line2);
-  --cn-text: var(--text);
-  --cn-muted: var(--muted);
   --cn-accent: var(--accent);
   --cn-accent-hover: var(--accent2);
   --cn-accent-ink: var(--accent-ink);
-  --cn-accent-soft: var(--accent-soft);
-  --cn-focus: var(--accent);
 
   --cn-font-display: var(--font-cn-display), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --cn-font-text: var(--font-cn-text), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -28,38 +31,37 @@
   --cn-s6: 2rem;
   --cn-s7: 3rem;
   --cn-s8: 4rem;
-  --cn-s9: 6rem;
+  --cn-s9: 7rem;
 
   --cn-t-small: 0.875rem;
   --cn-t-body: 1rem;
   --cn-t-lead: clamp(1.125rem, 1.6vw, 1.3rem);
-  --cn-t-h3: 1.125rem;
+  --cn-t-h3: 1.25rem;
   --cn-t-h2: clamp(2rem, 3.6vw, 3rem);
-  --cn-t-statement: clamp(2.25rem, 4.6vw, 4rem);
-  --cn-t-h1: clamp(2.5rem, 4.2vw, 3.5rem);
-  --cn-t-step: clamp(2rem, 3vw, 2.75rem);
+  --cn-t-h1: clamp(2.5rem, 4.6vw, 3.75rem);
 
   --cn-hairline: 1px;
   --cn-ring: 2px;
-  --cn-radius: 12px;
-  --cn-radius-small: 8px;
+  --cn-radius: 10px;
   --cn-pill: 999px;
-  --cn-max: 1120px;
-  --cn-measure: 62ch;
+  --cn-max: 1200px;
+  --cn-measure: 58ch;
   --cn-gutter: clamp(1.25rem, 4vw, 3rem);
+  --cn-grid: 48px;
   --cn-ratio-shot: 16 / 9;
-  /* Campos de cor tirados do fundo de cada arte. */
-  --cn-field-personagem: #27564c;
-  --cn-field-locacao: #8a6a48;
-  --cn-field-objeto: #666b73;
-  --cn-field-ink: #ffffff;
 
   background-color: var(--cn-bg);
   color: var(--cn-text);
   font-family: var(--cn-font-text);
   font-size: var(--cn-t-body);
+  font-variant-numeric: tabular-nums;
   line-height: 1.6;
-  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: clip;
+}
+
+html:has(.conheca),
+body:has(.conheca) {
   overflow-x: clip;
 }
 
@@ -70,7 +72,7 @@
 }
 
 .conheca :focus-visible {
-  outline: var(--cn-ring) solid var(--cn-focus);
+  outline: var(--cn-ring) solid var(--cn-accent);
   outline-offset: var(--cn-s1);
 }
 
@@ -82,9 +84,12 @@
 
 .conheca h1,
 .conheca h2,
-.conheca h3 {
+.conheca h3,
+.conheca dt,
+.conheca summary {
   font-family: var(--cn-font-display);
   font-weight: 600;
+  letter-spacing: -0.02em;
   color: var(--cn-text);
   margin: 0;
   text-wrap: balance;
@@ -94,62 +99,53 @@
 
 .conheca h1 {
   font-size: var(--cn-t-h1);
-  line-height: 1.02;
-  letter-spacing: -0.025em;
+  line-height: 0.96;
 }
 
+.conheca .cn-h2,
 .conheca .cn-statement {
-  font-size: var(--cn-t-statement);
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-}
-
-.conheca .cn-h2 {
   font-size: var(--cn-t-h2);
-  line-height: 1.1;
-  letter-spacing: -0.02em;
+  line-height: 1;
 }
 
-.conheca .cn-h3 {
+.conheca .cn-h3,
+.conheca dt {
   font-size: var(--cn-t-h3);
-  line-height: 1.3;
+  line-height: 1.15;
 }
 
 .conheca p {
   margin: 0;
 }
 
+.conheca dl,
+.conheca dd {
+  margin: 0;
+}
+
+.conheca dd,
 .conheca .cn-body {
   color: var(--cn-muted);
   max-width: var(--cn-measure);
 }
 
-.conheca .cn-statement + .cn-body {
-  margin-top: var(--cn-s4);
+.conheca dd {
+  margin-top: var(--cn-s2);
 }
 
-.conheca .cn-split > .cn-statement + div > .cn-body {
-  margin-top: 0;
+.conheca .cn-statement + .cn-body {
+  margin-top: var(--cn-s5);
 }
 
 .conheca .cn-lead {
   font-size: var(--cn-t-lead);
-  color: var(--cn-muted);
+  color: var(--cn-text2);
   max-width: 36ch;
-  margin-top: var(--cn-s5);
 }
 
 .conheca .cn-small {
   font-size: var(--cn-t-small);
   color: var(--cn-muted);
-}
-
-.conheca .cn-label {
-  font-family: var(--cn-font-text);
-  font-size: var(--cn-t-small);
-  font-weight: 600;
-  color: var(--cn-muted);
-  margin-top: var(--cn-s6);
 }
 
 .conheca .cn-container {
@@ -159,37 +155,69 @@
   width: 100%;
 }
 
-.conheca .cn-narrow {
-  max-width: var(--cn-measure);
-}
-
 .conheca .cn-section {
   padding-block: var(--cn-s9);
 }
 
 .conheca .cn-band {
   background-color: var(--cn-surface);
+  color: var(--cn-text);
 }
 
-/* Cabeçalho */
+/* Menu em pílula */
+.conheca .cn-header {
+  padding: var(--cn-s4) var(--cn-gutter) 0;
+}
+
 .conheca .cn-header-row,
 .conheca .cn-footer-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--cn-s4);
-  flex-wrap: wrap;
-  min-height: 4.5rem;
+}
+
+.conheca .cn-header-row {
+  max-width: calc(var(--cn-max) - 2 * var(--cn-gutter));
+  padding: var(--cn-s2) var(--cn-s2) var(--cn-s2) var(--cn-s5);
+  background-color: var(--cn-veil);
+  border: var(--cn-hairline) solid var(--cn-line);
+  border-radius: var(--cn-pill);
 }
 
 .conheca .cn-brand {
   display: inline-flex;
-  border-radius: var(--cn-radius-small);
+  border-radius: var(--cn-radius);
 }
 
 .conheca .cn-brand img {
-  height: 2rem;
+  height: 1.75rem;
   width: auto;
+}
+
+.conheca .cn-nav,
+.conheca .cn-header-actions,
+.conheca .cn-footer-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cn-s5);
+}
+
+.conheca .cn-header-actions {
+  gap: var(--cn-s2);
+}
+
+.conheca .cn-nav-link {
+  color: var(--cn-muted);
+  font-size: var(--cn-t-small);
+  text-decoration: none;
+  padding-block: var(--cn-s2);
+  border-radius: var(--cn-radius);
+}
+
+.conheca .cn-nav-link:hover {
+  color: var(--cn-text);
 }
 
 .conheca .cn-link {
@@ -197,113 +225,114 @@
   text-decoration: underline;
   text-decoration-color: var(--cn-line-strong);
   text-underline-offset: var(--cn-s1);
-  font-weight: 500;
-  border-radius: var(--cn-radius-small);
-  transition: color 150ms ease, text-decoration-color 150ms ease;
+  border-radius: var(--cn-radius);
 }
 
 .conheca .cn-link:hover {
-  color: var(--cn-accent);
   text-decoration-color: var(--cn-accent);
 }
 
-/* Botões: um estilo primário; o secundário é contorno */
+/* Botões: pílula cheia e pílula de linha */
 .conheca .cn-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--cn-s3);
-  margin-top: var(--cn-s6);
+  margin-top: var(--cn-s5);
 }
 
 .conheca .cn-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 2.75rem;
+  min-height: 2.875rem;
   padding: var(--cn-s3) var(--cn-s5);
   border-radius: var(--cn-pill);
   border: var(--cn-hairline) solid transparent;
-  font-family: var(--cn-font-text);
-  font-size: var(--cn-t-body);
-  font-weight: 600;
+  font-weight: 500;
   text-decoration: none;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 
-.conheca .cn-button-primary {
+.conheca .cn-header-actions .cn-button {
+  min-height: 2.5rem;
+  padding: var(--cn-s2) var(--cn-s4);
+  font-size: var(--cn-t-small);
+}
+
+.conheca .cn-button-primary,
+.conheca .cn-button-ink {
   background-color: var(--cn-accent);
   color: var(--cn-accent-ink);
 }
 
-.conheca .cn-button-primary:hover {
+.conheca .cn-button-primary:hover,
+.conheca .cn-button-ink:hover {
   background-color: var(--cn-accent-hover);
 }
 
-.conheca .cn-button-primary:active {
-  background-color: var(--cn-accent-hover);
-  border-color: var(--cn-text);
-}
-
-.conheca .cn-button-secondary {
-  background-color: transparent;
+.conheca .cn-button-secondary,
+.conheca .cn-button-onaccent {
   color: var(--cn-text);
   border-color: var(--cn-line-strong);
 }
 
-.conheca .cn-button-secondary:hover {
-  background-color: var(--cn-surface);
-  border-color: var(--cn-muted);
-}
-
-.conheca .cn-button-secondary:active {
+.conheca .cn-button-secondary:hover,
+.conheca .cn-button-onaccent:hover {
   background-color: var(--cn-panel);
 }
 
-/* Herói: texto à esquerda, palco de cor até a borda */
+/* Herói: título em cima, a superfície do composer embaixo */
 .conheca .cn-hero {
-  display: grid;
-  /* A coluna do texto acompanha o contêiner; o que sobrar em telas largas vai para o palco. */
-  grid-template-columns:
-    minmax(0, calc(max(0px, (100% - var(--cn-max)) / 2) + min(100%, var(--cn-max)) * 5 / 12))
-    minmax(0, 1fr);
-  min-height: min(44rem, calc(100vh - 4.5rem));
+  max-width: var(--cn-max);
+  margin-inline: auto;
+  padding: var(--cn-s7) var(--cn-gutter) var(--cn-s6);
 }
 
 .conheca .cn-hero-copy {
-  min-width: 0;
-  align-self: center;
-  padding: var(--cn-s7) var(--cn-s6) var(--cn-s7) max(var(--cn-gutter), calc((100vw - var(--cn-max)) / 2 + var(--cn-gutter)));
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  column-gap: var(--cn-s7);
+  align-items: end;
 }
 
-/* Arte, composer e nota têm a mesma largura, centrados no palco. */
-.conheca .cn-stage > * {
-  width: 100%;
-  max-width: 50rem;
-  margin-inline: auto;
+.conheca .cn-hero-copy h1 {
+  grid-row: span 2;
+  max-width: 16ch;
+}
+
+.conheca .cn-hero-copy .cn-lead {
+  align-self: end;
+}
+
+.conheca .cn-hero-copy .cn-actions {
+  align-self: start;
+  margin-top: var(--cn-s5);
 }
 
 .conheca .cn-stage {
-  background-color: var(--cn-field-personagem);
-  color: var(--cn-field-ink);
-  border-radius: var(--cn-radius) 0 0 var(--cn-radius);
   display: grid;
-  align-content: center;
-  gap: var(--cn-s5);
-  padding: var(--cn-s6);
-  min-width: 0;
-  transition: background-color 250ms ease;
-}
-
-.conheca .cn-stage[data-scene="locacao"] {
-  background-color: var(--cn-field-locacao);
-}
-
-.conheca .cn-stage[data-scene="objeto"] {
-  background-color: var(--cn-field-objeto);
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  grid-template-areas:
+    "console art"
+    "note art";
+  grid-template-rows: 1fr auto;
+  margin-top: var(--cn-s7);
+  background-color: var(--cn-surface);
+  border: var(--cn-hairline) solid var(--cn-line);
+  border-radius: var(--cn-radius);
+  overflow: clip;
 }
 
 .conheca .cn-stage-art {
-  margin: 0 auto;
+  grid-area: art;
+  margin: 0;
+  min-width: 0;
+  padding: var(--cn-s6);
+  border-left: var(--cn-hairline) solid var(--cn-line);
+  background-color: var(--cn-bg);
+  background-image:
+    linear-gradient(var(--cn-blueprint) var(--cn-hairline), transparent var(--cn-hairline)),
+    linear-gradient(90deg, var(--cn-blueprint) var(--cn-hairline), transparent var(--cn-hairline));
+  background-size: var(--cn-grid) var(--cn-grid);
 }
 
 .conheca .cn-stage-art img {
@@ -314,32 +343,26 @@
 }
 
 .conheca .cn-console {
-  background-color: var(--cn-bg);
-  color: var(--cn-text);
-  border-radius: var(--cn-radius);
-  padding: var(--cn-s3);
+  grid-area: console;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--cn-s3);
-}
-
-.conheca .cn-stage-note {
-  font-size: var(--cn-t-small);
-}
-
-.conheca .cn-stage :focus-visible {
-  outline-color: var(--cn-field-ink);
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--cn-s6);
+  padding: var(--cn-s6);
+  min-width: 0;
 }
 
 .conheca .cn-prompt {
-  padding: var(--cn-s2) var(--cn-s3);
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: var(--cn-s2);
+  font-size: var(--cn-t-lead);
   min-width: 0;
+}
+
+.conheca .cn-prompt-end {
+  white-space: nowrap;
 }
 
 .conheca .cn-prompt-empty {
@@ -348,7 +371,6 @@
 
 .conheca .cn-token {
   color: var(--cn-accent);
-  font-weight: 600;
 }
 
 .conheca .cn-chips {
@@ -366,106 +388,53 @@
   color: var(--cn-text);
   font-family: var(--cn-font-text);
   font-size: var(--cn-t-small);
-  font-weight: 600;
   cursor: pointer;
-  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.conheca .cn-chip:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .conheca .cn-chip:hover {
-  border-color: var(--cn-muted);
+  background-color: var(--cn-panel);
 }
 
 .conheca .cn-chip[aria-pressed="true"] {
   border-color: var(--cn-accent);
-  background-color: var(--cn-accent);
-  color: var(--cn-accent-ink);
+  color: var(--cn-accent);
 }
 
-.conheca .cn-console :focus-visible {
-  outline-color: var(--cn-accent);
-}
-
-/* Cabeçalho: navegação e ações */
-.conheca .cn-nav,
-.conheca .cn-header-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--cn-s5);
-}
-
-.conheca .cn-header-actions {
-  gap: var(--cn-s2);
-}
-
-.conheca .cn-header-actions .cn-button {
-  min-height: 2.5rem;
-  padding: var(--cn-s2) var(--cn-s4);
+.conheca .cn-stage-note {
+  grid-area: note;
+  padding: var(--cn-s4) var(--cn-s6);
+  border-top: var(--cn-hairline) solid var(--cn-line);
   font-size: var(--cn-t-small);
-}
-
-.conheca .cn-nav-link {
   color: var(--cn-muted);
-  font-size: var(--cn-t-small);
-  font-weight: 500;
-  text-decoration: none;
-  border-radius: var(--cn-radius-small);
-  padding-block: var(--cn-s2);
 }
 
-.conheca .cn-nav-link:hover {
-  color: var(--cn-text);
-}
-
-/* Listas de título e explicação, sem caixas */
-.conheca dl,
-.conheca dd {
-  margin: 0;
-}
-
-.conheca dt {
-  font-family: var(--cn-font-display);
-  font-size: var(--cn-t-lead);
-  font-weight: 600;
-}
-
-.conheca dd {
-  color: var(--cn-muted);
-  max-width: 40ch;
-}
-
-.conheca .cn-statement {
-  max-width: 18ch;
-}
-
-.conheca .cn-lines,
-.conheca .cn-features-row {
+/* Problema: título à esquerda, linhas à direita */
+.conheca section[aria-labelledby="cn-pain"] .cn-container {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--cn-s6);
-  margin-top: var(--cn-s7);
-}
-
-.conheca .cn-features-row {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-top: var(--cn-s6);
-}
-
-.conheca .cn-side {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  grid-template-columns: minmax(0, 6fr) minmax(0, 6fr);
   gap: var(--cn-s7);
   align-items: start;
 }
 
-.conheca .cn-stack {
-  display: grid;
-  gap: var(--cn-s6);
+.conheca .cn-lines > div,
+.conheca .cn-stack > div {
+  padding-block: var(--cn-s5);
+  border-top: var(--cn-hairline) solid var(--cn-line);
 }
 
-/* Captura real do estúdio */
+.conheca .cn-lines > div:last-child {
+  border-bottom: var(--cn-hairline) solid var(--cn-line);
+}
+
+/* Elementos: a tela real e quatro colunas */
 .conheca .cn-shot {
   display: block;
-  margin-top: var(--cn-s6);
+  margin-top: var(--cn-s7);
   border: var(--cn-hairline) solid var(--cn-line-strong);
   border-radius: var(--cn-radius);
   overflow: hidden;
@@ -475,66 +444,79 @@
   width: 100%;
 }
 
-/* Como funciona: sequência numa coluna de leitura */
-.conheca .cn-how {
+.conheca .cn-features-row {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: var(--cn-s7);
-  align-items: start;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--cn-s6);
+  margin-top: var(--cn-s6);
+}
+
+/* Passos: um percurso ligado por uma linha verde */
+.conheca .cn-how-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cn-s5);
+}
+
+.conheca .cn-how-head .cn-actions {
+  margin-top: 0;
 }
 
 .conheca .cn-steps {
-  margin: 0;
-  list-style: decimal outside;
-  padding-inline-start: 1.5em;
   display: grid;
-  gap: var(--cn-s6);
-  font-family: var(--cn-font-display);
-  font-size: var(--cn-t-lead);
-}
-
-.conheca .cn-steps li::marker {
-  color: var(--cn-accent);
-  font-weight: 600;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: var(--cn-s8) 0 0;
+  padding: 0;
+  list-style: decimal inside;
 }
 
 .conheca .cn-steps li {
-  padding-inline-start: var(--cn-s3);
+  border-top: var(--cn-hairline) solid var(--cn-accent);
+  padding: var(--cn-s5) var(--cn-s5) 0 0;
+  min-width: 0;
+}
+
+.conheca .cn-steps li::marker {
+  font-size: var(--cn-t-small);
+  color: var(--cn-accent);
+}
+
+.conheca .cn-steps h3 {
+  margin-top: var(--cn-s3);
 }
 
 .conheca .cn-steps p {
-  font-family: var(--cn-font-text);
-  font-size: var(--cn-t-body);
-  margin-top: var(--cn-s1);
+  margin-top: var(--cn-s2);
 }
 
-/* Planos lado a lado; o Completo ganha o próprio fundo */
+/* Planos: tabela de preço em linhas */
 .conheca .cn-plans {
   margin-top: var(--cn-s7);
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--cn-s4);
 }
 
 .conheca .cn-plan {
   display: grid;
-  gap: var(--cn-s4);
-  align-content: start;
-  padding: var(--cn-s6);
-  border-radius: var(--cn-radius);
-  min-width: 0;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 5fr);
+  gap: var(--cn-s5);
+  align-items: center;
+  padding-block: var(--cn-s6);
+  border-top: var(--cn-hairline) solid var(--cn-line-strong);
 }
 
-.conheca .cn-plan-completo {
-  background-color: var(--cn-bg);
+.conheca .cn-plan:last-child {
+  border-bottom: var(--cn-hairline) solid var(--cn-line-strong);
+}
+
+.conheca .cn-plan h3 {
+  font-size: 1.75rem;
 }
 
 .conheca .cn-price {
   font-family: var(--cn-font-display);
-  font-size: var(--cn-t-h1);
-  font-weight: 600;
+  font-size: var(--cn-t-h2);
   line-height: 1;
-  font-variant-numeric: tabular-nums;
 }
 
 .conheca .cn-features {
@@ -542,17 +524,34 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: var(--cn-s2);
-  color: var(--cn-muted);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--cn-s2) var(--cn-s5);
+  color: var(--cn-text2);
+  font-size: var(--cn-t-small);
 }
 
 .conheca .cn-plans-note {
   margin-top: var(--cn-s5);
 }
 
-/* Perguntas: texto e linhas, sem cartão */
-.conheca .cn-faq {
+/* Confiança: três colunas sob o título */
+.conheca .cn-stack {
   display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--cn-s6);
+  margin-top: var(--cn-s7);
+}
+
+/* Perguntas */
+.conheca section[aria-labelledby="cn-faq"] {
+  padding-top: 0;
+}
+
+.conheca #perguntas .cn-side {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--cn-s7);
+  align-items: start;
 }
 
 .conheca .cn-faq-item {
@@ -571,11 +570,8 @@
   justify-content: space-between;
   gap: var(--cn-s4);
   padding-block: var(--cn-s4);
-  font-family: var(--cn-font-display);
   font-size: var(--cn-t-h3);
-  font-weight: 600;
-  color: var(--cn-text);
-  border-radius: var(--cn-radius-small);
+  border-radius: var(--cn-radius);
 }
 
 .conheca .cn-faq-item summary::-webkit-details-marker {
@@ -586,8 +582,6 @@
   content: "+";
   flex: none;
   font-family: var(--cn-font-text);
-  font-size: var(--cn-t-lead);
-  font-weight: 400;
   color: var(--cn-muted);
   transition: transform 150ms ease;
 }
@@ -599,84 +593,81 @@
 
 .conheca .cn-faq-item p {
   padding-bottom: var(--cn-s5);
-  max-width: var(--cn-measure);
 }
 
+/* Fecho centrado e rodapé */
 .conheca .cn-closing {
-  background-color: var(--cn-field-personagem);
-  color: var(--cn-field-ink);
   padding-block: var(--cn-s9);
+  background-color: var(--cn-surface);
+  text-align: center;
 }
 
 .conheca .cn-closing-block {
   display: grid;
-  gap: var(--cn-s6);
+  justify-items: center;
+  gap: var(--cn-s5);
 }
 
 .conheca .cn-closing-block h2 {
   font-size: var(--cn-t-h1);
-  line-height: 1.02;
-  letter-spacing: -0.025em;
-  color: var(--cn-field-ink);
-  max-width: 16ch;
+  line-height: 0.96;
+  max-width: 14ch;
 }
 
-.conheca .cn-closing :focus-visible {
-  outline-color: var(--cn-field-ink);
+.conheca .cn-closing .cn-actions {
+  justify-content: center;
 }
 
-.conheca .cn-button-ink {
-  background-color: var(--cn-accent);
-  color: var(--cn-accent-ink);
-}
-
-.conheca .cn-button-ink:hover {
-  background-color: var(--cn-accent-hover);
-}
-
-.conheca .cn-button-onaccent {
-  border-color: var(--cn-field-ink);
-  color: var(--cn-field-ink);
-}
-
-.conheca .cn-button-onaccent:hover {
-  background-color: var(--cn-bg);
-}
-
-/* Rodapé */
 .conheca .cn-footer {
-  padding-block: var(--cn-s6);
+  padding-block: var(--cn-s7);
 }
 
-.conheca .cn-footer-nav {
-  display: flex;
-  gap: var(--cn-s5);
-  flex-wrap: wrap;
-}
-
-/* Telas estreitas */
 @media (max-width: 960px) {
-  .conheca .cn-hero,
-  .conheca .cn-how,
-  .conheca .cn-side {
+  .conheca .cn-hero {
+    padding-block: var(--cn-s7) var(--cn-s5);
+  }
+
+  .conheca .cn-hero-copy,
+  .conheca section[aria-labelledby="cn-pain"] .cn-container,
+  .conheca #perguntas .cn-side,
+  .conheca .cn-stack {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .conheca .cn-hero {
-    min-height: 0;
-  }
-
-  .conheca .cn-hero-copy {
-    padding: var(--cn-s6) var(--cn-gutter);
+  .conheca .cn-hero-copy h1 {
+    grid-row: auto;
+    margin-bottom: var(--cn-s4);
   }
 
   .conheca .cn-stage {
-    border-radius: 0;
-    padding: var(--cn-s5) var(--cn-gutter);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "art"
+      "console"
+      "note";
+    margin-top: var(--cn-s6);
   }
 
-  .conheca .cn-features-row {
+  .conheca .cn-stage-art {
+    padding: var(--cn-s4);
+    border-left: 0;
+    border-bottom: var(--cn-hairline) solid var(--cn-line);
+  }
+
+  .conheca .cn-console,
+  .conheca .cn-stage-note {
+    padding-inline: var(--cn-s4);
+  }
+
+  .conheca .cn-features-row,
+  .conheca .cn-steps {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--cn-s6);
+  }
+
+  .conheca .cn-plan {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--cn-s3);
   }
 
   .conheca .cn-nav {
@@ -689,18 +680,14 @@
   }
 }
 
-@media (max-width: 640px) {
-  .conheca .cn-lines,
-  .conheca .cn-plans {
+@media (max-width: 560px) {
+  .conheca .cn-steps,
+  .conheca .cn-features {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .conheca .cn-header-actions .cn-button-secondary {
     display: none;
-  }
-
-  .conheca .cn-plan {
-    padding: var(--cn-s5);
   }
 }
 

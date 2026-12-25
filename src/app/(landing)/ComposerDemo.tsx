@@ -54,16 +54,22 @@ export function ComposerDemo({
       <div className="cn-console">
         <div className="cn-prompt" role="status" aria-atomic="true">
           <span>{promptPrefix}</span>
-          {selected.length > 0 ? (
-            selected.map((chip) => (
-              <span className="cn-token" key={chip.key}>
-                {chip.tag}
+          {selected.slice(0, -1).map((chip) => (
+            <span className="cn-token" key={chip.key}>
+              {chip.tag}
+            </span>
+          ))}
+          {/* O último termo e a pontuação ficam juntos, sem o espaço do flex entre eles. */}
+          <span className="cn-prompt-end">
+            {selected.length > 0 ? (
+              <span className="cn-token" key={active.key}>
+                {active.tag}
               </span>
-            ))
-          ) : (
-            <span className="cn-prompt-empty">{promptEmpty}</span>
-          )}
-          <span>{promptSuffix}</span>
+            ) : (
+              <span className="cn-prompt-empty">{promptEmpty}</span>
+            )}
+            {promptSuffix}
+          </span>
         </div>
 
         <div className="cn-chips" role="group" aria-label={groupLabel}>
