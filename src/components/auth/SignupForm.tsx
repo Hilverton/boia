@@ -6,11 +6,15 @@ import { Eye, EyeOff } from "lucide-react";
 import { signup, type SignupState } from "@/actions/auth";
 import { useMessages } from "@/i18n/client";
 import { authSignupMessages } from "@/i18n/messages/app-auth-signup";
+import { authPathWith } from "@/lib/auth-routes";
 
 const inputClass =
   "w-full rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3.5 py-2.5 text-sm text-[#EDEDED] placeholder:text-[#666666] focus:border-[#3ECF8E] focus:outline-none";
 
-export function SignupForm() {
+export function SignupForm({ next = null }: {
+  /** Validated project path to return to once the account has a session (see validNextPath). */
+  next?: string | null;
+}) {
   const t = useMessages(authSignupMessages);
   const [state, formAction, isPending] = useActionState<SignupState, FormData>(
     signup,
@@ -24,7 +28,7 @@ export function SignupForm() {
         <h1 className="text-lg font-bold text-[#FFFFFF]">{t.checkEmailTitle}</h1>
         <p className="mt-3 text-sm text-[#B5B5B5]">{t.checkEmailBody}</p>
         <p className="mt-6 text-center text-xs text-[#8F8F8F]">
-          <Link href="/login" className="text-[#24B47E] hover:underline">
+          <Link href={authPathWith("/app/login", next)} className="text-[#24B47E] hover:underline">
             {t.signIn}
           </Link>
         </p>
@@ -44,6 +48,7 @@ export function SignupForm() {
       </p>
 
       <form action={formAction} className="mt-6 space-y-4">
+        {next && <input type="hidden" name="next" value={next} />}
         <div>
           <label
             htmlFor="name"
@@ -154,7 +159,7 @@ export function SignupForm() {
 
       <p className="mt-6 text-center text-xs text-[#8F8F8F]">
         {t.hasAccount}{" "}
-        <Link href="/login" className="text-[#24B47E] hover:underline">
+        <Link href={authPathWith("/app/login", next)} className="text-[#24B47E] hover:underline">
           {t.signIn}
         </Link>
       </p>

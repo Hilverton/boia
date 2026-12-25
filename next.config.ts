@@ -31,6 +31,21 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
+  // Endereços antigos. Temporários (307, não cacheados): a query string é preservada.
+  async redirects() {
+    return [
+      { source: "/conheca", destination: "/", permanent: false },
+      { source: "/login", destination: "/app/login", permanent: false },
+      { source: "/signup", destination: "/app/signup", permanent: false },
+      { source: "/galeria", destination: "/app/galeria", permanent: false },
+      { source: "/favoritos", destination: "/app/favoritos", permanent: false },
+      { source: "/elementos", destination: "/app/elementos", permanent: false },
+      { source: "/skills", destination: "/app/skills", permanent: false },
+      { source: "/ajuda", destination: "/app/ajuda", permanent: false },
+      { source: "/billing", destination: "/app/billing", permanent: false },
+      { source: "/projetos/:id", destination: "/app/projetos/:id", permanent: false },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {

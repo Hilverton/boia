@@ -8,11 +8,19 @@ import { useMessages } from "@/i18n/client";
 import { authLoginMessages } from "@/i18n/messages/app-auth-login";
 import type { AuthFormState } from "@/lib/validation";
 import { CONFIRM_FAILED_NOTICE } from "@/lib/auth-confirm";
+import { authPathWith } from "@/lib/auth-routes";
 
 const inputClass =
   "w-full rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3.5 py-2.5 text-sm text-[#EDEDED] placeholder:text-[#666666] focus:border-[#3ECF8E] focus:outline-none";
 
-export function LoginForm({ notice = null }: { notice?: typeof CONFIRM_FAILED_NOTICE | null }) {
+export function LoginForm({
+  notice = null,
+  next = null,
+}: {
+  notice?: typeof CONFIRM_FAILED_NOTICE | null;
+  /** Validated project path to return to after login (see validNextPath). */
+  next?: string | null;
+}) {
   const t = useMessages(authLoginMessages);
   const [state, formAction, isPending] = useActionState<AuthFormState, FormData>(
     login,
@@ -29,6 +37,7 @@ export function LoginForm({ notice = null }: { notice?: typeof CONFIRM_FAILED_NO
       <p className="mt-1 text-xs text-[#8F8F8F]">{t.subtitle}</p>
 
       <form action={formAction} className="mt-6 space-y-4">
+        {next && <input type="hidden" name="next" value={next} />}
         <div>
           <label
             htmlFor="email"
@@ -119,7 +128,7 @@ export function LoginForm({ notice = null }: { notice?: typeof CONFIRM_FAILED_NO
 
       <p className="mt-6 text-center text-xs text-[#8F8F8F]">
         {t.noAccount}{" "}
-        <Link href="/signup" className="text-[#24B47E] hover:underline">
+        <Link href={authPathWith("/app/signup", next)} className="text-[#24B47E] hover:underline">
           {t.createAccount}
         </Link>
       </p>

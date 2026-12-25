@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { SignupForm } from "@/components/auth/SignupForm";
+import { validNextPath } from "@/lib/auth-routes";
 import { authSignupMessages } from "@/i18n/messages/app-auth-signup";
 import { getMessages } from "@/i18n/server";
 
@@ -10,6 +11,11 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t.pageTitle };
 }
 
-export default function SignupPage() {
-  return <SignupForm />;
+export default async function SignupPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string | string[] }>;
+}) {
+  const { next } = await searchParams;
+  return <SignupForm next={validNextPath(next)} />;
 }

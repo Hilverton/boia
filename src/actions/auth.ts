@@ -9,6 +9,7 @@ import type { ZodError } from "zod";
 import { authActionMessages } from "@/i18n/messages/app-auth-actions";
 import { getLocale, getMessages } from "@/i18n/server";
 import { buildEmailRedirectTo } from "@/lib/auth-confirm";
+import { postLoginPath } from "@/lib/auth-routes";
 import { createClient } from "@/lib/supabase/server";
 import {
   createLoginSchema,
@@ -76,6 +77,8 @@ export async function signup(
     password: formString(formData, "password"),
   });
   const values = formValues(formData);
+  // `next` comes from a form field, so it is validated again here (postLoginPath).
+  const next = formString(formData, "next");
 
   if (!parsed.success) {
     return { fieldErrors: firstFieldErrors(parsed.error), values };
@@ -118,7 +121,7 @@ export async function signup(
     return { emailSent: true };
   }
 
-  redirect("/");
+  redirect(postLoginPath(next));
 }
 
 export async function login(
@@ -132,6 +135,8 @@ export async function login(
     password: formString(formData, "password"),
   });
   const values = formValues(formData);
+  // `next` comes from a form field, so it is validated again here (postLoginPath).
+  const next = formString(formData, "next");
 
   if (!parsed.success) {
     return { fieldErrors: firstFieldErrors(parsed.error), values };
@@ -157,7 +162,7 @@ export async function login(
     };
   }
 
-  redirect("/");
+  redirect(postLoginPath(next));
 }
 
 export async function logout(): Promise<void> {
@@ -167,7 +172,7 @@ export async function logout(): Promise<void> {
   // is "global", which keeps the cookies when revocation fails and signs out
   // every other device too.)
   await supabase.auth.signOut({ scope: "local" });
-  redirect("/login");
+  redirect("/app/login");
 }
 
 export async function updateProfile(
@@ -265,7 +270,7 @@ export async function updateProfile(
     };
   }
 
-  revalidatePath("/", "layout");
+  revalidatePath("/app", "layout");
   return {
     success: emailChanged ? t.profileUpdatedConfirmEmail : t.profileUpdated,
   };

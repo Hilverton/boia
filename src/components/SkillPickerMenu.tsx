@@ -118,7 +118,7 @@ export function SkillPickerMenu({
           <div className="px-2 py-5 text-center text-xs text-[#8F8F8F]">
             <p>{t.empty}</p>
             <Link
-              href="/skills"
+              href="/app/skills"
               className="mt-1 inline-block font-semibold text-[#3ECF8E] hover:underline"
             >
               {t.createSkill}

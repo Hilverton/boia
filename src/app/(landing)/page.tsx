@@ -1,29 +1,34 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { billingMessages } from "@/i18n/messages/app-billing";
+
 import { ComposerDemo } from "./ComposerDemo";
+
+// Nomes, preços e recursos dos planos vêm do mesmo texto que a tela de assinatura usa.
+const billing = billingMessages["pt-BR"];
 
 // Todo o texto da página fica aqui, preparado para tradução.
 const copy = {
   meta: {
     title: "Palette Studio: mesmo personagem em toda cena",
     description:
-      "Imagem e vídeo com IA, pagos direto na sua conta Runware. Elementos com @, skills, projetos e sem mensalidade.",
+      `Estúdio de imagem e vídeo com IA. Assinatura a partir de ${billing.prices.essencial}; as gerações são pagas na sua conta Runware.`,
   },
   brand: {
     logoSrc: "/brand/web/primary-logo.png",
     logoAlt: "Palette Studio",
-    href: "/conheca",
+    href: "/",
   },
   actions: {
     primary: "Criar conta",
-    primaryHref: "/signup",
+    primaryHref: "/app/signup",
     secondary: "Entrar",
-    secondaryHref: "/login",
+    secondaryHref: "/app/login",
   },
   hero: {
     title: "Mesmo personagem em toda cena.",
-    lead: "Imagem e vídeo com IA, pagos direto na sua conta Runware.",
+    lead: `Imagem e vídeo com IA. Assinatura a partir de ${billing.prices.essencial}, e cada geração paga direto à Runware.`,
   },
   demo: {
     label: "Composer de exemplo",
@@ -73,7 +78,7 @@ const copy = {
     title: "Receitas para repetir um resultado. Projetos para guardar a produção.",
     skills: {
       title: "Skills",
-      text: "Prompt, materiais de exemplo e guia de uso, para repetir um resultado quando quiser.",
+      text: "Prompt, materiais de exemplo e guia de uso, para repetir um resultado quando quiser. Disponível no plano Completo.",
     },
     projects: {
       title: "Projetos e galeria",
@@ -81,20 +86,34 @@ const copy = {
     },
   },
   cost: {
-    title: "Você paga à Runware, direto da sua conta.",
-    text: "O Palette Studio não vende créditos. A cobrança de cada geração vai para a sua conta Runware, e o preço é estimado a partir dos valores publicados pela Runware.",
-    points: [
-      "Sem créditos intermediários",
-      "Sem mensalidade",
-      "Estimativa pela tabela da Runware",
+    title: "Uma assinatura pelo estúdio. As gerações, direto à Runware.",
+    text: "A assinatura mensal dá acesso ao Palette Studio. Cada geração é cobrada à parte, na sua conta Runware, sem créditos intermediários. O preço é estimado a partir dos valores publicados pela Runware.",
+    plans: [
+      {
+        key: "essencial",
+        name: billing.planNames.essencial,
+        price: billing.prices.essencial,
+        features: billing.essencialFeatures,
+      },
+      {
+        key: "completo",
+        name: billing.planNames.completo,
+        price: billing.prices.completo,
+        features: billing.completoFeatures,
+      },
     ],
+    note: "Você assina dentro do estúdio, depois de criar a conta.",
   },
   steps: {
-    title: "Três passos para começar.",
+    title: "Quatro passos para começar.",
     items: [
       {
         title: "Crie sua conta aqui",
         text: "Cadastre-se no Palette Studio.",
+      },
+      {
+        title: "Assine um plano",
+        text: `Essencial por ${billing.prices.essencial} ou Completo por ${billing.prices.completo}.`,
       },
       {
         title: "Crie sua conta e coloque créditos na Runware",
@@ -116,7 +135,11 @@ const copy = {
       },
       {
         question: "O Palette Studio cobra mensalidade?",
-        answer: "Não. Você paga só o que gera, direto na Runware.",
+        answer: `Sim: ${billing.prices.essencial} no plano Essencial ou ${billing.prices.completo} no Completo. ${billing.manageBody}`,
+      },
+      {
+        question: "As gerações estão incluídas na assinatura?",
+        answer: "Não. Cada geração é cobrada à parte pela Runware, do saldo da sua conta.",
       },
       {
         question: "Onde fica minha chave?",
@@ -125,8 +148,8 @@ const copy = {
     ],
   },
   closing: {
-    title: "Crie sua conta e conecte sua chave.",
-    text: "Conecte sua chave Runware e comece a produção do seu projeto no mesmo lugar.",
+    title: "Crie sua conta e comece sua produção.",
+    text: "Assine um plano, conecte sua chave Runware e organize o projeto no mesmo lugar.",
   },
   footer: {
     text: "Estúdio de imagem e vídeo com IA.",
@@ -227,11 +250,20 @@ export default function ConhecaPage() {
               </h2>
               <p className="cn-body">{copy.cost.text}</p>
             </div>
-            <ul className="cn-points">
-              {copy.cost.points.map((point) => (
-                <li key={point}>{point}</li>
+            <div className="cn-columns">
+              {copy.cost.plans.map((plan) => (
+                <article key={plan.key} className="cn-column">
+                  <h3 className="cn-h3">{plan.name}</h3>
+                  <p className="cn-price">{plan.price}</p>
+                  <ul className="cn-features">
+                    {plan.features.map((feature) => (
+                      <li key={feature}>{feature}</li>
+                    ))}
+                  </ul>
+                </article>
               ))}
-            </ul>
+            </div>
+            <p className="cn-small cn-plans-note">{copy.cost.note}</p>
           </div>
         </section>
 

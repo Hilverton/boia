@@ -428,22 +428,26 @@
   min-width: 0;
 }
 
-.conheca .cn-points {
-  list-style: none;
-  margin: var(--cn-s7) 0 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--cn-s6);
+.conheca .cn-price {
+  font-family: var(--cn-font-display);
+  font-size: var(--cn-t-step);
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--cn-accent);
 }
 
-.conheca .cn-points li {
-  border-top: var(--cn-hairline) solid var(--cn-accent);
-  padding-top: var(--cn-s4);
-  font-family: var(--cn-font-display);
-  font-size: var(--cn-t-h3);
-  font-weight: 600;
-  color: var(--cn-text);
+.conheca .cn-features {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--cn-s2);
+  color: var(--cn-muted);
+}
+
+.conheca .cn-plans-note {
+  margin-top: var(--cn-s5);
 }
 
 /* Passos: numeral grande em linha, sem caixas */
@@ -563,11 +567,6 @@
 
   .conheca .cn-split {
     gap: var(--cn-s5);
-  }
-
-  .conheca .cn-points {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--cn-s4);
   }
 
   .conheca .cn-section {

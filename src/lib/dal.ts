@@ -34,7 +34,7 @@ export const verifySession = cache(
     } = await supabase.auth.getUser();
 
     if (error || !user) {
-      redirect("/login");
+      redirect("/app/login");
     }
 
     return { userId: user.id, email: user.email };

@@ -161,7 +161,7 @@ export function Sidebar({
 
   const handleCopyLink = (projectId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    const url = `${window.location.origin}/p/${projectId}`;
+    const url = `${window.location.origin}${projectPath(projectId)}`;
     navigator.clipboard.writeText(url);
     setCopiedId(projectId);
     setTimeout(() => {

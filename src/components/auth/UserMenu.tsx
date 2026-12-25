@@ -53,7 +53,7 @@ export function UserMenu({ collapsed }: { collapsed: boolean }) {
   const historyIcon = showSubscription ? (
     <Tooltip content={historyT.menuEntry} side="right">
       <Link
-        href="/billing"
+        href="/app/billing"
         aria-label={historyT.menuEntry}
         className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#8F8F8F] transition-colors hover:bg-[#333333] hover:text-white"
       >
@@ -88,7 +88,7 @@ export function UserMenu({ collapsed }: { collapsed: boolean }) {
               {t.subscription}
             </button>
             <Link
-              href="/billing"
+              href="/app/billing"
               className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-medium text-[#B5B5B5] transition-colors hover:bg-[#333333] hover:text-white"
             >
               <Receipt size={14} aria-hidden="true" />
