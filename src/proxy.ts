@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { redirectFor } from "@/lib/auth-routes";
 import { updateSession } from "@/lib/supabase/proxy";
 
 // Paths a signed-out visitor may open.
@@ -11,7 +12,11 @@ function matches(pathname: string, path: string) {
   return pathname === path || pathname.startsWith(`${path}/`);
 }
 
-function redirectTo(request: NextRequest, pathname: string, from: NextResponse) {
+function redirectTo(
+  request: NextRequest,
+  pathname: string,
+  from: NextResponse,
+) {
   const url = request.nextUrl.clone();
   url.pathname = pathname;
   url.search = "";
@@ -39,13 +44,9 @@ export async function proxy(request: NextRequest) {
   // public, logout only ends the caller's own session, others call verifySession).
   if (request.headers.has("next-action")) return response;
 
-  const isPublic = PUBLIC_PATHS.some((path) => matches(pathname, path));
-
-  if (!user && !isPublic) return redirectTo(request, "/login", response);
-
-  if (user && GUEST_ONLY_PATHS.some((path) => matches(pathname, path))) {
-    return redirectTo(request, "/", response);
-  }
+  // Public paths (/login, /signup, /auth/*) and guest-only paths are decided in lib/auth-routes.
+  const target = redirectFor(pathname, Boolean(user));
+  if (target) return redirectTo(request, target, response);
 
   return response;
 }

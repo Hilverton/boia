@@ -17,6 +17,8 @@ import {
 import { logError } from "./safe-log.ts";
 import { validateAudioBytes } from "./runware/audio-references.ts";
 import { validateVideoBytes } from "./runware/video-reference-uploads.ts";
+import type { Locale } from "../i18n/config.ts";
+import { uploadsMessages } from "../i18n/messages/app-lib-uploads.ts";
 
 export const UPLOADS_BUCKET = "uploads";
 export const UPLOADS_SIGNED_URL_TTL_S = 3600;
@@ -62,19 +64,25 @@ export function validateUploadBytes(bytes: Uint8Array): UploadBytesCheck {
   return { ok: false, reason: "unsupported" };
 }
 
-const FALLBACK_LABEL: Record<UploadKind, string> = {
-  image: "Imagem",
-  video: "Vídeo",
-  audio: "Áudio",
-};
-
-/** Trims a display label, drops control whitespace, caps at 200 chars and falls back by kind. */
-export function normalizeUploadLabel(raw: unknown, kind: UploadKind): string {
+/**
+ * Trims a display label, drops control whitespace, caps at 200 chars and falls back by kind.
+ * The fallback is written as the stored label, so `locale` is the language of the upload.
+ */
+export function normalizeUploadLabel(
+  raw: unknown,
+  kind: UploadKind,
+  locale: Locale = "pt-BR",
+): string {
   const text =
     typeof raw === "string"
       ? raw.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim()
       : "";
-  if (!text) return FALLBACK_LABEL[kind];
+  if (!text) {
+    const t = uploadsMessages[locale];
+    if (kind === "image") return t.fallbackImage;
+    if (kind === "video") return t.fallbackVideo;
+    return t.fallbackAudio;
+  }
   return Array.from(text).slice(0, MAX_UPLOAD_LABEL_LENGTH).join("");
 }
 

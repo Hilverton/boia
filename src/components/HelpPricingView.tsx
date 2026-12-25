@@ -1,160 +1,173 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Zap, ArrowRight } from "lucide-react";
+import React from "react";
+import {
+  ArrowRight,
+  AtSign,
+  ChevronDown,
+  ExternalLink,
+  Lock,
+  Paperclip,
+  Sparkles,
+  Star,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 
-import { formatUsd } from "@/lib/runware/pricing";
+import { useMessages } from "@/i18n/client";
+import { helpPricingMessages } from "@/i18n/messages/app-help-pricing";
 
-interface PricingRow {
-  id: string;
-  name: string;
-  kind: "image" | "video";
-  usd: number;
-  unit: string;
-}
-
-const UNIT_LABELS: Record<string, string> = {
-  image: "imagem",
-  durationSecond: "segundo",
-  video: "vídeo",
-  megapixel: "megapixel",
+// Icons are keyed by the feature id, which is the same in every locale.
+const FEATURE_ICONS: Record<string, LucideIcon> = {
+  uploads: Paperclip,
+  elements: AtSign,
+  skills: Sparkles,
+  favorites: Star,
 };
-
-function unitLabel(unit: string): string {
-  return UNIT_LABELS[unit] ?? unit;
-}
 
 interface HelpPricingViewProps {
   onOpenConfig: () => void;
 }
 
 export function HelpPricingView({ onOpenConfig }: HelpPricingViewProps) {
-  const [rows, setRows] = useState<PricingRow[]>([]);
-  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
-
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      try {
-        const response = await fetch("/api/runware/pricing");
-        if (!response.ok) throw new Error("pricing unavailable");
-        const data = (await response.json()) as { models?: PricingRow[] };
-        if (cancelled) return;
-        setRows(Array.isArray(data.models) ? data.models : []);
-        setState("ready");
-      } catch {
-        if (!cancelled) setState("error");
-      }
-    }
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const t = useMessages(helpPricingMessages);
 
   return (
-    <div className="max-w-4xl mx-auto space-y-10 pb-36">
+    <div className="max-w-4xl mx-auto space-y-12 pb-36">
       {/* Hero Header */}
       <div className="text-center space-y-3">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#3ECF8E]/15 text-[#3ECF8E] border border-[#3ECF8E]/30 text-xs font-semibold">
           <Zap size={13} />
-          Preço real de fábrica
+          {t.heroBadge}
         </div>
         <h1 className="text-3xl md:text-4xl font-extrabold text-[#FFFFFF] tracking-tight">
-          Gere mais, gaste menos.
+          {t.heroTitle}
         </h1>
         <p className="text-sm md:text-base text-[#8F8F8F] max-w-xl mx-auto leading-relaxed">
-          Estúdio de imagem e vídeo com IA sem pacotes de créditos. Você conecta sua conta Runware e paga o preço real de cada geração, direto a ela.
+          {t.heroText}
         </p>
-      </div>
-
-      {/* Real price table (Runware schema, never hardcoded) */}
-      <div className="rounded-2xl border border-[#3A3A3A] bg-[#2E2E2E] p-6 shadow-xl">
-        <h2 className="text-base font-bold text-white mb-1">Preços reais dos modelos (Runware)</h2>
-        <p className="text-xs text-[#8F8F8F] mb-4">
-          Valores em dólar lidos da Runware agora. O menor valor de cada modelo; o preço final
-          depende da resolução, duração e opções escolhidas.
-        </p>
-
-        {state === "loading" && <p className="text-xs text-[#8F8F8F]">Carregando preços…</p>}
-        {state === "error" && (
-          <p className="text-xs text-red-300">Não foi possível carregar os preços agora.</p>
-        )}
-        {state === "ready" && rows.length === 0 && (
-          <p className="text-xs text-[#8F8F8F]">Nenhum preço disponível no momento.</p>
-        )}
-
-        {state === "ready" && rows.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs md:text-sm">
-              <thead>
-                <tr className="border-b border-[#3A3A3A] text-[#8F8F8F]">
-                  <th className="pb-3 font-semibold">Modelo</th>
-                  <th className="pb-3 font-semibold">Tipo</th>
-                  <th className="pb-3 font-semibold text-[#3ECF8E]">A partir de</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#3A3A3A]/60">
-                {rows.map((row) => (
-                  <tr key={row.id}>
-                    <td className="py-3 font-medium text-white">{row.name}</td>
-                    <td className="py-3 text-[#8F8F8F]">{row.kind === "video" ? "Vídeo" : "Imagem"}</td>
-                    <td className="py-3 font-mono font-bold text-[#3ECF8E]">
-                      {formatUsd(row.usd)} / {unitLabel(row.unit)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
       </div>
 
       {/* How to Connect Runware */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="rounded-2xl border border-[#3A3A3A] bg-[#242424] p-5 space-y-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#3ECF8E]/15 text-[#3ECF8E] font-bold text-xs">
-            1
-          </div>
-          <h3 className="font-bold text-sm text-white">Crie sua conta na Runware</h3>
-          <p className="text-xs text-[#8F8F8F] leading-relaxed">
-            Acesse o portal da Runware.ai e crie sua conta para obter sua chave de desenvolvedor.
-          </p>
-        </div>
+      <section aria-labelledby="help-start" className="space-y-4">
+        <h2 id="help-start" className="text-base font-bold text-white">
+          {t.startTitle}
+        </h2>
+        <ol className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {t.steps.map((step, index) => (
+            <li
+              key={step.title}
+              className="rounded-2xl border border-[#3A3A3A] bg-[#242424] p-5 space-y-2"
+            >
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#3ECF8E]/15 text-[#3ECF8E] font-bold text-xs">
+                {index + 1}
+              </div>
+              <h3 className="font-bold text-sm text-white">{step.title}</h3>
+              <p className="text-xs text-[#8F8F8F] leading-relaxed">{step.text}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
 
-        <div className="rounded-2xl border border-[#3A3A3A] bg-[#242424] p-5 space-y-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#3ECF8E]/15 text-[#3ECF8E] font-bold text-xs">
-            2
+      {/* Providers: WaveSpeed is announced only, nothing to click yet */}
+      <section aria-labelledby="help-providers" className="space-y-4">
+        <h2 id="help-providers" className="text-base font-bold text-white">
+          {t.providersTitle}
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="rounded-2xl border border-[#3ECF8E]/30 bg-[#242424] p-5 space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="font-bold text-sm text-white">Runware</h3>
+              <span className="rounded-full bg-[#3ECF8E]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#3ECF8E]">
+                {t.available}
+              </span>
+            </div>
+            <p className="text-xs text-[#8F8F8F] leading-relaxed">
+              {t.runwareText}
+            </p>
+            <a
+              href="https://runware.ai/"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#3ECF8E] hover:underline"
+            >
+              {t.openRunware}
+              <ExternalLink size={12} />
+            </a>
           </div>
-          <h3 className="font-bold text-sm text-white">Coloque créditos na sua conta</h3>
-          <p className="text-xs text-[#8F8F8F] leading-relaxed">
-            Adicione créditos diretamente na sua conta da Runware. Não há mensalidades obrigatórias.
-          </p>
-        </div>
 
-        <div className="rounded-2xl border border-[#3A3A3A] bg-[#242424] p-5 space-y-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#3ECF8E]/15 text-[#3ECF8E] font-bold text-xs">
-            3
+          <div
+            aria-disabled="true"
+            className="rounded-2xl border border-dashed border-[#4A4A4A] bg-[#242424]/50 p-5 space-y-2 cursor-not-allowed select-none"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="font-bold text-sm text-[#8F8F8F]">{t.comingSoon}</h3>
+              <Lock size={14} className="text-[#666666]" aria-hidden="true" />
+            </div>
+            <p className="text-xs text-[#666666] leading-relaxed">{t.comingSoonText}</p>
           </div>
-          <h3 className="font-bold text-sm text-white">Conecte a chave no Palette Studio</h3>
-          <p className="text-xs text-[#8F8F8F] leading-relaxed">
-            Cole sua chave API nas configurações do Palette Studio e comece a gerar à vontade com interface limpa.
-          </p>
         </div>
-      </div>
+      </section>
+
+      {/* Studio features */}
+      <section aria-labelledby="help-features" className="space-y-4">
+        <h2 id="help-features" className="text-base font-bold text-white">
+          {t.featuresTitle}
+        </h2>
+        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {t.features.map(({ id, title, text }) => {
+            const Icon = FEATURE_ICONS[id];
+            return (
+              <li
+                key={id}
+                className="flex gap-3 rounded-2xl border border-[#3A3A3A] bg-[#242424] p-5"
+              >
+                <Icon size={18} className="shrink-0 text-[#3ECF8E]" aria-hidden="true" />
+                <div className="space-y-1">
+                  <h3 className="font-bold text-sm text-white">{title}</h3>
+                  <p className="text-xs text-[#8F8F8F] leading-relaxed">{text}</p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      {/* FAQ */}
+      <section aria-labelledby="help-faq" className="space-y-3">
+        <h2 id="help-faq" className="text-base font-bold text-white">
+          {t.faqTitle}
+        </h2>
+        {t.faq.map((item) => (
+          <details
+            key={item.question}
+            className="group rounded-xl border border-[#3A3A3A] bg-[#242424]"
+          >
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 text-sm font-semibold text-white [&::-webkit-details-marker]:hidden">
+              {item.question}
+              <ChevronDown
+                size={16}
+                className="shrink-0 text-[#8F8F8F] transition-transform group-open:rotate-180"
+                aria-hidden="true"
+              />
+            </summary>
+            <p className="px-4 pb-4 text-xs text-[#8F8F8F] leading-relaxed">{item.answer}</p>
+          </details>
+        ))}
+      </section>
 
       {/* CTA Box */}
       <div className="rounded-2xl border border-[#4A4A4A] bg-gradient-to-r from-[#2E2E2E] to-[#333333] p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
         <div>
-          <h3 className="font-bold text-base text-white">Pronto para começar?</h3>
-          <p className="text-xs text-[#8F8F8F]">Insira sua chave Runware para desbloquear o estúdio completo.</p>
+          <h3 className="font-bold text-base text-white">{t.ctaTitle}</h3>
+          <p className="text-xs text-[#8F8F8F]">{t.ctaText}</p>
         </div>
 
         <button
           onClick={onOpenConfig}
           className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider fire-button shrink-0"
         >
-          <span>Conectar chave Runware</span>
+          <span>{t.ctaButton}</span>
           <ArrowRight size={14} />
         </button>
       </div>

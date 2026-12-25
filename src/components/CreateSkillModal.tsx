@@ -43,6 +43,8 @@ import {
 import type { Skill } from "@/types";
 import { Trash2, X } from "lucide-react";
 import React, { useMemo, useState } from "react";
+import { useMessages } from "@/i18n/client";
+import { createSkillMessages } from "@/i18n/messages/app-create-skill";
 
 export interface SkillFormValues {
   name: string;
@@ -59,11 +61,6 @@ export interface SkillFormValues {
   /** Capa: data URL nova, null = remover, undefined = manter. */
   coverDataUrl?: string | null;
 }
-
-const OUTPUT_TYPE_ITEMS = [
-  { value: "image", label: "Imagem" },
-  { value: "video", label: "Vídeo" },
-] as const satisfies ReadonlyArray<{ value: "image" | "video"; label: string }>;
 
 interface CreateSkillModalProps {
   isOpen: boolean;
@@ -95,6 +92,11 @@ export function CreateSkillModal({
   editingSkill,
   onDelete,
 }: CreateSkillModalProps) {
+  const t = useMessages(createSkillMessages);
+  const outputTypeItems = [
+    { value: "image", label: t.outputImage },
+    { value: "video", label: t.outputVideo },
+  ] as const satisfies ReadonlyArray<{ value: "image" | "video"; label: string }>;
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -202,23 +204,23 @@ export function CreateSkillModal({
     setFormError(null);
 
     if (!form.name.trim()) {
-      setFormError("Informe o nome da skill.");
+      setFormError(t.nameRequired);
       return;
     }
     if (!form.summary.trim()) {
-      setFormError("Informe o resumo da skill.");
+      setFormError(t.summaryRequired);
       return;
     }
     if (invalidLabel) {
-      setFormError(`Rótulo inválido: ${invalidLabel}.`);
+      setFormError(t.invalidLabel(invalidLabel));
       return;
     }
     if (repeatedLabel) {
-      setFormError(`Rótulo repetido: ${repeatedLabel}.`);
+      setFormError(t.repeatedLabel(repeatedLabel));
       return;
     }
     if (totalMaterials > SKILL_MATERIALS_MAX) {
-      setFormError(`Máximo de ${SKILL_MATERIALS_MAX} materiais.`);
+      setFormError(t.maxMaterials(SKILL_MATERIALS_MAX));
       return;
     }
 
@@ -262,17 +264,17 @@ export function CreateSkillModal({
         onClick={(event) => event.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label={editingSkill ? "Editar skill" : "Criar skill"}
+        aria-label={editingSkill ? t.editSkill : t.createSkill}
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#3A3A3A] shrink-0">
           <h2 className="text-base font-bold text-[#FFFFFF] tracking-tight">
-            {editingSkill ? "Editar skill" : "Criar skill"}
+            {editingSkill ? t.editSkill : t.createSkill}
           </h2>
           <button
             type="button"
             onClick={handleClose}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8F8F8F] hover:bg-[#333333] hover:text-[#EDEDED] transition-colors cursor-pointer"
-            aria-label="Fechar"
+            aria-label={t.close}
           >
             <X size={18} />
           </button>
@@ -286,7 +288,7 @@ export function CreateSkillModal({
           <div className="lg:col-span-7 flex flex-col gap-5">
             <div>
               <label className={labelClass} htmlFor="skill-name">
-                Nome
+                {t.name}
               </label>
               <input
                 id="skill-name"
@@ -294,7 +296,7 @@ export function CreateSkillModal({
                 autoFocus={!editingSkill}
                 value={form.name}
                 onChange={(event) => setField("name", event.target.value)}
-                placeholder="Ex.: Retrato cinematográfico"
+                placeholder={t.namePlaceholder}
                 maxLength={SKILL_NAME_MAX}
                 className={fieldClass}
                 required
@@ -306,14 +308,14 @@ export function CreateSkillModal({
 
             <div>
               <label className={labelClass} htmlFor="skill-summary">
-                Resumo
+                {t.summary}
               </label>
               <textarea
                 id="skill-summary"
                 value={form.summary}
                 onChange={(event) => setField("summary", event.target.value)}
                 rows={3}
-                placeholder="O que essa skill faz, em uma frase."
+                placeholder={t.summaryPlaceholder}
                 maxLength={SKILL_SUMMARY_MAX}
                 className={`${fieldClass} resize-none`}
                 required
@@ -325,13 +327,13 @@ export function CreateSkillModal({
 
             <div className="flex flex-1 flex-col">
               <label className={labelClass} htmlFor="skill-prompt">
-                Prompt predefinido
+                {t.presetPrompt}
               </label>
               <textarea
                 id="skill-prompt"
                 value={form.presetPrompt}
                 onChange={(event) => setField("presetPrompt", event.target.value)}
-                placeholder="O prompt que entra no composer quando você usa a skill."
+                placeholder={t.presetPromptPlaceholder}
                 maxLength={SKILL_PROMPT_MAX}
                 // The field takes the height the materials leave free, so the
                 // prompt is the biggest part of the column.
@@ -343,17 +345,16 @@ export function CreateSkillModal({
             </div>
 
             <div>
-              <span className={labelClass}>Materiais de exemplo</span>
+              <span className={labelClass}>{t.sampleMaterials}</span>
               <p className="mb-2 text-[11px] text-[#666666]">
-                Até {SKILL_MATERIALS_MAX} imagens. O rótulo é o nome que o prompt
-                cita (ex.: Image1).
+                {t.sampleMaterialsHint(SKILL_MATERIALS_MAX)}
               </p>
               <ImagePicker
                 images={materialPickerImages}
                 maxImages={SKILL_MATERIALS_MAX}
-                emptyLabel="Arraste imagens de exemplo aqui ou clique para escolher"
-                addLabel="Adicionar material"
-                alt="Material de exemplo"
+                emptyLabel={t.dropSamples}
+                addLabel={t.addMaterial}
+                alt={t.sampleMaterialAlt}
                 onChange={(picked) => {
                   // The picker keeps its own list; the modal keeps the split
                   // between saved (id) and new (data URL) materials.
@@ -409,7 +410,7 @@ export function CreateSkillModal({
                           event.target.value,
                         );
                       }}
-                      aria-label="Rótulo do material"
+                      aria-label={t.materialLabelInput}
                       className="w-full min-w-0 rounded bg-black/50 px-1 py-0.5 font-mono text-[10px] text-white outline-none focus:bg-black/80"
                     />
                     <button
@@ -428,8 +429,8 @@ export function CreateSkillModal({
                         );
                       }}
                       className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-[#8F8F8F] hover:text-rose-400"
-                      title="Remover material"
-                      aria-label="Remover material"
+                      title={t.removeMaterial}
+                      aria-label={t.removeMaterial}
                     >
                       <Trash2 size={10} />
                     </button>
@@ -438,13 +439,12 @@ export function CreateSkillModal({
               />
               {invalidLabel && (
                 <p role="alert" className="mt-2 text-xs text-red-300">
-                  Rótulo inválido: {invalidLabel}. Use letras, números e _,
-                  começando por uma letra.
+                  {t.invalidLabelHelp(invalidLabel)}
                 </p>
               )}
               {repeatedLabel && !invalidLabel && (
                 <p role="alert" className="mt-2 text-xs text-red-300">
-                  Rótulo repetido: {repeatedLabel}.
+                  {t.repeatedLabel(repeatedLabel)}
                 </p>
               )}
             </div>
@@ -454,14 +454,14 @@ export function CreateSkillModal({
           <div className="lg:col-span-5 flex flex-col gap-5">
             <div>
               <label className={labelClass} htmlFor="skill-when">
-                Quando usar
+                {t.whenToUse}
               </label>
               <textarea
                 id="skill-when"
                 value={form.whenToUse}
                 onChange={(event) => setField("whenToUse", event.target.value)}
                 rows={2}
-                placeholder="Ex.: Quando você quer um retrato com luz de fim de tarde."
+                placeholder={t.whenToUsePlaceholder}
                 maxLength={SKILL_TEXT_MAX}
                 className={`${fieldClass} resize-none`}
               />
@@ -472,14 +472,14 @@ export function CreateSkillModal({
 
             <div>
               <label className={labelClass} htmlFor="skill-how">
-                Como usar
+                {t.howToUse}
               </label>
               <textarea
                 id="skill-how"
                 value={form.howToUse}
                 onChange={(event) => setField("howToUse", event.target.value)}
                 rows={2}
-                placeholder="Ex.: Escreva o tema e ajuste a câmera."
+                placeholder={t.howToUsePlaceholder}
                 maxLength={SKILL_TEXT_MAX}
                 className={`${fieldClass} resize-none`}
               />
@@ -490,14 +490,14 @@ export function CreateSkillModal({
 
             <div>
               <label className={labelClass} htmlFor="skill-expected">
-                Saída esperada
+                {t.expectedOutput}
               </label>
               <textarea
                 id="skill-expected"
                 value={form.expectedOutput}
                 onChange={(event) => setField("expectedOutput", event.target.value)}
                 rows={2}
-                placeholder="Ex.: Um retrato vertical com tons quentes."
+                placeholder={t.expectedOutputPlaceholder}
                 maxLength={SKILL_TEXT_MAX}
                 className={`${fieldClass} resize-none`}
               />
@@ -508,21 +508,21 @@ export function CreateSkillModal({
 
             <div>
               <label className={labelClass} htmlFor="skill-output-type">
-                Tipo de saída
+                {t.outputType}
               </label>
               <Select
                 value={form.outputType}
                 onValueChange={(val) => {
                   if (val) setField("outputType", val as "image" | "video");
                 }}
-                items={OUTPUT_TYPE_ITEMS}
+                items={outputTypeItems}
               >
                 <SelectTrigger id="skill-output-type" className="w-full">
-                  <SelectValue placeholder="Selecione o tipo de saída" />
+                  <SelectValue placeholder={t.selectOutputType} />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    {OUTPUT_TYPE_ITEMS.map((item) => (
+                    {outputTypeItems.map((item) => (
                       <SelectItem key={item.value} value={item.value}>
                         {item.label}
                       </SelectItem>
@@ -533,16 +533,16 @@ export function CreateSkillModal({
             </div>
 
             <div>
-              <span className={labelClass}>Capa</span>
+              <span className={labelClass}>{t.cover}</span>
               <p className="mb-2 text-[11px] text-[#666666]">
-                Proporção 16:9, até 10 MB.
+                {t.coverHint}
               </p>
               {coverPreview || savedCoverUrl ? (
                 // A capa já existe: só a pré-visualização e o botão de remover.
                 <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-[#3A3A3A] bg-[#141414]">
                   <Image
                     src={coverPreview ?? savedCoverUrl ?? ""}
-                    alt="Capa da skill"
+                    alt={t.coverAlt}
                     fill
                     sizes="(max-width: 768px) 100vw, 50vw"
                     className="object-cover"
@@ -553,8 +553,8 @@ export function CreateSkillModal({
                     type="button"
                     onClick={() => setField("coverDataUrl", null)}
                     className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-lg bg-black/70 text-[#8F8F8F] hover:text-rose-400 backdrop-blur-md"
-                    title="Remover capa"
-                    aria-label="Remover capa"
+                    title={t.removeCover}
+                    aria-label={t.removeCover}
                   >
                     <Trash2 size={13} />
                   </button>
@@ -563,9 +563,9 @@ export function CreateSkillModal({
                 <ImagePicker
                   images={[]}
                   maxImages={1}
-                  emptyLabel="Escolher imagem de capa"
-                  addLabel="Escolher capa"
-                  alt="Capa da skill"
+                  emptyLabel={t.chooseCoverImage}
+                  addLabel={t.chooseCover}
+                  alt={t.coverAlt}
                   onChange={(picked) => {
                     const first = picked[0];
                     setField("coverDataUrl", first ? first.url : null);
@@ -584,7 +584,7 @@ export function CreateSkillModal({
                         type="button"
                         className="mr-auto text-xs font-semibold text-rose-400 hover:text-rose-300 transition-colors cursor-pointer"
                       >
-                        Excluir
+                        {t.delete}
                       </button>
                     }
                   />
@@ -594,15 +594,14 @@ export function CreateSkillModal({
                         <Trash2 size={18} />
                       </AlertDialogMedia>
                       <AlertDialogTitle>
-                        Excluir {editingSkill.name}?
+                        {t.deleteConfirmTitle(editingSkill.name)}
                       </AlertDialogTitle>
                       <AlertDialogDescription>
-                        A skill e os materiais dela saem da conta. Não dá para
-                        desfazer.
+                        {t.deleteConfirmBody}
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                      <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                      <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
                       <AlertDialogAction
                         variant="destructive"
                         onClick={() => {
@@ -610,7 +609,7 @@ export function CreateSkillModal({
                           handleClose();
                         }}
                       >
-                        Excluir
+                        {t.delete}
                       </AlertDialogAction>
                     </AlertDialogFooter>
                   </AlertDialogContent>
@@ -622,7 +621,7 @@ export function CreateSkillModal({
                 onClick={handleClose}
                 className="px-4 py-2 rounded-xl text-xs font-semibold text-[#B5B5B5] hover:text-white hover:bg-[#333333] transition-colors cursor-pointer"
               >
-                Cancelar
+                {t.cancel}
               </button>
               {formError && (
                 <span role="alert" className="mr-2 max-w-xs text-xs text-red-300">
@@ -634,7 +633,7 @@ export function CreateSkillModal({
                 disabled={saving}
                 className="px-6 py-2 rounded-xl text-xs font-bold bg-[#3ECF8E] hover:bg-[#24B47E] text-[#1C1C1C] shadow-lg shadow-[#3ECF8E]/25 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
               >
-                {saving ? "Salvando…" : "Salvar"}
+                {saving ? t.saving : t.save}
               </button>
             </div>
           </div>

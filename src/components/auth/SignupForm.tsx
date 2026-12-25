@@ -3,18 +3,34 @@
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { Eye, EyeOff } from "lucide-react";
-import { signup } from "@/actions/auth";
-import type { AuthFormState } from "@/lib/validation";
+import { signup, type SignupState } from "@/actions/auth";
+import { useMessages } from "@/i18n/client";
+import { authSignupMessages } from "@/i18n/messages/app-auth-signup";
 
 const inputClass =
   "w-full rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3.5 py-2.5 text-sm text-[#EDEDED] placeholder:text-[#666666] focus:border-[#3ECF8E] focus:outline-none";
 
 export function SignupForm() {
-  const [state, formAction, isPending] = useActionState<AuthFormState, FormData>(
+  const t = useMessages(authSignupMessages);
+  const [state, formAction, isPending] = useActionState<SignupState, FormData>(
     signup,
     {},
   );
   const [showPassword, setShowPassword] = useState(false);
+
+  if (state.emailSent) {
+    return (
+      <div role="status" className="w-full max-w-[420px] rounded-2xl border border-[#4A4A4A] bg-[#242424] p-6 shadow-2xl">
+        <h1 className="text-lg font-bold text-[#FFFFFF]">{t.checkEmailTitle}</h1>
+        <p className="mt-3 text-sm text-[#B5B5B5]">{t.checkEmailBody}</p>
+        <p className="mt-6 text-center text-xs text-[#8F8F8F]">
+          <Link href="/login" className="text-[#24B47E] hover:underline">
+            {t.signIn}
+          </Link>
+        </p>
+      </div>
+    );
+  }
 
   const nameError = state.fieldErrors?.name;
   const emailError = state.fieldErrors?.email;
@@ -22,9 +38,9 @@ export function SignupForm() {
 
   return (
     <div className="w-full max-w-[420px] rounded-2xl border border-[#4A4A4A] bg-[#242424] p-6 shadow-2xl">
-      <h1 className="text-lg font-bold text-[#FFFFFF]">Criar conta</h1>
+      <h1 className="text-lg font-bold text-[#FFFFFF]">{t.title}</h1>
       <p className="mt-1 text-xs text-[#8F8F8F]">
-        Use sua própria chave Runware e pague o preço real de cada geração.
+        {t.subtitle}
       </p>
 
       <form action={formAction} className="mt-6 space-y-4">
@@ -33,7 +49,7 @@ export function SignupForm() {
             htmlFor="name"
             className="mb-1.5 block text-xs font-medium text-[#B5B5B5]"
           >
-            Nome
+            {t.nameLabel}
           </label>
           <input
             id="name"
@@ -41,7 +57,7 @@ export function SignupForm() {
             type="text"
             autoComplete="name"
             required
-            placeholder="Seu nome"
+            placeholder={t.namePlaceholder}
             defaultValue={state.values?.name ?? ""}
             aria-invalid={!!nameError}
             aria-describedby={nameError ? "name-error" : undefined}
@@ -59,7 +75,7 @@ export function SignupForm() {
             htmlFor="email"
             className="mb-1.5 block text-xs font-medium text-[#B5B5B5]"
           >
-            E-mail
+            {t.emailLabel}
           </label>
           <input
             id="email"
@@ -67,7 +83,7 @@ export function SignupForm() {
             type="email"
             autoComplete="email"
             required
-            placeholder="voce@exemplo.com"
+            placeholder={t.emailPlaceholder}
             defaultValue={state.values?.email ?? ""}
             aria-invalid={!!emailError}
             aria-describedby={emailError ? "email-error" : undefined}
@@ -85,7 +101,7 @@ export function SignupForm() {
             htmlFor="password"
             className="mb-1.5 block text-xs font-medium text-[#B5B5B5]"
           >
-            Senha
+            {t.passwordLabel}
           </label>
           <div className="relative">
             <input
@@ -102,7 +118,7 @@ export function SignupForm() {
             <button
               type="button"
               onClick={() => setShowPassword((visible) => !visible)}
-              aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
+              aria-label={showPassword ? t.hidePassword : t.showPassword}
               className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#8F8F8F] hover:text-[#EDEDED] focus:outline-none"
             >
               {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -114,7 +130,7 @@ export function SignupForm() {
             </p>
           )}
           <p className="mt-1.5 text-xs text-[#8F8F8F]">
-            Mínimo de 8 caracteres, com letra, número e caractere especial.
+            {t.passwordHelp}
           </p>
         </div>
 
@@ -132,14 +148,14 @@ export function SignupForm() {
           disabled={isPending}
           className="w-full rounded-xl bg-[#3ECF8E] hover:bg-[#24B47E] text-[#1C1C1C] font-semibold py-2.5 disabled:opacity-60 transition-colors"
         >
-          {isPending ? "Criando conta…" : "Criar conta"}
+          {isPending ? t.submitting : t.submit}
         </button>
       </form>
 
       <p className="mt-6 text-center text-xs text-[#8F8F8F]">
-        Já tem conta?{" "}
+        {t.hasAccount}{" "}
         <Link href="/login" className="text-[#24B47E] hover:underline">
-          Entrar
+          {t.signIn}
         </Link>
       </p>
     </div>

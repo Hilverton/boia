@@ -20,6 +20,9 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { useLocale, useMessages } from "@/i18n/client";
+import { createElementMessages } from "@/i18n/messages/app-create-element";
+import { elementStatusLabel } from "@/lib/element-filters";
 import { shrinkImage } from "@/lib/image-shrink";
 import { ElementImage, ElementTag } from "@/types";
 import {
@@ -82,6 +85,8 @@ export function CreateElementModal({
   onDelete,
   seed,
 }: CreateElementModalProps) {
+  const t = useMessages(createElementMessages);
+  const locale = useLocale();
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [category, setCategory] = useState<ElementKind>(
@@ -232,13 +237,13 @@ export function CreateElementModal({
         if (seedLoadRef.current?.key === key) seedLoadRef.current = null;
         if (cancelled) return;
         setSeedImageState({ key, ok: false });
-        setFormError("Não foi possível carregar a imagem gerada.");
+        setFormError(t.seedImageError);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [isOpen, seedKey, seedImageUrl, editingElement]);
+  }, [isOpen, seedKey, seedImageUrl, editingElement, t]);
 
   if (!isOpen) return null;
 
@@ -248,7 +253,7 @@ export function CreateElementModal({
 
     fileArray.forEach((file, idx) => {
       if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
-        setFormError("Use imagens PNG, JPEG ou WebP.");
+        setFormError(t.invalidImageType);
         return;
       }
       // Shrunk in the browser: the JSON body to the server stays small (limit ~10 MB).
@@ -263,7 +268,7 @@ export function CreateElementModal({
                 ],
           );
         })
-        .catch(() => setFormError("Não foi possível ler essa imagem."));
+        .catch(() => setFormError(t.readImageError));
     });
   };
 
@@ -300,7 +305,7 @@ export function CreateElementModal({
       .reduce((sum, img) => sum + img.original.length, 0);
     if (newBytes > MAX_NEW_IMAGES_CHARS) {
       setFormError(
-        "As imagens novas somam mais de 9 MB. Remova algumas e tente de novo.",
+        t.tooManyBytes,
       );
       return;
     }
@@ -336,17 +341,17 @@ export function CreateElementModal({
   const activeImage = images[activeImageIndex];
 
   const categoryItems = [
-    { value: "personagem", label: "Personagem" },
-    { value: "local", label: "Locações" },
-    { value: "adereco", label: "Objetos" },
+    { value: "personagem", label: t.kindCharacter },
+    { value: "local", label: t.kindLocations },
+    { value: "adereco", label: t.kindObjects },
   ] as const satisfies ReadonlyArray<{ value: ElementKind; label: string }>;
 
   const statusItems = [
-    { value: "Sem status", label: "Sem status" },
-    { value: "andamento", label: "Em andamento" },
-    { value: "aprovado", label: "Aprovado" },
-    { value: "Precisa de revisão", label: "Precisa de revisão" },
-    { value: "Rejeitado", label: "Rejeitado" },
+    { value: "Sem status", label: elementStatusLabel("Sem status", locale) },
+    { value: "andamento", label: elementStatusLabel("andamento", locale) },
+    { value: "aprovado", label: elementStatusLabel("aprovado", locale) },
+    { value: "Precisa de revisão", label: elementStatusLabel("Precisa de revisão", locale) },
+    { value: "Rejeitado", label: elementStatusLabel("Rejeitado", locale) },
   ] as const satisfies ReadonlyArray<{
     value: ElementStatus;
     label: string;
@@ -362,17 +367,17 @@ export function CreateElementModal({
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label={editingElement ? "Editar elemento" : "Criar elemento"}
+        aria-label={editingElement ? t.editTitle : t.createTitle}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#3A3A3A] shrink-0">
           <h2 className="text-base font-bold text-[#FFFFFF] tracking-tight">
-            {editingElement ? "Editar elemento" : "Criar elemento"}
+            {editingElement ? t.editTitle : t.createTitle}
           </h2>
           <button
             onClick={onClose}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8F8F8F] hover:bg-[#333333] hover:text-[#EDEDED] transition-colors cursor-pointer"
-            aria-label="Fechar"
+            aria-label={t.close}
           >
             <X size={18} />
           </button>
@@ -411,14 +416,14 @@ export function CreateElementModal({
               {activeImage ? (
                 <Image
                   src={activeImage.original}
-                  alt={name || "Elemento"}
+                  alt={name || t.elementFallbackAlt}
                   fill
                   sizes="(max-width: 768px) 100vw, 50vw"
                   className="object-contain"
                 />
               ) : isLoadingSeedImage ? (
                 <span className="text-xs font-medium text-[#8F8F8F]">
-                  Carregando imagem…
+                  {t.loadingImage}
                 </span>
               ) : (
                 <button
@@ -430,7 +435,7 @@ export function CreateElementModal({
                     <UploadCloud size={26} className="text-[#8F8F8F]" />
                   </div>
                   <span className="text-xs font-medium text-[#8F8F8F]">
-                    Arraste imagens aqui ou clique para escolher
+                    {t.dropHint}
                   </span>
                 </button>
               )}
@@ -460,7 +465,7 @@ export function CreateElementModal({
                     />
                     {idx === 0 && (
                       <span className="absolute bottom-0 left-0 right-0 bg-[#3ECF8E]/90 text-[8px] font-bold text-[#1C1C1C] text-center leading-tight">
-                        Capa
+                        {t.coverBadge}
                       </span>
                     )}
                   </button>
@@ -472,7 +477,7 @@ export function CreateElementModal({
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#4A4A4A] bg-[#333333] text-[#8F8F8F] hover:text-white hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
-                title="Do computador"
+                title={t.addFromComputer}
               >
                 <Plus size={16} />
               </button>
@@ -481,7 +486,7 @@ export function CreateElementModal({
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#4A4A4A] bg-[#333333] text-[#8F8F8F] hover:text-white hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
-                title="Das gerações e uploads"
+                title={t.addFromLibrary}
               >
                 <ImageIcon size={15} />
               </button>
@@ -493,7 +498,7 @@ export function CreateElementModal({
                     type="button"
                     onClick={() => handleSetCover(activeImageIndex)}
                     className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#3A3A3A] text-[#8F8F8F] hover:text-[#3ECF8E] hover:bg-[#333333] transition-colors cursor-pointer"
-                    title="Usar como capa"
+                    title={t.useAsCover}
                   >
                     <Star size={15} />
                   </button>
@@ -501,7 +506,7 @@ export function CreateElementModal({
                     type="button"
                     onClick={() => handleRemoveImage(activeImageIndex)}
                     className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#3A3A3A] text-[#8F8F8F] hover:text-rose-400 hover:bg-[#333333] transition-colors cursor-pointer"
-                    title="Tirar esta imagem"
+                    title={t.removeImage}
                   >
                     <Trash2 size={15} />
                   </button>
@@ -519,7 +524,7 @@ export function CreateElementModal({
               {/* Categoria */}
               <div>
                 <label className="block text-xs font-semibold text-[#8F8F8F] uppercase tracking-wider mb-1.5">
-                  Categoria
+                  {t.category}
                 </label>
                 <Select
                   value={category}
@@ -529,7 +534,7 @@ export function CreateElementModal({
                   items={categoryItems}
                 >
                   <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Selecione a categoria" />
+                    <SelectValue placeholder={t.selectCategory} />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
@@ -546,7 +551,7 @@ export function CreateElementModal({
               {/* Nome */}
               <div>
                 <label className="block text-xs font-semibold text-[#8F8F8F] uppercase tracking-wider mb-1.5">
-                  Nome
+                  {t.name}
                 </label>
                 <input
                   ref={nameInputRef}
@@ -554,7 +559,7 @@ export function CreateElementModal({
                   autoFocus={!editingElement}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Ex.: Rick, Anna, Rua do velho"
+                  placeholder={t.namePlaceholder}
                   className="w-full rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3.5 py-2.5 text-xs sm:text-sm text-[#EDEDED] placeholder-[#666666] outline-none focus:border-[#3ECF8E] transition-colors"
                   required
                 />
@@ -563,13 +568,13 @@ export function CreateElementModal({
               {/* Versão */}
               <div>
                 <label className="block text-xs font-semibold text-[#8F8F8F] uppercase tracking-wider mb-1.5">
-                  Versão
+                  {t.version}
                 </label>
                 <input
                   type="text"
                   value={version}
                   onChange={(e) => setVersion(e.target.value)}
-                  placeholder="Ex.: 01"
+                  placeholder={t.versionPlaceholder}
                   className="w-full rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3.5 py-2.5 text-xs sm:text-sm text-[#EDEDED] placeholder-[#666666] outline-none focus:border-[#3ECF8E] transition-colors"
                 />
               </div>
@@ -577,7 +582,7 @@ export function CreateElementModal({
               {/* ID do elemento */}
               <div>
                 <label className="block text-xs font-semibold text-[#8F8F8F] uppercase tracking-wider mb-1.5">
-                  ID do elemento
+                  {t.elementId}
                 </label>
                 <div className="relative flex items-center rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3 py-1.5 focus-within:border-[#3ECF8E] transition-colors">
                   <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#3ECF8E]/15 text-[#3ECF8E] font-bold text-xs shrink-0 mr-2">
@@ -590,7 +595,7 @@ export function CreateElementModal({
                       setHandle(e.target.value.replace(/\s+/g, ""));
                       setIsHandleCustom(true);
                     }}
-                    placeholder="Rick01"
+                    placeholder={t.handlePlaceholder}
                     className="w-full bg-transparent text-xs sm:text-sm text-[#EDEDED] placeholder-[#666666] outline-none font-mono"
                   />
                   {isHandleCustom && (
@@ -598,16 +603,16 @@ export function CreateElementModal({
                       type="button"
                       onClick={() => setIsHandleCustom(false)}
                       className="p-1 rounded text-[#8F8F8F] hover:text-white"
-                      title="Voltar ao automático"
+                      title={t.handleReset}
                     >
                       <RotateCcw size={13} />
                     </button>
                   )}
                 </div>
                 <small className="block text-[11px] text-[#666666] mt-1.5">
-                  É assim que você chama no prompt:{" "}
+                  {t.handleHint}{" "}
                   <strong className="text-[#3ECF8E] font-mono">
-                    @{handle || "id"}
+                    @{handle || t.handleFallback}
                   </strong>
                 </small>
               </div>
@@ -615,13 +620,13 @@ export function CreateElementModal({
               {/* Descrição */}
               <div>
                 <label className="block text-xs font-semibold text-[#8F8F8F] uppercase tracking-wider mb-1.5">
-                  Descrição
+                  {t.description}
                 </label>
                 <textarea
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   rows={4}
-                  placeholder="Opcional. Ajuda o modelo: idade, roupa, estilo, época..."
+                  placeholder={t.descriptionPlaceholder}
                   className="w-full rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3.5 py-2.5 text-xs sm:text-sm text-[#EDEDED] placeholder-[#666666] outline-none focus:border-[#3ECF8E] transition-colors resize-none"
                 />
               </div>
@@ -629,7 +634,7 @@ export function CreateElementModal({
               {/* Status */}
               <div>
                 <label className="block text-xs font-semibold text-[#8F8F8F] uppercase tracking-wider mb-1.5">
-                  Status
+                  {t.status}
                 </label>
                 <Select
                   value={status}
@@ -639,7 +644,7 @@ export function CreateElementModal({
                   items={statusItems}
                 >
                   <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Selecione o status" />
+                    <SelectValue placeholder={t.selectStatus} />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
@@ -664,7 +669,7 @@ export function CreateElementModal({
                         type="button"
                         className="mr-auto text-xs font-semibold text-rose-400 hover:text-rose-300 transition-colors cursor-pointer"
                       >
-                        Excluir
+                        {t.delete}
                       </button>
                     }
                   />
@@ -674,17 +679,14 @@ export function CreateElementModal({
                         <Trash2 size={18} />
                       </AlertDialogMedia>
                       <AlertDialogTitle>
-                        Excluir @{editingElement.handle || editingElement.name}?
+                        {t.deleteTitle(editingElement.handle || editingElement.name)}
                       </AlertDialogTitle>
                       <AlertDialogDescription>
-                        O elemento e as imagens dele saem da conta. Os prompts
-                        que citavam @{editingElement.handle || editingElement.name}{" "}
-                        continuam funcionando, mas sem a referência. Não dá para
-                        desfazer.
+                        {t.deleteBody(editingElement.handle || editingElement.name)}
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                      <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                      <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
                       <AlertDialogAction
                         variant="destructive"
                         onClick={() => {
@@ -692,7 +694,7 @@ export function CreateElementModal({
                           onClose();
                         }}
                       >
-                        Excluir
+                        {t.delete}
                       </AlertDialogAction>
                     </AlertDialogFooter>
                   </AlertDialogContent>
@@ -704,7 +706,7 @@ export function CreateElementModal({
                 onClick={onClose}
                 className="px-4 py-2 rounded-xl text-xs font-semibold text-[#B5B5B5] hover:text-white hover:bg-[#333333] transition-colors cursor-pointer"
               >
-                Cancelar
+                {t.cancel}
               </button>
               {formError && (
                 <span
@@ -719,7 +721,7 @@ export function CreateElementModal({
                 disabled={saving || isLoadingSeedImage}
                 className="px-6 py-2 rounded-xl text-xs font-bold bg-[#3ECF8E] hover:bg-[#24B47E] text-[#1C1C1C] shadow-lg shadow-[#3ECF8E]/25 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
               >
-                {saving ? "Salvando…" : "Salvar"}
+                {saving ? t.saving : t.save}
               </button>
             </div>
           </form>

@@ -1,0 +1,53 @@
+import { defineMessages } from "../define.ts";
+
+const ptBR = {
+  notAuthenticated: "Não autenticado.",
+  invalidSkillData: "Dados da skill inválidos.",
+  invalidSkill: "Skill inválida.",
+  skillNotFound: "Skill não encontrada.",
+  listFailed: "Não foi possível carregar as skills.",
+  loadFailed: "Não foi possível carregar a skill.",
+  saveFailed: "Não foi possível salvar a skill.",
+  updateFailed: "Não foi possível atualizar a skill.",
+  deleteFailed: "Não foi possível excluir a skill.",
+  invalidImage: "Imagem inválida.",
+  invalidCoverImage: "Imagem de capa inválida.",
+  nameTaken: "Já existe uma skill com esse nome.",
+  duplicateLabel: (label: string) => `Rótulo de material repetido: ${label}.`,
+  maxMaterials: "Máximo de 9 materiais.",
+};
+
+export const apiSkillsMessages = defineMessages(ptBR, {
+  "en-US": {
+    notAuthenticated: "Not signed in.",
+    invalidSkillData: "Invalid skill data.",
+    invalidSkill: "Invalid skill.",
+    skillNotFound: "Skill not found.",
+    listFailed: "Could not load the skills.",
+    loadFailed: "Could not load the skill.",
+    saveFailed: "Could not save the skill.",
+    updateFailed: "Could not update the skill.",
+    deleteFailed: "Could not delete the skill.",
+    invalidImage: "Invalid image.",
+    invalidCoverImage: "Invalid cover image.",
+    nameTaken: "A skill with this name already exists.",
+    duplicateLabel: (label: string) => `Duplicate material label: ${label}.`,
+    maxMaterials: "Maximum of 9 materials.",
+  },
+  "es-ES": {
+    notAuthenticated: "No has iniciado sesión.",
+    invalidSkillData: "Los datos de la skill no son válidos.",
+    invalidSkill: "Skill no válida.",
+    skillNotFound: "Skill no encontrada.",
+    listFailed: "No se pudieron cargar las skills.",
+    loadFailed: "No se pudo cargar la skill.",
+    saveFailed: "No se pudo guardar la skill.",
+    updateFailed: "No se pudo actualizar la skill.",
+    deleteFailed: "No se pudo eliminar la skill.",
+    invalidImage: "Imagen no válida.",
+    invalidCoverImage: "La imagen de portada no es válida.",
+    nameTaken: "Ya existe una skill con ese nombre.",
+    duplicateLabel: (label: string) => `Etiqueta de material repetida: ${label}.`,
+    maxMaterials: "Máximo de 9 materiales.",
+  },
+});

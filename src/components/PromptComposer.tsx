@@ -23,6 +23,9 @@ import {
   Images,
   ArrowLeftRight,
   Music,
+  AudioLines,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import {
   AspectRatio,
@@ -34,6 +37,9 @@ import {
   UploadItem,
 } from "@/types";
 import { cn } from "@/lib/utils";
+import { PromptHighlight } from "@/components/PromptHighlight";
+import { useLocale, useMessages } from "@/i18n/client";
+import { composerMessages, type ComposerCopy } from "@/i18n/messages/studio-composer";
 import { useRunwareCatalog } from "@/hooks/useRunwareCatalog";
 import { useRunwareSchema } from "@/hooks/useRunwareSchema";
 import { type UiModel } from "@/lib/runware/model-adapter";
@@ -81,6 +87,7 @@ import {
   type FrameSlot,
 } from "@/lib/runware/frame-images";
 import { extractHandles } from "@/lib/runware/prompt-refs";
+import { mediaTagNumbering, remapMediaTags, type MediaCounts } from "@/lib/media-tags";
 import { nearestAspectRatio, reachableAspectRatios } from "@/lib/runware/dimensions";
 import {
   applySkillPlan,
@@ -94,10 +101,12 @@ import {
   shouldAttachMaterials,
   shouldConsumeSkill,
 } from "@/lib/skill-apply";
+import { useBilling } from "@/components/billing/BillingProvider";
+import { billingDenialCode, billingErrorText } from "@/components/billing/billing-state";
 import { SkillPickerMenu } from "@/components/SkillPickerMenu";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
-  addHandles,
+  insertHandles,
   applyMention,
   applySlash,
   removeHandle,
@@ -251,7 +260,7 @@ interface PromptComposerProps {
 }
 
 /** First frame of the video as a PNG file: the models take images as references. */
-async function videoFrameFile(blob: Blob, label: string): Promise<File> {
+async function videoFrameFile(blob: Blob, fileName: string): Promise<File> {
   const url = URL.createObjectURL(blob);
   try {
     const video = document.createElement("video");
@@ -281,21 +290,21 @@ async function videoFrameFile(blob: Blob, label: string): Promise<File> {
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
     const frame = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!frame) throw new Error("frame unavailable");
-    return new File([frame], `${label} (quadro)`, { type: "image/png" });
+    return new File([frame], fileName, { type: "image/png" });
   } finally {
     URL.revokeObjectURL(url);
   }
 }
 
 /** The media of a finished generation as a file, ready to be shrunk and attached. */
-async function generationMediaFile(generation: GenerationItem): Promise<File> {
+async function generationMediaFile(generation: GenerationItem, copy: ComposerCopy): Promise<File> {
   const source = generation.type === "video" ? generation.videoUrl : generation.imageUrl;
   if (!source) throw new Error("missing media");
   const response = await fetch(source, { credentials: "omit" });
   if (!response.ok) throw new Error("fetch failed");
   const blob = await response.blob();
-  const label = generation.prompt.slice(0, 40) || "Geração";
-  if (generation.type === "video") return videoFrameFile(blob, label);
+  const label = generation.prompt.slice(0, 40) || copy.generationLabel;
+  if (generation.type === "video") return videoFrameFile(blob, `${label} ${copy.frameSuffix}`);
   return new File([blob], label, { type: blob.type || "image/png" });
 }
 
@@ -345,6 +354,7 @@ async function materializeUploadItem(item: PoolItem, url: string): Promise<PoolI
 async function uploadToLibrary(
   file: Blob,
   label: string,
+  copy: ComposerCopy,
   durationSeconds?: number,
 ): Promise<UploadItem> {
   const form = new FormData();
@@ -357,7 +367,7 @@ async function uploadToLibrary(
   try {
     response = await fetch("/api/uploads", { method: "POST", body: form });
   } catch {
-    throw new Error("Não foi possível enviar o arquivo.");
+    throw new Error(copy.uploadFailed);
   }
   const payload = (await response.json().catch(() => null)) as {
     upload?: UploadItem;
@@ -365,13 +375,14 @@ async function uploadToLibrary(
   } | null;
   if (!response.ok || !payload?.upload) {
     throw new Error(
-      typeof payload?.error === "string" ? payload.error : "Não foi possível salvar o arquivo.",
+      typeof payload?.error === "string" ? payload.error : copy.uploadSaveFailed,
     );
   }
   return payload.upload;
 }
 
 interface AttachMediaContext {
+  copy: ComposerCopy;
   addToPool: (items: PoolItem[]) => void;
   /** `base` undefined appends to the current attachments. */
   attach: (ids: string[], base?: string[]) => void;
@@ -391,7 +402,7 @@ async function storeGenerationInPool(
   if (known) return known.id;
   ctx.setAttaching((n) => n + 1);
   try {
-    const file = await generationMediaFile(generation);
+    const file = await generationMediaFile(generation, ctx.copy);
     const dataUrl = await shrinkImage(file);
     const violation = constraintError(dataUrl);
     if (violation) {
@@ -404,13 +415,13 @@ async function storeGenerationInPool(
         id,
         kind: "image",
         dataUrl,
-        label: file.name || generation.prompt.slice(0, 40) || "Geração",
+        label: file.name || generation.prompt.slice(0, 40) || ctx.copy.generationLabel,
         genId: generation.id,
       },
     ]);
     return id;
   } catch {
-    ctx.setAttachError("Não foi possível carregar a mídia gerada.");
+    ctx.setAttachError(ctx.copy.generatedMediaFailed);
     return null;
   } finally {
     ctx.setAttaching((n) => n - 1);
@@ -426,17 +437,17 @@ async function attachGeneration(
   if (id) ctx.attach([id], replace ? [] : undefined);
 }
 
-const ASPECT_RATIOS: { value: AspectRatio; label: string; ratioDisplay: string }[] = [
-  { value: "1:1", label: "1:1 · Quadrado", ratioDisplay: "1:1" },
-  { value: "16:9", label: "16:9 · Paisagem Widescreen", ratioDisplay: "16:9" },
-  { value: "9:16", label: "9:16 · Stories / Reels / TikTok", ratioDisplay: "9:16" },
-  { value: "4:5", label: "4:5 · Feed Instagram", ratioDisplay: "4:5" },
-  { value: "5:4", label: "5:4 · Retângulo horizontal", ratioDisplay: "5:4" },
-  { value: "3:2", label: "3:2 · Fotografia 35mm", ratioDisplay: "3:2" },
-  { value: "2:3", label: "2:3 · Retrato Vertical", ratioDisplay: "2:3" },
-  { value: "4:3", label: "4:3 · Tela clássica", ratioDisplay: "4:3" },
-  { value: "3:4", label: "3:4 · Retrato clássico", ratioDisplay: "3:4" },
-  { value: "21:9", label: "21:9 · Cinema Ultrawide", ratioDisplay: "21:9" },
+const ASPECT_RATIOS: { value: AspectRatio; ratioDisplay: string }[] = [
+  { value: "1:1", ratioDisplay: "1:1" },
+  { value: "16:9", ratioDisplay: "16:9" },
+  { value: "9:16", ratioDisplay: "9:16" },
+  { value: "4:5", ratioDisplay: "4:5" },
+  { value: "5:4", ratioDisplay: "5:4" },
+  { value: "3:2", ratioDisplay: "3:2" },
+  { value: "2:3", ratioDisplay: "2:3" },
+  { value: "4:3", ratioDisplay: "4:3" },
+  { value: "3:4", ratioDisplay: "3:4" },
+  { value: "21:9", ratioDisplay: "21:9" },
 ];
 
 /** Outline rectangle matching an aspect ratio (e.g. "16:9" renders wide, "9:16" tall). */
@@ -469,11 +480,37 @@ function AspectRatioGlyph({ value, className }: { value: string; className?: str
   );
 }
 
-const QUALITIES: { value: ModelQuality; label: string; desc: string }[] = [
-  { value: "1K", label: "1K", desc: "Padrão · Rápido e econômico" },
-  { value: "2K", label: "2K", desc: "Alta Definição · Mais detalhes" },
-  { value: "4K", label: "4K", desc: "Máxima Resolução · Nitidez extrema" },
+const QUALITIES: { value: ModelQuality; label: string }[] = [
+  { value: "1K", label: "1K" },
+  { value: "2K", label: "2K" },
+  { value: "4K", label: "4K" },
 ];
+
+/** The pool items of `ids`, in that order; an id the pool does not hold is skipped. */
+function poolItemsOf(ids: readonly string[], source: readonly PoolItem[]): PoolItem[] {
+  return ids.flatMap((id) => {
+    const item = source.find((x) => x.id === id);
+    return item ? [item] : [];
+  });
+}
+
+/**
+ * The prompt after the attachments went from `previous` to `next`: its media tags follow their
+ * attachments to the new numbers, and the tag of an attachment that left goes with it.
+ */
+function renumberPromptTags(
+  text: string,
+  previous: readonly PoolItem[],
+  next: readonly PoolItem[],
+  elements: ReadonlyMap<string, ElementTag>,
+): string {
+  return remapMediaTags(
+    text,
+    mediaTagNumbering(previous),
+    mediaTagNumbering(next),
+    (handle) => elements.has(handle),
+  );
+}
 
 export function PromptComposer({
   onGenerate,
@@ -498,6 +535,9 @@ export function PromptComposer({
   compact = false,
   floatingOffsetClass,
 }: PromptComposerProps) {
+  const t = useMessages(composerMessages);
+  const reportBillingDenial = useBilling().reportDenial;
+  const locale = useLocale();
   const [mounted, setMounted] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [negativePrompt, setNegativePrompt] = useState("");
@@ -553,9 +593,6 @@ export function PromptComposer({
     const item = pool.find((x) => x.id === id);
     return item ? [item] : [];
   });
-  /** `Áudio N` numbering: the position of an audio chip among the audio chips. */
-  const audioNumberOf = (item: PoolItem) =>
-    attachments.filter((x) => x.kind === "audio").indexOf(item) + 1;
   const [attaching, setAttaching] = useState(0);
   const [attachError, setAttachError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -569,6 +606,8 @@ export function PromptComposer({
   const [skillsLoading, setSkillsLoading] = useState(false);
   const [skillsError, setSkillsError] = useState<string | null>(null);
   const skillsCacheRef = useRef<{ items: Skill[]; loadedAt: number } | null>(null);
+  // O modal de planos abre no primeiro 402 de /api/skills desta página; depois só a mensagem inline (N3).
+  const billingDenialReportedRef = useRef(false);
   const skillsRequestRef = useRef(0);
   // The applied skill is the one shown in the undo chip.
   const [appliedSkill, setAppliedSkill] = useState<Skill | null>(null);
@@ -588,13 +627,21 @@ export function PromptComposer({
     void Promise.resolve().then(() => setMounted(true));
   }, []);
 
+  // Taller prompt box for reviewing long text.
+  const [expanded, setExpanded] = useState(false);
+
   // Auto-resize textarea
   useEffect(() => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "auto";
-      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 180)}px`;
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    if (expanded) {
+      // Leaves room for the composer bars on short screens.
+      textarea.style.height = "max(180px, min(60dvh, calc(100dvh - 320px)))";
+      return;
     }
-  }, [prompt]);
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 180)}px`;
+  }, [prompt, expanded]);
 
   // A tag coming from an element card lands at the end of the prompt. The
   // prompt is adjusted during render (the value that arrived is remembered so
@@ -635,13 +682,9 @@ export function PromptComposer({
   const mentionQuery =
     !mentionDismissed ? findMentionQuery(prompt, caret) : null;
   const mentionText = mentionQuery?.query;
-  const mentionCandidates =
-    mentionText === undefined ? [] : filterMentionCandidates(elements, mentionText, 6);
   // `/` is the sibling of `@`: at the start of a word it opens the skills menu.
   const slashQuery = !slashDismissed ? findSlashQuery(prompt, caret) : null;
   const slashActive = slashQuery !== null;
-  const showMentionMenu =
-    mentionQuery !== null && mentionCandidates.length > 0 && !slashActive;
   const skillMenuOpen = showSkillMenu || slashActive;
   const skillQuery = slashActive ? slashQuery.query : skillSearch;
   const skillNeedle = skillQuery.trim().toLowerCase();
@@ -662,7 +705,17 @@ export function PromptComposer({
     setSkillsError(null);
     try {
       const response = await fetch("/api/skills", { cache: "no-store" });
-      if (!response.ok) throw new Error("skills request failed");
+      if (!response.ok) {
+        // A 402 (plano) carries its message and opens the plans modal; other failures keep the generic text.
+        const data: unknown = await response.json().catch(() => null);
+        if (requestId !== skillsRequestRef.current) return;
+        if (billingDenialCode(data) !== null && !billingDenialReportedRef.current) {
+          billingDenialReportedRef.current = true;
+          reportBillingDenial(data);
+        }
+        setSkillsError(billingErrorText(data, t.skillsLoadFailed));
+        return;
+      }
       const payload = (await response.json()) as { skills?: Skill[] };
       const items = Array.isArray(payload.skills) ? payload.skills : [];
       if (requestId !== skillsRequestRef.current) return;
@@ -670,11 +723,11 @@ export function PromptComposer({
       setSkills(items);
     } catch {
       if (requestId !== skillsRequestRef.current) return;
-      setSkillsError("Não foi possível carregar as skills.");
+      setSkillsError(t.skillsLoadFailed);
     } finally {
       if (requestId === skillsRequestRef.current) setSkillsLoading(false);
     }
-  }, []);
+  }, [t, reportBillingDenial]);
 
   /** Reuses the in-memory cache until it is 60 s old, then reloads on open. */
   const ensureSkillsLoaded = useCallback(
@@ -694,7 +747,7 @@ export function PromptComposer({
     if (slashActive) ensureSkillsLoaded();
   }, [slashActive, ensureSkillsLoaded]);
 
-  const mentionedHandles = React.useMemo(
+  const citedHandles = React.useMemo(
     () => extractHandles(prompt),
     [prompt],
   );
@@ -736,10 +789,14 @@ export function PromptComposer({
   const offeredAspectRatios = reachable
     ? reachable.map((entry) => ({
         value: entry.aspectRatio,
-        label: ASPECT_RATIOS.find((ar) => ar.value === entry.aspectRatio)?.label ?? entry.aspectRatio,
+        label: t.aspectLabels[entry.aspectRatio],
         titles: entry.titles,
       }))
-    : ASPECT_RATIOS.map((ar) => ({ ...ar, titles: [] as string[] }));
+    : ASPECT_RATIOS.map((ar) => ({
+        value: ar.value,
+        label: t.aspectLabels[ar.value],
+        titles: [] as string[],
+      }));
   const effectiveAspectRatio =
     reachable && !offeredAspectRatios.some((ar) => ar.value === aspectRatio)
       ? nearestAspectRatio(aspectRatio, offeredAspectRatios.map((ar) => ar.value))
@@ -771,7 +828,17 @@ export function PromptComposer({
       return (!canAttachAudio && kind === "audio") || (!canAttachVideo && kind === "video");
     });
     if (dropped.length > 0) {
-      setAttachedIds(attachedIds.filter((id) => !dropped.includes(id)));
+      const kept = attachedIds.filter((id) => !dropped.includes(id));
+      setAttachedIds(kept);
+      // The tags of the dropped chips leave the prompt; the other tags keep their numbers.
+      setPrompt((current) =>
+        renumberPromptTags(
+          current,
+          poolItemsOf(attachedIds, pool),
+          poolItemsOf(kept, pool),
+          elementsByHandle,
+        ),
+      );
     }
   }
 
@@ -788,6 +855,44 @@ export function PromptComposer({
     return item ? [item] : [];
   });
 
+  // Media tags (`@image1`, `@video1`, `@audio1`) name the attachments the model takes, numbered as the
+  // server receives them (src/lib/media-tags.ts). None in frames mode: its request carries no attachment.
+  const mediaLimits: MediaCounts = {
+    image: !frameMode && canAttach ? attachmentLimit : 0,
+    video: !frameMode && canAttachVideo ? videoAttachmentLimit : 0,
+    audio: !frameMode && canAttachAudio ? audioAttachmentLimit : 0,
+  };
+  // Attachment id -> its tag without the `@`.
+  const mediaTags = mediaTagNumbering(attachments, mediaLimits);
+  const mediaHandles = new Set(mediaTags.values());
+  /** A tag names its attachment unless one of the user's elements has the same handle. */
+  const isMediaHandle = (handle: string) =>
+    mediaHandles.has(handle) && !elementsByHandle.has(handle);
+  const mentionCandidates =
+    mentionText === undefined ? [] : filterMentionCandidates(elements, mentionText, 6);
+  // The attached references come first in the `@` menu, then the elements.
+  const mentionNeedle = (mentionText ?? "").toLowerCase();
+  const mediaCandidates = mentionText === undefined
+    ? []
+    : attachments.flatMap((item) => {
+        const handle = mediaTags.get(item.id);
+        if (!handle || elementsByHandle.has(handle) || !handle.startsWith(mentionNeedle)) {
+          return [];
+        }
+        return [{
+          id: item.id,
+          kind: item.kind,
+          handle,
+          index: Number(handle.slice(item.kind.length)),
+          thumb: item.kind === "image" ? item.dataUrl : undefined,
+        }];
+      });
+  const mentionMenuSize = mediaCandidates.length + mentionCandidates.length;
+  const showMentionMenu =
+    mentionQuery !== null && mentionMenuSize > 0 && !slashActive;
+  // The chips row shows the cited elements only: a media tag is not an element, not even a missing one.
+  const mentionedHandles = citedHandles.filter((handle) => !isMediaHandle(handle));
+
   const addToPool = useCallback((items: PoolItem[]) => {
     poolRef.current = [...poolRef.current, ...items];
     setPool(poolRef.current);
@@ -803,6 +908,19 @@ export function PromptComposer({
     attachedRef.current = ids;
     setAttachedIds(ids);
   };
+  /** Sets the attachments the user removes: the prompt's media tags are renumbered with them. */
+  const setAttachedRenumbering = (ids: string[]) => {
+    const previous = attachedRef.current;
+    setAttached(ids);
+    setPrompt((current) =>
+      renumberPromptTags(
+        current,
+        poolItemsOf(previous, poolRef.current),
+        poolItemsOf(ids, poolRef.current),
+        elementsByHandle,
+      ),
+    );
+  };
 
   const removeUpload = async (id: string): Promise<string | null> => {
     const item = poolRef.current.find((x) => x.id === id);
@@ -816,10 +934,10 @@ export function PromptComposer({
           } | null;
           return typeof payload?.error === "string"
             ? payload.error
-            : "Não foi possível excluir o upload.";
+            : t.deleteUploadFailed;
         }
       } catch {
-        return "Não foi possível excluir o upload.";
+        return t.deleteUploadFailed;
       }
     }
     // The pool may have changed while the delete request was in flight.
@@ -830,7 +948,7 @@ export function PromptComposer({
     }
     poolRef.current = poolRef.current.filter((x) => x.id !== id);
     setPool(poolRef.current);
-    setAttached(attachedRef.current.filter((attachedId) => attachedId !== id));
+    setAttachedRenumbering(attachedRef.current.filter((attachedId) => attachedId !== id));
     setFrameIds((prev) => {
       if (prev.first !== id && prev.last !== id) return prev;
       const next = { ...prev };
@@ -946,12 +1064,18 @@ export function PromptComposer({
       if (!schema) return null;
       const facts = imageFactsFromDataUrl(dataUrl);
       if (!facts) return null;
-      const violations = validateInputImages(schema.constraints, "referenceImages", [facts]);
+      const violations = validateInputImages(
+        schema.constraints,
+        "referenceImages",
+        [facts],
+        undefined,
+        locale,
+      );
       return violations.length > 0
         ? violations.map((violation) => violation.message).join("; ")
         : null;
     },
-    [schema],
+    [schema, locale],
   );
 
   /** Same check for the frames input, which has its own size limits. */
@@ -960,12 +1084,18 @@ export function PromptComposer({
       if (!schema) return null;
       const facts = imageFactsFromDataUrl(dataUrl);
       if (!facts) return null;
-      const violations = validateInputImages(schema.constraints, "frameImages", [facts]);
+      const violations = validateInputImages(
+        schema.constraints,
+        "frameImages",
+        [facts],
+        undefined,
+        locale,
+      );
       return violations.length > 0
         ? violations.map((violation) => violation.message).join("; ")
         : null;
     },
-    [schema],
+    [schema, locale],
   );
 
   /**
@@ -993,7 +1123,7 @@ export function PromptComposer({
         try {
           dataUrl = await shrinkImage(file);
         } catch {
-          storeError = "Não foi possível ler uma das imagens.";
+          storeError = t.readImagesFailed;
           continue;
         }
         const error = validate(dataUrl);
@@ -1005,6 +1135,7 @@ export function PromptComposer({
         const upload = await uploadToLibrary(
           new File([blob], label, { type: blob.type }),
           label,
+          t,
         );
         items.push({
           id: upload.id,
@@ -1019,13 +1150,13 @@ export function PromptComposer({
         storeError =
           error instanceof Error && error.message
             ? error.message
-            : "Não foi possível salvar a imagem.";
+            : t.saveImageFailed;
       } finally {
         setAttaching((n) => n - 1);
       }
     }
     for (const file of videos) {
-      const problem = videoFileError(file);
+      const problem = videoFileError(file, locale);
       if (problem) {
         storeError = problem;
         continue;
@@ -1034,7 +1165,7 @@ export function PromptComposer({
       const label = file.name || "Vídeo";
       try {
         const durationSeconds = await readVideoDuration(file);
-        const upload = await uploadToLibrary(file, label, durationSeconds);
+        const upload = await uploadToLibrary(file, label, t, durationSeconds);
         let previewUrl = upload.url;
         if (!previewUrl) {
           previewUrl = URL.createObjectURL(file);
@@ -1057,13 +1188,13 @@ export function PromptComposer({
         storeError =
           error instanceof Error && error.message
             ? error.message
-            : "Não foi possível enviar o vídeo.";
+            : t.saveVideoFailed;
       } finally {
         setAttaching((n) => n - 1);
       }
     }
     for (const file of audios) {
-      const problem = audioFileError(file);
+      const problem = audioFileError(file, locale);
       if (problem) {
         storeError = problem;
         continue;
@@ -1075,11 +1206,11 @@ export function PromptComposer({
         try {
           dataUrl = await readAudioDataUrl(file);
         } catch {
-          storeError = "Não foi possível ler o áudio.";
+          storeError = t.readAudioFailed;
           continue;
         }
         const durationSeconds = await readAudioDuration(file);
-        const upload = await uploadToLibrary(file, label, durationSeconds);
+        const upload = await uploadToLibrary(file, label, t, durationSeconds);
         items.push({
           id: upload.id,
           uploadId: upload.id,
@@ -1095,7 +1226,7 @@ export function PromptComposer({
         storeError =
           error instanceof Error && error.message
             ? error.message
-            : "Não foi possível enviar o áudio.";
+            : t.saveAudioFailed;
       } finally {
         setAttaching((n) => n - 1);
       }
@@ -1135,12 +1266,12 @@ export function PromptComposer({
         if (!item) continue;
         if (item.kind === "video") {
           if (!canAttachVideo) {
-            error = "Este modelo não aceita vídeos de referência.";
+            error = t.noVideoRefs;
             continue;
           }
           const videos = next.filter((attached) => kindOf(attached) === "video").length;
           if (videos >= videoAttachmentLimit) {
-            error = `Máximo de ${videoAttachmentLimit} vídeos para este modelo.`;
+            error = t.maxVideos(videoAttachmentLimit);
             break;
           }
           next.push(id);
@@ -1148,12 +1279,12 @@ export function PromptComposer({
         }
         if (item.kind === "audio") {
           if (!canAttachAudio) {
-            error = "Este modelo não aceita áudio de referência.";
+            error = t.noAudioRefs;
             continue;
           }
           const audios = next.filter((attached) => kindOf(attached) === "audio").length;
           if (audios >= audioAttachmentLimit) {
-            error = `Máximo de ${audioAttachmentLimit} áudios para este modelo.`;
+            error = t.maxAudios(audioAttachmentLimit);
             break;
           }
           next.push(id);
@@ -1171,17 +1302,28 @@ export function PromptComposer({
           return attachedKind !== "video" && attachedKind !== "audio";
         }).length;
         if (images >= attachmentLimit) {
-          error = `Máximo de ${attachmentLimit} imagens para este modelo.`;
+          error = t.maxImages(attachmentLimit);
           break;
         }
         if (chars + item.dataUrl.length > MAX_REQUEST_MEDIA_CHARS) {
-          error = "As imagens anexadas passam do tamanho máximo.";
+          error = t.imagesTooLarge;
           break;
         }
         next.push(id);
         chars += item.dataUrl.length;
       }
+      // Adding attachments can renumber the ones before them (a generated video goes first): the
+      // prompt's tags follow their attachments.
+      const previous = attachedRef.current;
       setAttached(next);
+      setPrompt((current) =>
+        renumberPromptTags(
+          current,
+          poolItemsOf(previous, poolRef.current),
+          poolItemsOf(next, poolRef.current),
+          elementsByHandle,
+        ),
+      );
       if (error) setAttachError(error);
       return error;
     },
@@ -1192,7 +1334,9 @@ export function PromptComposer({
       audioAttachmentLimit,
       canAttachAudio,
       canAttachVideo,
+      elementsByHandle,
       frameChars,
+      t,
     ],
   );
 
@@ -1213,7 +1357,7 @@ export function PromptComposer({
       return;
     }
     if (!canAttach) {
-      setAttachError("Este modelo não aceita imagens de referência.");
+      setAttachError(t.noImageRefs);
       return;
     }
     setAttachError(null);
@@ -1242,7 +1386,7 @@ export function PromptComposer({
       // Frame mode takes still images into the frame slots instead of references.
       if (frameMode) {
         if (reference.type === "video") {
-          setAttachError("O modo Quadros aceita só imagens.");
+          setAttachError(t.framesImagesOnly);
           onReferenceConsumed();
           return;
         }
@@ -1252,11 +1396,7 @@ export function PromptComposer({
             ? "last"
             : null;
         if (!slot) {
-          setAttachError(
-            frameLimit > 1
-              ? "Os dois quadros já estão definidos. Remova um para trocar."
-              : "Este modelo aceita só o primeiro quadro.",
-          );
+          setAttachError(frameLimit > 1 ? t.framesBothSet : t.framesOnlyFirst);
           onReferenceConsumed();
           return;
         }
@@ -1269,6 +1409,7 @@ export function PromptComposer({
         const id = await storeGenerationInPool(
           reference,
           {
+            copy: t,
             addToPool,
             attach: (ids, base) => {
               attachIds(ids, base);
@@ -1296,7 +1437,7 @@ export function PromptComposer({
         // (image models) get a frame of it, which is the only thing they take.
         if (canAttachVideo) {
           if (!reference.videoUrl) {
-            setAttachError("O vídeo ainda não está disponível.");
+            setAttachError(t.videoNotReady);
             onReferenceConsumed();
             return;
           }
@@ -1307,7 +1448,7 @@ export function PromptComposer({
               kind: "video",
               dataUrl: "",
               videoUrl: reference.videoUrl,
-              label: reference.prompt.slice(0, 40) || "Vídeo",
+              label: reference.prompt.slice(0, 40) || t.videoFallback,
               genId: reference.id,
             },
           ]);
@@ -1316,18 +1457,19 @@ export function PromptComposer({
           return;
         }
         if (!canAttach) {
-          setAttachError("Este modelo não aceita vídeos de referência.");
+          setAttachError(t.noVideoRefs);
           onReferenceConsumed();
           return;
         }
       } else if (!canAttach) {
-        setAttachError("Este modelo não aceita imagens de referência.");
+        setAttachError(t.noImageRefs);
         onReferenceConsumed();
         return;
       }
       await attachGeneration(
         reference,
         {
+          copy: t,
           addToPool,
           attach: (ids, base) => {
             attachIds(ids, base);
@@ -1355,6 +1497,7 @@ export function PromptComposer({
     attachIds,
     attachmentConstraintError,
     frameConstraintError,
+    t,
   ]);
 
   const handlePickerConfirm = async (selection: PickerSelection) => {
@@ -1372,7 +1515,7 @@ export function PromptComposer({
           setAttaching((n) => n - 1);
         }
         if (!ready) {
-          setAttachError("Não foi possível carregar a imagem.");
+          setAttachError(t.loadImageFailed);
           return;
         }
         if (!poolRef.current.some((x) => x.id === uploadId)) return;
@@ -1391,6 +1534,7 @@ export function PromptComposer({
       const id = await storeGenerationInPool(
         generation,
         {
+          copy: t,
           addToPool,
           attach: (ids, base) => {
             attachIds(ids, base);
@@ -1410,8 +1554,24 @@ export function PromptComposer({
     for (const handle of mentionedHandles) {
       if (!selection.handles.includes(handle)) next = removeHandle(next, handle);
     }
-    next = addHandles(next, selection.handles);
-    if (next !== prompt) setPrompt(next);
+    // The textarea keeps its caret while the picker is open.
+    let position = textareaRef.current?.selectionStart ?? prompt.length;
+    let beforeCaret = prompt.slice(0, position);
+    for (const handle of mentionedHandles) {
+      if (!selection.handles.includes(handle)) beforeCaret = removeHandle(beforeCaret, handle);
+    }
+    position = beforeCaret.length;
+    const inserted = insertHandles(next, selection.handles, position);
+    next = inserted.text;
+    if (next !== prompt) {
+      setPrompt(next);
+      setCaret(inserted.caret);
+      // Writing the value moves the real caret to the end: put it after the handle.
+      setTimeout(() => {
+        textareaRef.current?.focus();
+        textareaRef.current?.setSelectionRange(inserted.caret, inserted.caret);
+      }, 0);
+    }
     // Models that take video or audio still receive those picked in the Uploads tab.
     if (!canAttach && !canAttachVideo && !canAttachAudio) return;
     setAttachError(null);
@@ -1445,7 +1605,7 @@ export function PromptComposer({
     }
     const attachError = attachIds(ids, []);
     const failedMessage =
-      failed.length > 0 ? `Não foi possível carregar: ${failed.join(", ")}.` : null;
+      failed.length > 0 ? t.loadedFailedList(failed.join(", ")) : null;
     const message = [failedMessage, attachError].filter(Boolean).join(" ");
     if (message) setAttachError(message);
 
@@ -1453,6 +1613,7 @@ export function PromptComposer({
     if (missing.length === 0) return;
     for (const generation of missing) {
       await attachGeneration(generation, {
+        copy: t,
         addToPool,
         attach: (generationIds, base) => {
           attachIds(generationIds, base);
@@ -1528,7 +1689,7 @@ export function PromptComposer({
           addToPool([{ id, kind: "image", dataUrl, label: material.label }]);
           downloaded.push({ id, label: material.label });
         } catch {
-          warnings.push(`${material.label}: não foi possível carregar o material.`);
+          warnings.push(t.materialLoadFailed(material.label));
         }
         // A newer apply started: this one is discarded, with what it downloaded.
         if (!isCurrentApply(applyId, applyIdRef.current)) {
@@ -1561,7 +1722,7 @@ export function PromptComposer({
         })
       ) {
         if (downloaded.length > 0) {
-          warnings.push("Este modelo não aceita imagens de referência: os materiais não foram anexados.");
+          warnings.push(t.materialsNotAttached);
         }
         discardPoolItems(downloaded.map((item) => item.id));
         setPrompt(rewriteMaterialRefs(plan.prompt, {}));
@@ -1600,9 +1761,7 @@ export function PromptComposer({
         .filter((item) => !(item.label in labelToAttachmentIndex))
         .map((item) => item.label);
       if (droppedLabels.length > 0) {
-        warnings.push(
-          `O modelo deste modo aceitou menos imagens: ${droppedLabels.join(", ")} não foi anexado.`,
-        );
+        warnings.push(t.fewerImagesAccepted(droppedLabels.join(", ")));
       }
 
       setPrompt(rewriteMaterialRefs(plan.prompt, labelToAttachmentIndex));
@@ -1629,6 +1788,7 @@ export function PromptComposer({
       mode,
       prompt,
       schemaLoaded,
+      t,
       skillUndo,
       setAppliedSkill,
       setAttachError,
@@ -1745,7 +1905,7 @@ export function PromptComposer({
   const modelsByCreator = React.useMemo(() => {
     const groups: Record<string, UiModel[]> = {};
     for (const model of models) {
-      const creator = model.creator || "Outros";
+      const creator = model.creator || "";
       if (!groups[creator]) {
         groups[creator] = [];
       }
@@ -1779,6 +1939,17 @@ export function PromptComposer({
     }, 0);
   };
 
+  /** Cites the option at `index` of the `@` menu: the attached references first, then the elements. */
+  const selectMenuOption = (index: number) => {
+    const media = mediaCandidates[index];
+    if (media) {
+      selectMention(media.handle);
+      return;
+    }
+    const candidate = mentionCandidates[index - mediaCandidates.length];
+    if (candidate?.handle) selectMention(candidate.handle);
+  };
+
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!prompt.trim() || isGenerating || !effectiveModel || attaching > 0) return;
@@ -1788,7 +1959,7 @@ export function PromptComposer({
     if (mode === "video" && !videoSpec) return;
     const activeFrames = frameMode ? frameItems.slice(0, frameLimit) : [];
     if (frameMode) {
-      const countError = validateFrameImageCount(activeFrames.length, frameInput);
+      const countError = validateFrameImageCount(activeFrames.length, frameInput, locale);
       if (countError) {
         setAttachError(countError);
         return;
@@ -1805,22 +1976,22 @@ export function PromptComposer({
     const videoAttachments = attachments.filter((item) => item.kind === "video");
     // A model switch may drop an input: say so instead of silently sending only part of it.
     if (!frameMode && imageAttachments.length > 0 && !canAttach) {
-      setAttachError("Este modelo não aceita imagens de referência.");
+      setAttachError(t.noImageRefs);
       return;
     }
     if (!frameMode && videoAttachments.length > 0 && !canAttachVideo) {
-      setAttachError("Este modelo não aceita vídeos de referência.");
+      setAttachError(t.noVideoRefs);
       return;
     }
     const audioAttachments = attachments.filter((item) => item.kind === "audio");
     if (!frameMode && audioAttachments.length > 0 && !canAttachAudio) {
-      setAttachError("Este modelo não aceita áudio de referência.");
+      setAttachError(t.noAudioRefs);
       return;
     }
     // Frames mode sends no audio. Block the submit and keep the chips, so the audio is never
     // dropped without the user knowing.
     if (frameMode && audioAttachments.length > 0) {
-      setAttachError("Áudio não é usado no modo Quadros: remova o áudio ou troque de modo.");
+      setAttachError(t.audioInFrames);
       return;
     }
     // More images than the model takes: the extra ones would be cut in
@@ -1830,7 +2001,7 @@ export function PromptComposer({
       : attachmentOverflow({
           count: imageAttachments.length,
           limit: attachmentLimit,
-        });
+        }, locale);
     if (overflow) {
       setAttachError(overflow);
       return;
@@ -1844,7 +2015,7 @@ export function PromptComposer({
         : [],
     );
     if (sentChars > MAX_REQUEST_MEDIA_CHARS) {
-      setAttachError("Os anexos passam do tamanho máximo.");
+      setAttachError(t.attachmentsTooLarge);
       return;
     }
     const selectedVideoAttachments =
@@ -1853,7 +2024,7 @@ export function PromptComposer({
       item.genId ? [item.genId] : [],
     );
     const referenceVideoFiles = selectedVideoAttachments.flatMap((item) =>
-      item.videoFile ? [item.videoFile] : [],
+      !item.genId && item.videoFile ? [item.videoFile] : [],
     );
     onGenerate(
       prompt.trim(),
@@ -1930,20 +2101,19 @@ export function PromptComposer({
     if (showMentionMenu) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
-        setHighlighted((prev) => (prev + 1) % mentionCandidates.length);
+        setHighlighted((prev) => (prev + 1) % mentionMenuSize);
         return;
       }
       if (e.key === "ArrowUp") {
         e.preventDefault();
         setHighlighted(
-          (prev) => (prev - 1 + mentionCandidates.length) % mentionCandidates.length,
+          (prev) => (prev - 1 + mentionMenuSize) % mentionMenuSize,
         );
         return;
       }
       if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault();
-        const candidate = mentionCandidates[highlighted];
-        if (candidate?.handle) selectMention(candidate.handle);
+        selectMenuOption(highlighted);
         return;
       }
       if (e.key === "Escape") {
@@ -2038,7 +2208,7 @@ export function PromptComposer({
               )}
             >
               <ImageIcon size={13} />
-              <span>Imagem</span>
+              <span>{t.modeImage}</span>
             </button>
             <button
               type="button"
@@ -2051,13 +2221,24 @@ export function PromptComposer({
               )}
             >
               <Film size={13} />
-              <span>Vídeo</span>
+              <span>{t.modeVideo}</span>
+            </button>
+            <button
+              type="button"
+              disabled
+              className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold text-[#666666] cursor-not-allowed"
+            >
+              <AudioLines size={13} />
+              <span>{t.modeAudio}</span>
+              <span className="rounded-full border border-[#4A4A4A] bg-[#333333] px-1.5 text-[10px] font-medium text-[#B3B3B3]">
+                {t.comingSoon}
+              </span>
             </button>
           </div>
 
           <div className="text-[11px] text-[#666666] font-medium hidden sm:flex items-center gap-1">
-            <span>Preço direto da tabela</span>
-            <span className="text-[#3ECF8E]">sem margem</span>
+            <span>{t.priceTable}</span>
+            <span className="text-[#3ECF8E]">{t.noMarkup}</span>
           </div>
         </div>
         )}
@@ -2065,34 +2246,49 @@ export function PromptComposer({
         {/* Compact mode rail: image/video side by side, as on the home page */}
         {compact && (
           <div className="flex shrink-0 flex-col gap-1 self-start rounded-xl border border-[#4A4A4A] bg-[#242424]/80 p-1">
-            <button
-              type="button"
-              onClick={() => handleModeChange("image")}
-              title="Gerar imagem"
-              aria-label="Gerar imagem"
-              className={cn(
-                "flex h-8 w-8 items-center justify-center rounded-lg transition-all cursor-pointer",
-                mode === "image"
-                  ? "bg-[#3ECF8E]/15 text-[#3ECF8E] border border-[#3ECF8E]/30"
-                  : "text-[#8F8F8F] hover:text-white hover:bg-[#333333]"
-              )}
-            >
-              <ImageIcon size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleModeChange("video")}
-              title="Gerar vídeo"
-              aria-label="Gerar vídeo"
-              className={cn(
-                "flex h-8 w-8 items-center justify-center rounded-lg transition-all cursor-pointer",
-                mode === "video"
-                  ? "bg-[#3ECF8E]/15 text-[#3ECF8E] border border-[#3ECF8E]/30"
-                  : "text-[#8F8F8F] hover:text-white hover:bg-[#333333]"
-              )}
-            >
-              <Film size={14} />
-            </button>
+            <Tooltip content={t.generateImageTitle} side="right">
+              <button
+                type="button"
+                onClick={() => handleModeChange("image")}
+                aria-label={t.generateImageTitle}
+                className={cn(
+                  "flex h-8 w-8 items-center justify-center rounded-lg transition-all cursor-pointer",
+                  mode === "image"
+                    ? "bg-[#3ECF8E]/15 text-[#3ECF8E] border border-[#3ECF8E]/30"
+                    : "text-[#8F8F8F] hover:text-white hover:bg-[#333333]"
+                )}
+              >
+                <ImageIcon size={14} />
+              </button>
+            </Tooltip>
+            <Tooltip content={t.generateVideoTitle} side="right">
+              <button
+                type="button"
+                onClick={() => handleModeChange("video")}
+                aria-label={t.generateVideoTitle}
+                className={cn(
+                  "flex h-8 w-8 items-center justify-center rounded-lg transition-all cursor-pointer",
+                  mode === "video"
+                    ? "bg-[#3ECF8E]/15 text-[#3ECF8E] border border-[#3ECF8E]/30"
+                    : "text-[#8F8F8F] hover:text-white hover:bg-[#333333]"
+                )}
+              >
+                <Film size={14} />
+              </button>
+            </Tooltip>
+            <Tooltip content={t.generateAudioSoonTitle} side="right">
+              <button
+                type="button"
+                disabled
+                aria-label={t.generateAudioSoonTitle}
+                className="flex w-8 flex-col items-center gap-0.5 rounded-lg py-1 text-[#666666] cursor-not-allowed"
+              >
+                <AudioLines size={14} />
+                <span className="rounded bg-[#333333] px-0.5 text-[8px] font-medium leading-3 text-[#B3B3B3]">
+                  {t.comingSoonShort}
+                </span>
+              </button>
+            </Tooltip>
           </div>
         )}
 
@@ -2122,10 +2318,10 @@ export function PromptComposer({
                   <span>@{handle}</span>
                   {element ? (
                     <span className="text-[#8F8F8F]">
-                      · {imageCount} {imageCount === 1 ? "imagem" : "imagens"}
+                      · {t.imageCount(imageCount)}
                     </span>
                   ) : (
-                    <span>· não encontrado</span>
+                    <span>· {t.notFound}</span>
                   )}
                 </span>
               );
@@ -2137,12 +2333,12 @@ export function PromptComposer({
         {appliedSkill && (
           <div className="mb-2 flex flex-wrap items-center gap-1.5">
             <span className="flex items-center gap-1.5 rounded-lg border border-[#3ECF8E]/40 bg-[#3ECF8E]/10 px-2 py-1 text-[11px] font-medium text-[#3ECF8E]">
-              Skill: {appliedSkill.name}
+              {t.skillChip(appliedSkill.name)}
               <button
                 type="button"
                 onClick={undoSkill}
-                aria-label={`Desfazer skill ${appliedSkill.name}`}
-                title="Desfazer skill"
+                aria-label={t.undoSkillAria(appliedSkill.name)}
+                title={t.undoSkill}
                 className="flex h-4 w-4 items-center justify-center rounded hover:bg-[#3ECF8E]/20 cursor-pointer"
               >
                 <X size={11} />
@@ -2158,7 +2354,7 @@ export function PromptComposer({
               if (slot === "last" && frameLimit < 2) return null;
               const id = frameIds[slot];
               const item = id ? pool.find((x) => x.id === id) : undefined;
-              const label = slot === "first" ? "Primeiro quadro" : "Último quadro";
+              const label = t.frameSlot[slot];
               const disabled = slot === "last" && !frameIds.first;
               return item ? (
                 <div
@@ -2183,7 +2379,7 @@ export function PromptComposer({
                       )
                     }
                     className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 cursor-pointer"
-                    aria-label={`Remover ${label.toLowerCase()}`}
+                    aria-label={t.removeFrame[slot]}
                   >
                     <X size={10} />
                   </button>
@@ -2198,7 +2394,7 @@ export function PromptComposer({
                     setPicker("uploads");
                   }}
                   className="flex h-20 w-24 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#4A4A4A] text-[#8F8F8F] hover:border-[#3ECF8E]/60 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
-                  title={disabled ? "Escolha o primeiro quadro antes" : `Escolher ${label.toLowerCase()}`}
+                  title={disabled ? t.chooseFrameFirst : t.chooseFrame[slot]}
                 >
                   <ImageIcon size={16} />
                   <span className="px-1 text-center text-[10px] font-medium leading-tight">{label}</span>
@@ -2212,11 +2408,11 @@ export function PromptComposer({
                   setFrameIds((prev) => ({ first: prev.last, last: prev.first }))
                 }
                 className="flex h-8 items-center gap-1 rounded-lg border border-[#4A4A4A] bg-[#333333]/70 px-2 text-[11px] font-medium text-[#8F8F8F] hover:border-[#3ECF8E]/50 hover:text-white transition-all cursor-pointer"
-                title="Trocar primeiro e último quadro"
-                aria-label="Trocar primeiro e último quadro"
+                title={t.swapFrames}
+                aria-label={t.swapFrames}
               >
                 <ArrowLeftRight size={13} />
-                <span className="hidden sm:inline">Trocar</span>
+                <span className="hidden sm:inline">{t.swap}</span>
               </button>
             )}
             {attaching > 0 && (
@@ -2226,7 +2422,7 @@ export function PromptComposer({
             )}
             {frameLimit < 2 && (
               <span className="text-[10px] text-[#666666]">
-                Este modelo usa só o primeiro quadro.
+                {t.oneFrameOnly}
               </span>
             )}
           </div>
@@ -2249,14 +2445,13 @@ export function PromptComposer({
                     className="h-full w-full object-cover"
                   />
                 ) : item.kind === "audio" ? (
-                  <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 bg-[#2E2E2E] text-[#8F8F8F]">
+                  <div className="flex h-full w-full items-center justify-center bg-[#2E2E2E] text-[#8F8F8F]">
                     <Music size={16} />
-                    <span className="text-[10px] leading-none">Áudio {audioNumberOf(item)}</span>
                   </div>
                 ) : (
                   <Image
                     src={item.dataUrl}
-                    alt={`Imagem anexada ${index + 1}`}
+                    alt={t.attachedImageAlt(index + 1)}
                     fill
                     sizes="56px"
                     className="object-contain"
@@ -2267,11 +2462,16 @@ export function PromptComposer({
                     <Film size={14} />
                   </span>
                 )}
+                {mediaTags.has(item.id) && (
+                  <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-black/70 px-1 text-center text-[9px] font-semibold leading-tight text-[#3ECF8E]">
+                    {`@${mediaTags.get(item.id)}`}
+                  </span>
+                )}
                 <button
                   type="button"
-                  onClick={() => setAttached(attachedRef.current.filter((id) => id !== item.id))}
+                  onClick={() => setAttachedRenumbering(attachedRef.current.filter((id) => id !== item.id))}
                   className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 cursor-pointer"
-                  aria-label={`Remover ${item.kind === "video" ? "vídeo" : item.kind === "audio" ? "áudio" : "imagem"} anexado ${index + 1}`}
+                  aria-label={t.removeAttached(item.kind === "video" ? t.wordVideo : item.kind === "audio" ? t.wordAudio : t.wordImage, index + 1)}
                 >
                   <X size={10} />
                 </button>
@@ -2311,11 +2511,7 @@ export function PromptComposer({
               setSlashDismissed(false);
             }}
             onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-            placeholder={
-              mode === "image"
-                ? "Descreva a imagem que você quer criar… (@ elementos · / skills)"
-                : "Descreva a cena e o movimento do vídeo que você quer gerar… (@ elementos · / skills)"
-            }
+            placeholder={mode === "image" ? t.placeholderImage : t.placeholderVideo}
             autoComplete="off"
             spellCheck={false}
             suppressHydrationWarning
@@ -2323,17 +2519,68 @@ export function PromptComposer({
             data-form-type="other"
             data-lpignore="true"
             className={cn(
-              "w-full resize-none bg-transparent px-3 py-1.5 text-sm text-[#EDEDED] placeholder-[#666666] focus:outline-none min-h-[46px] max-h-[180px] leading-relaxed font-sans",
+              "w-full resize-none bg-transparent py-1.5 pl-3 pr-11 text-sm text-transparent caret-[#EDEDED] selection:text-transparent placeholder-[#666666] focus:outline-none min-h-[46px] leading-relaxed font-sans",
+              !expanded && "max-h-[180px]",
             )}
           />
+
+          <PromptHighlight
+            textareaRef={textareaRef}
+            text={prompt}
+            isKnown={(handle) => elementsByHandle.has(handle) || mediaHandles.has(handle)}
+          />
+
+          <button
+            type="button"
+            onClick={() => setExpanded((value) => !value)}
+            title={expanded ? t.collapsePrompt : t.expandPrompt}
+            aria-label={expanded ? t.collapsePrompt : t.expandPrompt}
+            className="absolute right-3 top-0 flex h-7 w-7 items-center justify-center rounded-lg text-[#8F8F8F] transition-colors hover:bg-[#333333] hover:text-white focus-visible:outline-2 focus-visible:outline-[#3ECF8E] cursor-pointer"
+          >
+            {expanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+          </button>
 
           {showMentionMenu && (
             <div
               role="listbox"
-              aria-label="Elementos para citar"
-              className="absolute bottom-full left-0 mb-2 w-72 max-w-[calc(100vw-2.5rem)] max-h-64 overflow-y-auto rounded-xl border border-[#3A3A3A] bg-[#242424] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150"
+              aria-label={t.mentionListLabel}
+              className={cn(
+                "absolute left-0 w-72 max-w-[calc(100vw-2.5rem)] max-h-64 overflow-y-auto rounded-xl border border-[#3A3A3A] bg-[#242424] p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-150",
+                expanded ? "top-9" : "bottom-full mb-2",
+              )}
             >
-              {mentionCandidates.map((candidate, index) => {
+              {mediaCandidates.map((candidate, index) => (
+                <button
+                  key={`media-${candidate.id}`}
+                  type="button"
+                  role="option"
+                  aria-selected={index === highlighted}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => selectMenuOption(index)}
+                  className={cn(
+                    "w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors cursor-pointer",
+                    index === highlighted
+                      ? "bg-[#3ECF8E]/15 text-white"
+                      : "hover:bg-[#333333] text-[#EDEDED]",
+                  )}
+                >
+                  {candidate.thumb ? (
+                    <Image src={candidate.thumb} alt="" width={28} height={28} unoptimized className="rounded object-contain" />
+                  ) : (
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-[#333333] text-[#8F8F8F]">
+                      {candidate.kind === "video" ? <Film size={14} /> : <Music size={14} />}
+                    </span>
+                  )}
+                  <span className="flex flex-col">
+                    <span className="text-xs font-semibold">
+                      {t.mediaRefLabel[candidate.kind](candidate.index)}
+                    </span>
+                    <span className="text-[10px] text-[#8F8F8F]">@{candidate.handle}</span>
+                  </span>
+                </button>
+              ))}
+              {mentionCandidates.map((candidate, position) => {
+                const index = mediaCandidates.length + position;
                 const thumb =
                   candidate.avatarUrl ??
                   candidate.images?.[0]?.thumb ??
@@ -2366,8 +2613,7 @@ export function PromptComposer({
                     <span className="flex flex-col">
                       <span className="text-xs font-semibold">{candidate.name}</span>
                       <span className="text-[10px] text-[#8F8F8F]">
-                        @{candidate.handle} · {imageCount}{" "}
-                        {imageCount === 1 ? "imagem" : "imagens"}
+                        @{candidate.handle} · {t.imageCount(imageCount)}
                       </span>
                     </span>
                   </button>
@@ -2381,13 +2627,13 @@ export function PromptComposer({
         {showAdvanced && supportsNegativePrompt && (
           <div className="mt-2 pt-2 border-t border-[#3A3A3A] px-3 animate-in fade-in duration-200">
             <label className="text-[11px] font-semibold text-[#8F8F8F] block mb-1">
-              Prompt Negativo (o que evitar)
+              {t.negativeLabel}
             </label>
             <input
               type="text"
               value={negativePrompt}
               onChange={(e) => setNegativePrompt(e.target.value)}
-              placeholder="Ex: blurry, bad anatomy, deformed, watermark, low quality, artifacts"
+              placeholder={t.negativePlaceholder}
               autoComplete="off"
               spellCheck={false}
               className="w-full h-8 px-2.5 rounded-lg border border-[#4A4A4A] bg-[#1C1C1C] text-xs text-white placeholder-[#666666] focus:outline-none focus:border-[#3ECF8E]"
@@ -2407,24 +2653,24 @@ export function PromptComposer({
             {!frameMode && (
               <>
                 {/* Uploads de referência: imagens, vídeos e áudio MP3 */}
-                <Tooltip content="Uploads: anexe imagens, vídeos ou áudio MP3 (ou cole imagens com Ctrl+V)">
+                <Tooltip content={t.tipUploads}>
                   <button
                     type="button"
                     onClick={() => setPicker("uploads")}
                     className="flex items-center justify-center h-8 w-8 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-[#8F8F8F] hover:text-white hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/40 transition-all cursor-pointer"
-                    aria-label="Uploads de referência"
+                    aria-label={t.uploadsAria}
                   >
                     <Paperclip size={15} />
                   </button>
                 </Tooltip>
 
                 {/* Elementos (@) */}
-                <Tooltip content="Elementos: cite personagem, local ou objeto com @">
+                <Tooltip content={t.tipElements}>
                   <button
                     type="button"
                     onClick={() => setPicker("elements")}
                     className="flex items-center justify-center h-8 w-8 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-[#8F8F8F] hover:text-white hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/40 transition-all cursor-pointer"
-                    aria-label="Citar elementos"
+                    aria-label={t.elementsAria}
                   >
                     <AtSign size={15} />
                   </button>
@@ -2433,7 +2679,7 @@ export function PromptComposer({
             )}
 
             {/* Skills (preset: prompt, modo e materiais) */}
-            <Tooltip content={applyingSkill ? "Aplicando a skill…" : "Skills: aplique um preset de prompt, modo e materiais"}>
+            <Tooltip content={applyingSkill ? t.tipSkillsApplying : t.tipSkills}>
               <button
                 type="button"
                 onClick={() => {
@@ -2454,7 +2700,7 @@ export function PromptComposer({
                 }}
                 aria-disabled={applyingSkill}
                 className="flex items-center justify-center h-8 w-8 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-[#8F8F8F] hover:text-white hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/40 transition-all cursor-pointer aria-disabled:opacity-40 aria-disabled:cursor-default aria-disabled:hover:text-[#8F8F8F] aria-disabled:hover:bg-[#333333]/70 aria-disabled:hover:border-[#4A4A4A]"
-                aria-label="Aplicar uma skill"
+                aria-label={t.skillsAria}
                 aria-expanded={showSkillMenu}
               >
                 <WandSparkles size={15} />
@@ -2475,12 +2721,12 @@ export function PromptComposer({
                     setShowSkillMenu(false);
                   }}
                   className="flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
-                  title="Escolher o modo de geração do vídeo"
+                  title={t.videoModeTitle}
                   aria-expanded={showVideoModeMenu}
                 >
                   {frameMode ? <Clapperboard size={13} /> : <Paperclip size={13} />}
                   <span className="font-semibold">
-                    {frameMode ? "Quadros" : "Referências"}
+                    {frameMode ? t.framesLabel : t.referencesLabel}
                   </span>
                   <ChevronDown size={11} className="text-[#8F8F8F]" />
                 </button>
@@ -2491,7 +2737,7 @@ export function PromptComposer({
                     className="w-full sm:w-64 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] p-1.5 shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-150"
                   >
                     <div className="px-2 py-1 text-[11px] font-semibold text-[#666666] uppercase tracking-wider">
-                      Entrada do vídeo
+                      {t.videoInputHeader}
                     </div>
                     <button
                       type="button"
@@ -2507,8 +2753,8 @@ export function PromptComposer({
                     >
                       <Images size={14} className="mt-0.5 shrink-0 text-[#3ECF8E]" />
                       <span className="flex flex-col">
-                        <span className="text-xs font-semibold">Referências</span>
-                        <span className="text-[10px] text-[#8F8F8F]">Imagens e vídeos</span>
+                        <span className="text-xs font-semibold">{t.referencesLabel}</span>
+                        <span className="text-[10px] text-[#8F8F8F]">{t.imagesAndVideos}</span>
                       </span>
                       {!frameMode && <Check size={13} className="ml-auto text-[#3ECF8E]" />}
                     </button>
@@ -2526,8 +2772,8 @@ export function PromptComposer({
                     >
                       <Clapperboard size={14} className="mt-0.5 shrink-0 text-[#3ECF8E]" />
                       <span className="flex flex-col">
-                        <span className="text-xs font-semibold">Quadros</span>
-                        <span className="text-[10px] text-[#8F8F8F]">Primeiro e último quadro</span>
+                        <span className="text-xs font-semibold">{t.framesLabel}</span>
+                        <span className="text-[10px] text-[#8F8F8F]">{t.firstAndLastFrame}</span>
                       </span>
                       {frameMode && <Check size={13} className="ml-auto text-[#3ECF8E]" />}
                     </button>
@@ -2537,26 +2783,27 @@ export function PromptComposer({
 
             {/* Model Selector Pill */}
             <div ref={modelAnchorRef}>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowModelMenu(!showModelMenu);
-                  setShowAspectMenu(false);
-                  setShowQualityMenu(false);
-                  setShowSkillMenu(false);
-                  setShowVideoModeMenu(false);
-                }}
-                className="flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
-                title="Escolher modelo de IA"
-              >
-                <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#3ECF8E]/20 text-[10px] font-bold text-[#3ECF8E]">
-                  {effectiveModel ? effectiveModel.creator.charAt(0) : "?"}
-                </span>
-                <span className="font-semibold max-w-[140px] sm:max-w-none truncate">
-                  {effectiveModel ? effectiveModel.name : "Selecionar modelo"}
-                </span>
-                <ChevronDown size={11} className="shrink-0 text-[#8F8F8F]" />
-              </button>
+              <Tooltip content={t.chooseModelTitle}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowModelMenu(!showModelMenu);
+                    setShowAspectMenu(false);
+                    setShowQualityMenu(false);
+                    setShowSkillMenu(false);
+                    setShowVideoModeMenu(false);
+                  }}
+                  className="flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
+                >
+                  <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#3ECF8E]/20 text-[10px] font-bold text-[#3ECF8E]">
+                    {effectiveModel ? effectiveModel.creator.charAt(0) : "?"}
+                  </span>
+                  <span className="font-semibold max-w-[140px] sm:max-w-none truncate">
+                    {effectiveModel ? effectiveModel.name : t.selectModelPill}
+                  </span>
+                  <ChevronDown size={11} className="shrink-0 text-[#8F8F8F]" />
+                </button>
+              </Tooltip>
 
               {/* Model Dropdown */}
                 <AnchoredMenu
@@ -2566,8 +2813,8 @@ export function PromptComposer({
                 >
                   {/* Dropdown Header */}
                   <div className="px-2 pb-2 text-[11px] font-semibold text-[#666666] uppercase tracking-wider flex items-center justify-between border-b border-[#3A3A3A]">
-                    <span>Modelos ({mode === "image" ? "Imagem" : "Vídeo"})</span>
-                    <span className="font-mono text-[#3ECF8E]">Agrupados por empresa</span>
+                    <span>{t.modelsHeader(mode === "image" ? t.modeImage : t.modeVideo)}</span>
+                    <span className="font-mono text-[#3ECF8E]">{t.groupedByCompany}</span>
                   </div>
 
                   {/* Search Input */}
@@ -2578,7 +2825,7 @@ export function PromptComposer({
                         type="text"
                         value={modelSearch}
                         onChange={(e) => setModelSearch(e.target.value)}
-                        placeholder="Buscar por nome..."
+                        placeholder={t.searchModelsPlaceholder}
                         autoFocus
                         className="w-full h-7 pl-8 pr-7 rounded-lg border border-[#4A4A4A] bg-[#1C1C1C] text-xs text-white placeholder-[#666666] focus:outline-none focus:border-[#3ECF8E]"
                       />
@@ -2599,19 +2846,19 @@ export function PromptComposer({
                     {loading && models.length === 0 ? (
                       <div className="py-6 text-center text-xs text-[#8F8F8F] flex items-center justify-center gap-2">
                         <Loader2 size={13} className="animate-spin" />
-                        Carregando modelos…
+                        {t.loadingModels}
                       </div>
                     ) : error === "unauthenticated" ? (
                       <div className="py-6 text-center text-xs text-[#8F8F8F]">
-                        Sessão expirada. Entre novamente.
+                        {t.sessionExpired}
                       </div>
                     ) : error === "unavailable" ? (
                       <div className="py-6 text-center text-xs text-[#8F8F8F]">
-                        Catálogo indisponível no momento.
+                        {t.catalogUnavailable}
                       </div>
                     ) : models.length === 0 ? (
                       <div className="py-6 text-center text-xs text-[#8F8F8F]">
-                        Nenhum modelo encontrado.
+                        {t.noModels}
                       </div>
                     ) : (
                       Object.entries(modelsByCreator).map(([creator, group]) => (
@@ -2620,10 +2867,10 @@ export function PromptComposer({
                           <div className="flex items-center justify-between px-2 py-1 text-[11px] font-bold text-[#3ECF8E] uppercase tracking-wider bg-[#333333]/70 rounded-md sticky top-0 backdrop-blur-sm border border-[#4A4A4A]/50">
                             <span className="flex items-center gap-1.5">
                               <span className="h-1.5 w-1.5 rounded-full bg-[#3ECF8E]" />
-                              {creator}
+                              {creator || t.otherCreators}
                             </span>
                             <span className="text-[10px] text-[#8F8F8F] lowercase font-normal">
-                              {group.length} {group.length === 1 ? "modelo" : "modelos"}
+                              {t.modelCount(group.length)}
                             </span>
                           </div>
 
@@ -2660,22 +2907,23 @@ export function PromptComposer({
 
             {/* Aspect Ratio Selector Pill */}
             <div ref={aspectAnchorRef}>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAspectMenu(!showAspectMenu);
-                  setShowModelMenu(false);
-                  setShowQualityMenu(false);
-                  setShowSkillMenu(false);
-                  setShowVideoModeMenu(false);
-                }}
-                className="flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
-                title="Proporção da tela"
-              >
-                <AspectRatioGlyph value={effectiveAspectRatio} className="text-[#8F8F8F]" />
-                <span className="font-mono">{effectiveAspectRatio}</span>
-                <ChevronDown size={11} className="text-[#8F8F8F]" />
-              </button>
+              <Tooltip content={t.aspectTitle}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAspectMenu(!showAspectMenu);
+                    setShowModelMenu(false);
+                    setShowQualityMenu(false);
+                    setShowSkillMenu(false);
+                    setShowVideoModeMenu(false);
+                  }}
+                  className="flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
+                >
+                  <AspectRatioGlyph value={effectiveAspectRatio} className="text-[#8F8F8F]" />
+                  <span className="font-mono">{effectiveAspectRatio}</span>
+                  <ChevronDown size={11} className="text-[#8F8F8F]" />
+                </button>
+              </Tooltip>
 
               {/* Aspect Ratio Dropdown */}
                 <AnchoredMenu
@@ -2684,7 +2932,7 @@ export function PromptComposer({
                   className="w-full sm:w-64 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] p-1.5 shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-150 max-h-72 overflow-y-auto"
                 >
                   <div className="px-2 py-1 text-[11px] font-semibold text-[#666666] uppercase tracking-wider">
-                    Proporções
+                    {t.proportions}
                   </div>
                   {offeredAspectRatios.map((ar) => (
                     <button
@@ -2730,21 +2978,22 @@ export function PromptComposer({
             {/* Quality Selector Pill (Imagem) */}
             {mode === "image" && (
               <div ref={qualityAnchorRef}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowQualityMenu(!showQualityMenu);
-                    setShowModelMenu(false);
-                    setShowAspectMenu(false);
-                    setShowSkillMenu(false);
-                    setShowVideoModeMenu(false);
-                  }}
-                  className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
-                  title="Resolução / Qualidade"
-                >
-                  <span className="font-bold text-[#3ECF8E] font-mono">{quality}</span>
-                  <ChevronDown size={11} className="text-[#8F8F8F]" />
-                </button>
+                <Tooltip content={t.qualityTitle}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowQualityMenu(!showQualityMenu);
+                      setShowModelMenu(false);
+                      setShowAspectMenu(false);
+                      setShowSkillMenu(false);
+                      setShowVideoModeMenu(false);
+                    }}
+                    className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
+                  >
+                    <span className="font-bold text-[#3ECF8E] font-mono">{quality}</span>
+                    <ChevronDown size={11} className="text-[#8F8F8F]" />
+                  </button>
+                </Tooltip>
 
                 {/* Quality Dropdown */}
                   <AnchoredMenu
@@ -2753,7 +3002,7 @@ export function PromptComposer({
                     className="w-full sm:w-52 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] p-1.5 shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-150"
                   >
                     <div className="px-2 py-1 text-[11px] font-semibold text-[#666666] uppercase tracking-wider">
-                      Resolução
+                      {t.resolutionHeader}
                     </div>
                     {QUALITIES.map((q) => (
                       <button
@@ -2774,7 +3023,7 @@ export function PromptComposer({
                           <span>{q.label}</span>
                           {quality === q.value && <Check size={12} className="text-[#3ECF8E]" />}
                         </div>
-                        <span className="text-[10px] text-[#8F8F8F]">{q.desc}</span>
+                        <span className="text-[10px] text-[#8F8F8F]">{t.qualityDesc[q.value]}</span>
                       </button>
                     ))}
                   </AnchoredMenu>
@@ -2784,26 +3033,27 @@ export function PromptComposer({
             {/* Video options (duration / resolution), from the model schema */}
             {mode === "video" && videoSpec && (
               <div ref={videoAnchorRef}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowVideoMenu(!showVideoMenu);
-                    setShowQualityMenu(false);
-                    setShowModelMenu(false);
-                    setShowAspectMenu(false);
-                    setShowSkillMenu(false);
-                    setShowVideoModeMenu(false);
-                  }}
-                  className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
-                  title="Duração e resolução"
-                >
-                  <span className="font-bold text-[#3ECF8E] font-mono">
-                    {[videoDuration !== undefined ? `${videoDuration}s` : null, videoResolution]
-                      .filter(Boolean)
-                      .join(" · ") || "Padrão"}
-                  </span>
-                  <ChevronDown size={11} className="text-[#8F8F8F]" />
-                </button>
+                <Tooltip content={t.videoOptionsTitle}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowVideoMenu(!showVideoMenu);
+                      setShowQualityMenu(false);
+                      setShowModelMenu(false);
+                      setShowAspectMenu(false);
+                      setShowSkillMenu(false);
+                      setShowVideoModeMenu(false);
+                    }}
+                    className="flex items-center gap-1 h-8 px-2.5 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 text-xs font-medium text-[#EDEDED] hover:bg-[#3D3D3D] hover:border-[#3ECF8E]/50 transition-all cursor-pointer"
+                  >
+                    <span className="font-bold text-[#3ECF8E] font-mono">
+                      {[videoDuration !== undefined ? `${videoDuration}s` : null, videoResolution]
+                        .filter(Boolean)
+                        .join(" · ") || t.standard}
+                    </span>
+                    <ChevronDown size={11} className="text-[#8F8F8F]" />
+                  </button>
+                </Tooltip>
 
                 {effectiveModel && (
                   <AnchoredMenu
@@ -2814,7 +3064,7 @@ export function PromptComposer({
                     {durationSpec && (
                       <div className="mb-2">
                         <div className="flex items-center justify-between px-0.5 pb-1 text-[11px] font-semibold text-[#666666] tracking-wider">
-                          <span className="uppercase">Duração</span>
+                          <span className="uppercase">{t.duration}</span>
                           <span className="font-mono text-[#3ECF8E] ">{videoDuration}s</span>
                         </div>
                         <Slider
@@ -2835,7 +3085,7 @@ export function PromptComposer({
                               <SliderIndicator />
                             </SliderTrack>
                             <SliderThumb
-                              getAriaLabel={() => "Duração do vídeo em segundos"}
+                              getAriaLabel={() => t.durationAria}
                               getAriaValueText={(formatted, value) => `${value}s`}
                             />
                           </SliderControl>
@@ -2849,7 +3099,7 @@ export function PromptComposer({
                     {resolutions.length > 0 && (
                       <div>
                         <div className="px-0.5 pb-1 text-[11px] font-semibold text-[#666666] uppercase tracking-wider">
-                          Resolução
+                          {t.resolutionHeader}
                         </div>
                         <div className="flex flex-wrap gap-1">
                           {resolutions.map((r) => (
@@ -2883,47 +3133,49 @@ export function PromptComposer({
 
             {/* Batch Count Stepper (Menos / Mais) */}
             {mode === "image" && (
-            <div
-              className="flex items-center h-8 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 px-1 text-xs text-[#EDEDED]"
-              title="Quantas gerações de uma vez"
-            >
-              <button
-                type="button"
-                onClick={() => setBatchCount(Math.max(1, batchCount - 1))}
-                disabled={batchCount <= 1}
-                className="h-6 w-6 flex items-center justify-center rounded-lg hover:bg-[#3D3D3D] disabled:opacity-30 disabled:pointer-events-none text-[#8F8F8F] hover:text-white transition-colors cursor-pointer"
-                aria-label="Menos"
+            <Tooltip content={t.batchTitle}>
+              <div
+                className="flex items-center h-8 rounded-xl border border-[#4A4A4A] bg-[#333333]/70 px-1 text-xs text-[#EDEDED]"
               >
-                <Minus size={11} />
-              </button>
-              <span className="px-1.5 font-mono text-[11px] font-semibold text-white">
-                {batchCount} <span className="text-[#666666]">/</span> 4
-              </span>
-              <button
-                type="button"
-                onClick={() => setBatchCount(Math.min(4, batchCount + 1))}
-                disabled={batchCount >= 4}
-                className="h-6 w-6 flex items-center justify-center rounded-lg hover:bg-[#3D3D3D] disabled:opacity-30 disabled:pointer-events-none text-[#8F8F8F] hover:text-white transition-colors cursor-pointer"
-                aria-label="Mais"
-              >
-                <Plus size={11} />
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={() => setBatchCount(Math.max(1, batchCount - 1))}
+                  disabled={batchCount <= 1}
+                  className="h-6 w-6 flex items-center justify-center rounded-lg hover:bg-[#3D3D3D] disabled:opacity-30 disabled:pointer-events-none text-[#8F8F8F] hover:text-white transition-colors cursor-pointer"
+                  aria-label={t.less}
+                >
+                  <Minus size={11} />
+                </button>
+                <span className="px-1.5 font-mono text-[11px] font-semibold text-white">
+                  {batchCount} <span className="text-[#666666]">/</span> 4
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setBatchCount(Math.min(4, batchCount + 1))}
+                  disabled={batchCount >= 4}
+                  className="h-6 w-6 flex items-center justify-center rounded-lg hover:bg-[#3D3D3D] disabled:opacity-30 disabled:pointer-events-none text-[#8F8F8F] hover:text-white transition-colors cursor-pointer"
+                  aria-label={t.more}
+                >
+                  <Plus size={11} />
+                </button>
+              </div>
+            </Tooltip>
             )}
 
             {/* Advanced Toggle — only models that declare negativePrompt have a use for it */}
             {supportsNegativePrompt && (
-              <button
-                type="button"
-                onClick={() => setShowAdvanced(!showAdvanced)}
-                className={cn(
-                  "flex items-center justify-center h-8 w-8 rounded-xl border border-[#4A4A4A] text-[#8F8F8F] hover:bg-[#333333] hover:text-white transition-colors cursor-pointer",
-                  showAdvanced && "bg-[#333333] text-[#3ECF8E] border-[#3ECF8E]/40"
-                )}
-                title="Configurações avançadas / Prompt negativo"
-              >
-                <Sliders size={13} />
-              </button>
+              <Tooltip content={t.advancedTitle}>
+                <button
+                  type="button"
+                  onClick={() => setShowAdvanced(!showAdvanced)}
+                  className={cn(
+                    "flex items-center justify-center h-8 w-8 rounded-xl border border-[#4A4A4A] text-[#8F8F8F] hover:bg-[#333333] hover:text-white transition-colors cursor-pointer",
+                    showAdvanced && "bg-[#333333] text-[#3ECF8E] border-[#3ECF8E]/40"
+                  )}
+                >
+                  <Sliders size={13} />
+                </button>
+              </Tooltip>
             )}
           </div>
 
@@ -2935,19 +3187,19 @@ export function PromptComposer({
             className={cn(
               "flex flex-col items-center justify-center h-10 px-4 rounded-xl font-bold text-xs uppercase tracking-wider fire-button disabled:opacity-40 disabled:pointer-events-none select-none cursor-pointer w-full sm:w-auto sm:min-w-[170px] shrink-0 whitespace-nowrap"
             )}
-            title={effectiveModel ? `Gera pela ${effectiveModel.creator}` : "Selecione um modelo"}
+            title={effectiveModel ? t.generatesBy(effectiveModel.creator) : t.selectAModel}
           >
             {isGenerating ? (
               <div className="flex items-center gap-2">
                 <Loader2 size={14} className="animate-spin" />
-                <span>Gerando...</span>
+                <span>{t.generating}</span>
               </div>
             ) : (
               <>
                 <div className="flex items-center gap-1.5 leading-none">
                   <Sparkles size={13} />
                   <span className="flex items-center gap-1.5">
-                    <span>GERAR</span>
+                    <span>{t.generate}</span>
                     {costQualifier && (
                       <span className="font-normal normal-case tracking-normal opacity-80">
                         {costQualifier}
@@ -2956,7 +3208,7 @@ export function PromptComposer({
                     <span
                       title={
                         estimate.kind === "unknown" && !schemaLoading
-                          ? "Preço sob consulta"
+                          ? t.priceOnRequest
                           : undefined
                       }
                     >
@@ -2965,7 +3217,7 @@ export function PromptComposer({
                   </span>
                 </div>
                 <span className="text-[9px] font-normal tracking-normal text-[#1C1C1C] lowercase mt-0.5">
-                  {effectiveModel ? `pela ${effectiveModel.creator}` : "Selecione um modelo"}
+                  {effectiveModel ? t.byCreator(effectiveModel.creator) : t.selectAModel}
                 </span>
               </>
             )}

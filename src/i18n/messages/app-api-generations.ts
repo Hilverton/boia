@@ -1,0 +1,50 @@
+import { defineMessages } from "../define.ts";
+
+const ptBR = {
+  notAuthenticated: "Não autenticado.",
+  invalidProject: "Projeto inválido.",
+  invalidGeneration: "Geração inválida.",
+  invalidGenerationData: "Dados de geração inválidos.",
+  listFailed: "Não foi possível carregar as gerações.",
+  loadFailed: "Não foi possível carregar a geração.",
+  notFound: "Geração não encontrada.",
+  updateFailed: "Não foi possível atualizar a geração.",
+  cannotCancel: "A geração não pode ser cancelada.",
+  downloadLoadFailed: "Não foi possível carregar o arquivo.",
+  fileNotReady: "O arquivo ainda não está disponível para download.",
+  rateLimited: "Muitas gerações em pouco tempo. Tente novamente em instantes.",
+  generationFailed: "Falha na geração.",
+};
+
+export const apiGenerationsMessages = defineMessages(ptBR, {
+  "en-US": {
+    notAuthenticated: "Not signed in.",
+    invalidProject: "Invalid project.",
+    invalidGeneration: "Invalid generation.",
+    invalidGenerationData: "Invalid generation data.",
+    listFailed: "Could not load the generations.",
+    loadFailed: "Could not load the generation.",
+    notFound: "Generation not found.",
+    updateFailed: "Could not update the generation.",
+    cannotCancel: "This generation cannot be cancelled.",
+    downloadLoadFailed: "Could not load the file.",
+    fileNotReady: "The file is not available for download yet.",
+    rateLimited: "Too many generations in a short time. Try again in a moment.",
+    generationFailed: "Generation failed.",
+  },
+  "es-ES": {
+    notAuthenticated: "No has iniciado sesión.",
+    invalidProject: "Proyecto no válido.",
+    invalidGeneration: "Generación no válida.",
+    invalidGenerationData: "Los datos de la generación no son válidos.",
+    listFailed: "No se pudieron cargar las generaciones.",
+    loadFailed: "No se pudo cargar la generación.",
+    notFound: "Generación no encontrada.",
+    updateFailed: "No se pudo actualizar la generación.",
+    cannotCancel: "La generación no se puede cancelar.",
+    downloadLoadFailed: "No se pudo cargar el archivo.",
+    fileNotReady: "El archivo todavía no está disponible para descargar.",
+    rateLimited: "Demasiadas generaciones en poco tiempo. Inténtalo de nuevo en unos instantes.",
+    generationFailed: "La generación falló.",
+  },
+});

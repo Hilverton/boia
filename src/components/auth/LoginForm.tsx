@@ -4,12 +4,16 @@ import { useActionState, useState } from "react";
 import Link from "next/link";
 import { Eye, EyeOff } from "lucide-react";
 import { login } from "@/actions/auth";
+import { useMessages } from "@/i18n/client";
+import { authLoginMessages } from "@/i18n/messages/app-auth-login";
 import type { AuthFormState } from "@/lib/validation";
+import { CONFIRM_FAILED_NOTICE } from "@/lib/auth-confirm";
 
 const inputClass =
   "w-full rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-3.5 py-2.5 text-sm text-[#EDEDED] placeholder:text-[#666666] focus:border-[#3ECF8E] focus:outline-none";
 
-export function LoginForm() {
+export function LoginForm({ notice = null }: { notice?: typeof CONFIRM_FAILED_NOTICE | null }) {
+  const t = useMessages(authLoginMessages);
   const [state, formAction, isPending] = useActionState<AuthFormState, FormData>(
     login,
     {},
@@ -21,8 +25,8 @@ export function LoginForm() {
 
   return (
     <div className="w-full max-w-[420px] rounded-2xl border border-[#4A4A4A] bg-[#242424] p-6 shadow-2xl">
-      <h1 className="text-lg font-bold text-[#FFFFFF]">Entrar</h1>
-      <p className="mt-1 text-xs text-[#8F8F8F]">Acesse seu estúdio.</p>
+      <h1 className="text-lg font-bold text-[#FFFFFF]">{t.title}</h1>
+      <p className="mt-1 text-xs text-[#8F8F8F]">{t.subtitle}</p>
 
       <form action={formAction} className="mt-6 space-y-4">
         <div>
@@ -30,7 +34,7 @@ export function LoginForm() {
             htmlFor="email"
             className="mb-1.5 block text-xs font-medium text-[#B5B5B5]"
           >
-            E-mail
+            {t.emailLabel}
           </label>
           <input
             id="email"
@@ -38,7 +42,7 @@ export function LoginForm() {
             type="email"
             autoComplete="email"
             required
-            placeholder="voce@exemplo.com"
+            placeholder={t.emailPlaceholder}
             defaultValue={state.values?.email ?? ""}
             aria-invalid={!!emailError}
             aria-describedby={emailError ? "email-error" : undefined}
@@ -56,7 +60,7 @@ export function LoginForm() {
             htmlFor="password"
             className="mb-1.5 block text-xs font-medium text-[#B5B5B5]"
           >
-            Senha
+            {t.passwordLabel}
           </label>
           <div className="relative">
             <input
@@ -73,7 +77,7 @@ export function LoginForm() {
             <button
               type="button"
               onClick={() => setShowPassword((visible) => !visible)}
-              aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
+              aria-label={showPassword ? t.hidePassword : t.showPassword}
               className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#8F8F8F] hover:text-[#EDEDED] focus:outline-none"
             >
               {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -85,6 +89,15 @@ export function LoginForm() {
             </p>
           )}
         </div>
+
+        {notice === CONFIRM_FAILED_NOTICE && !state.error && (
+          <div
+            role="alert"
+            className="rounded-xl border border-[#F97066]/40 bg-[#F97066]/10 px-3.5 py-2.5 text-xs text-[#F97066]"
+          >
+            {t.confirmFailed}
+          </div>
+        )}
 
         {state.error && (
           <div
@@ -100,14 +113,14 @@ export function LoginForm() {
           disabled={isPending}
           className="w-full rounded-xl bg-[#3ECF8E] hover:bg-[#24B47E] text-[#1C1C1C] font-semibold py-2.5 disabled:opacity-60 transition-colors"
         >
-          {isPending ? "Entrando…" : "Entrar"}
+          {isPending ? t.submitting : t.submit}
         </button>
       </form>
 
       <p className="mt-6 text-center text-xs text-[#8F8F8F]">
-        Não tem conta?{" "}
+        {t.noAccount}{" "}
         <Link href="/signup" className="text-[#24B47E] hover:underline">
-          Criar conta
+          {t.createAccount}
         </Link>
       </p>
     </div>

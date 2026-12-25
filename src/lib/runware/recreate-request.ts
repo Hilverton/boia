@@ -8,17 +8,22 @@
 
 import type { ModelQuality } from "@/types";
 
+import type { Locale } from "../../i18n/config.ts";
+import { recreateRequestMessages } from "../../i18n/messages/app-lib-recreate-request.ts";
 import { logError } from "../safe-log.ts";
 import { ownsAudioPaths } from "./audio-references.ts";
 import { frameImageLabel } from "./frame-images.ts";
 import { ownsVideoPaths } from "./video-reference-uploads.ts";
 
-export const RECREATE_UNSUPPORTED_TYPE_ERROR = "Só é possível recriar gerações de imagem ou vídeo.";
-export const RECREATE_NOT_READY_ERROR = "Só é possível recriar gerações prontas.";
-export const RECREATE_INSUFFICIENT_ERROR = "Esta geração não pode ser recriada.";
-export const RECREATE_LOOKUP_ERROR = "Não foi possível verificar os anexos da geração.";
-export const RECREATE_READ_ERROR = "Não foi possível ler os anexos da geração.";
-export const RECREATE_COPY_ERROR = "Não foi possível copiar as referências de mídia.";
+type RecreateMessages = (typeof recreateRequestMessages)[Locale];
+
+// pt-BR texts, kept as named constants for existing importers.
+export const RECREATE_UNSUPPORTED_TYPE_ERROR = recreateRequestMessages["pt-BR"].unsupportedType;
+export const RECREATE_NOT_READY_ERROR = recreateRequestMessages["pt-BR"].notReady;
+export const RECREATE_INSUFFICIENT_ERROR = recreateRequestMessages["pt-BR"].insufficient;
+export const RECREATE_LOOKUP_ERROR = recreateRequestMessages["pt-BR"].lookupFailed;
+export const RECREATE_READ_ERROR = recreateRequestMessages["pt-BR"].readFailed;
+export const RECREATE_COPY_ERROR = recreateRequestMessages["pt-BR"].copyFailed;
 
 /** The `generations` columns a replay reads. */
 export interface RecreateSource {
@@ -161,21 +166,26 @@ function paramsRecord(params: unknown): Record<string, unknown> {
  * replayed exactly (a foreign or malformed path, an image type other than png, jpeg or webp) refuses
  * the whole replay rather than dropping it.
  */
-export function planRecreate(row: RecreateSource, userId: string): RecreatePlanResult {
-  if (row.type !== "video" && row.type !== "image") return refuse(RECREATE_UNSUPPORTED_TYPE_ERROR);
-  if (row.status !== "ready") return refuse(RECREATE_NOT_READY_ERROR);
+export function planRecreate(
+  row: RecreateSource,
+  userId: string,
+  locale: Locale = "pt-BR",
+): RecreatePlanResult {
+  const t = recreateRequestMessages[locale];
+  if (row.type !== "video" && row.type !== "image") return refuse(t.unsupportedType);
+  if (row.status !== "ready") return refuse(t.notReady);
 
   const modelId = nonEmptyString(row.model_key);
   const prompt = nonEmptyString(row.prompt);
   const aspectRatio = nonEmptyString(row.aspect_ratio);
   const projectId = nonEmptyString(row.project_id);
   if (!modelId || !prompt || !aspectRatio || !projectId) {
-    return refuse(RECREATE_INSUFFICIENT_ERROR);
+    return refuse(t.insufficient);
   }
 
   const params = paramsRecord(row.params);
   if (row.type === "image") {
-    return planImageRecreate(row, userId, { modelId, prompt, aspectRatio, projectId }, params);
+    return planImageRecreate(row, userId, { modelId, prompt, aspectRatio, projectId }, params, t);
   }
 
   const storedDuration = params.duration;
@@ -193,7 +203,7 @@ export function planRecreate(row: RecreateSource, userId: string): RecreatePlanR
       !Array.isArray(storedVideoIds) ||
       !storedVideoIds.every((id) => typeof id === "string")
     ) {
-      return refuse(RECREATE_INSUFFICIENT_ERROR);
+      return refuse(t.insufficient);
     }
     if (storedVideoIds.length > 0) referenceVideoIds = [...storedVideoIds];
   }
@@ -211,7 +221,7 @@ export function planRecreate(row: RecreateSource, userId: string): RecreatePlanR
     if (reference.kind === "image") {
       const path = reference.path;
       if (!isOwnStoragePath(userId, path) || imageMimeFromPath(path) === null) {
-        return refuse(RECREATE_INSUFFICIENT_ERROR);
+        return refuse(t.insufficient);
       }
       if (reference.label === frameImageLabel(0)) frameSlots.first = path;
       else if (reference.label === frameImageLabel(1)) frameSlots.last = path;
@@ -219,13 +229,13 @@ export function planRecreate(row: RecreateSource, userId: string): RecreatePlanR
     } else if (reference.kind === "audio") {
       const path = reference.path;
       if (typeof path !== "string" || !ownsAudioPaths(userId, [path])) {
-        return refuse(RECREATE_INSUFFICIENT_ERROR);
+        return refuse(t.insufficient);
       }
       audioPaths.push(path);
     } else if (reference.kind === "video") {
       const path = reference.path;
       if (typeof path !== "string" || !ownsVideoPaths(userId, [path])) {
-        return refuse(RECREATE_INSUFFICIENT_ERROR);
+        return refuse(t.insufficient);
       }
       videoPaths.push(path);
     }
@@ -233,7 +243,7 @@ export function planRecreate(row: RecreateSource, userId: string): RecreatePlanR
 
   // A last frame without a first one would reach the video route as the first frame.
   if (frameSlots.last !== undefined && frameSlots.first === undefined) {
-    return refuse(RECREATE_INSUFFICIENT_ERROR);
+    return refuse(t.insufficient);
   }
   const framePaths =
     frameSlots.first === undefined
@@ -274,6 +284,7 @@ function planImageRecreate(
   userId: string,
   common: { modelId: string; prompt: string; aspectRatio: string; projectId: string },
   params: Record<string, unknown>,
+  t: RecreateMessages,
 ): RecreatePlanResult {
   const attachmentPaths: string[] = [];
   const references: unknown[] = Array.isArray(params.references) ? params.references : [];
@@ -284,7 +295,7 @@ function planImageRecreate(
 
     const path = reference.path;
     if (!isOwnStoragePath(userId, path) || imageMimeFromPath(path) === null) {
-      return refuse(RECREATE_INSUFFICIENT_ERROR);
+      return refuse(t.insufficient);
     }
     attachmentPaths.push(path);
   }
@@ -390,13 +401,14 @@ export async function discardReplayCopies(storage: ReplayStorage, copies: string
 async function buildImageReplay(
   plan: ImageReplayPlan,
   storage: ReplayStorage,
+  t: RecreateMessages,
 ): Promise<RecreateBuild> {
   try {
     const found = await Promise.all(plan.attachmentPaths.map((path) => storage.exists(path)));
-    if (found.some((entry) => !entry.data)) return refuse(RECREATE_INSUFFICIENT_ERROR);
+    if (found.some((entry) => !entry.data)) return refuse(t.insufficient);
   } catch (error) {
     logError("recreate: storage lookup failed", error);
-    return refuse(RECREATE_LOOKUP_ERROR, 500);
+    return refuse(t.lookupFailed, 500);
   }
 
   let attachments: string[];
@@ -404,7 +416,7 @@ async function buildImageReplay(
     attachments = await Promise.all(plan.attachmentPaths.map((path) => imageDataUrl(storage, path)));
   } catch (error) {
     logError("recreate: attachment read failed", error);
-    return refuse(RECREATE_READ_ERROR, 500);
+    return refuse(t.readFailed, 500);
   }
 
   return {
@@ -426,13 +438,17 @@ export async function buildRecreateRequest(input: {
   row: RecreateSource;
   userId: string;
   storage: ReplayStorage;
+  /** Language of the refusal messages; pt-BR when omitted. */
+  locale?: Locale;
 }): Promise<RecreateBuild> {
-  const planned = planRecreate(input.row, input.userId);
+  const locale = input.locale ?? "pt-BR";
+  const t = recreateRequestMessages[locale];
+  const planned = planRecreate(input.row, input.userId, locale);
   if (!planned.ok) return planned;
   const plan = planned.plan;
   const { storage, userId } = input;
 
-  if (plan.kind === "image") return buildImageReplay(plan, storage);
+  if (plan.kind === "image") return buildImageReplay(plan, storage, t);
   const { fields, attachmentPaths, framePaths, audioPaths, videoPaths } = plan;
 
   try {
@@ -441,10 +457,10 @@ export async function buildRecreateRequest(input: {
         storage.exists(path),
       ),
     );
-    if (found.some((entry) => !entry.data)) return refuse(RECREATE_INSUFFICIENT_ERROR);
+    if (found.some((entry) => !entry.data)) return refuse(t.insufficient);
   } catch (error) {
     logError("recreate: storage lookup failed", error);
-    return refuse(RECREATE_LOOKUP_ERROR, 500);
+    return refuse(t.lookupFailed, 500);
   }
 
   let attachments: string[];
@@ -454,7 +470,7 @@ export async function buildRecreateRequest(input: {
     frameImages = await Promise.all(framePaths.map((path) => imageDataUrl(storage, path)));
   } catch (error) {
     logError("recreate: attachment read failed", error);
-    return refuse(RECREATE_READ_ERROR, 500);
+    return refuse(t.readFailed, 500);
   }
 
   const audioCopies: string[] = [];
@@ -479,7 +495,7 @@ export async function buildRecreateRequest(input: {
   } catch (error) {
     logError("recreate: media copy failed", error);
     await discardReplayCopies(storage, copies);
-    return refuse(RECREATE_COPY_ERROR, 500);
+    return refuse(t.copyFailed, 500);
   }
 
   return {

@@ -12,6 +12,8 @@ import type {
 } from "@/types";
 import type { Database } from "@/types/database.types";
 import { logError } from "@/lib/safe-log";
+import type { Locale } from "../i18n/config.ts";
+import { generationsMessages } from "../i18n/messages/app-lib-generations.ts";
 
 export const GENERATIONS_BUCKET = "generations";
 export const SIGNED_URL_TTL_S = 3600;
@@ -243,10 +245,30 @@ export function bytesBody(bytes: Uint8Array): ArrayBuffer {
   return copy;
 }
 
+/**
+ * The routes store these pt-BR failure texts in params.error. The stored value stays as it is;
+ * only the text shown to the user follows the locale. Any other stored text (Runware's own
+ * detail) is shown as stored.
+ */
+const STORED_FAILURES: Record<string, keyof (typeof generationsMessages)["pt-BR"]["failures"]> = {
+  "Falha na geração.": "generationFailed",
+  "URL de imagem inválida.": "invalidImageUrl",
+  "URL de vídeo inválida.": "invalidVideoUrl",
+  "A geração expirou.": "expired",
+};
+
+function storedFailureText(stored: string, locale: Locale): string {
+  const key = Object.prototype.hasOwnProperty.call(STORED_FAILURES, stored)
+    ? STORED_FAILURES[stored]
+    : undefined;
+  return key ? generationsMessages[locale].failures[key] : stored;
+}
+
 export function toGenerationItem(
   row: GenerationSource,
   urls: ReadonlyMap<string, string>,
   referenceUrls: ReadonlyMap<string, string> = new Map(),
+  locale: Locale = "pt-BR",
 ): GenerationItem {
   const signedImage = row.image_path ? urls.get(row.image_path) : undefined;
   const signedVideo = row.video_path ? urls.get(row.video_path) : undefined;
@@ -287,8 +309,8 @@ export function toGenerationItem(
   }
   if (item.status === "failed") {
     const params = paramsObject(row.params);
-    if (typeof params?.error === "string") item.error = params.error;
-    else if (params?.cancelled === true) item.error = "Geração cancelada.";
+    if (typeof params?.error === "string") item.error = storedFailureText(params.error, locale);
+    else if (params?.cancelled === true) item.error = generationsMessages[locale].cancelled;
   }
   return item;
 }

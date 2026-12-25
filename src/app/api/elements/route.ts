@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import * as z from "zod";
 
-import { requireUser } from "@/lib/dal";
+import { requireAccess, requireUser } from "@/lib/dal";
 import {
   ELEMENT_COLUMNS,
   ELEMENT_KINDS,
@@ -20,6 +20,8 @@ import {
 } from "@/lib/elements";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/safe-log";
+import { getMessages } from "@/i18n/server";
+import { apiElementsMessages } from "@/i18n/messages/app-api-elements";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
@@ -46,8 +48,9 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 export async function GET() {
+  const t = await getMessages(apiElementsMessages);
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
 
   try {
     const admin = createAdminClient();
@@ -82,35 +85,38 @@ export async function GET() {
     return NextResponse.json({ elements }, { headers: NO_STORE });
   } catch (error) {
     log("elements: load failed", error);
-    return jsonError("Não foi possível carregar os elementos.", 500);
+    return jsonError(t.loadFailed, 500);
   }
 }
 
 export async function POST(request: Request) {
+  const t = await getMessages(apiElementsMessages);
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
+  const denied = await requireAccess("element_create");
+  if (denied) return denied;
 
   // Requiring JSON forces a CORS preflight for cross-site callers.
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
-    return jsonError("Dados do elemento inválidos.", 415);
+    return jsonError(t.invalidElementData, 415);
   }
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return jsonError("Dados do elemento inválidos.", 400);
+    return jsonError(t.invalidElementData, 400);
   }
   const parsed = createSchema.safeParse(body);
-  if (!parsed.success) return jsonError("Dados do elemento inválidos.", 400);
+  if (!parsed.success) return jsonError(t.invalidElementData, 400);
 
   const { name, version, kind, status, description, images } = parsed.data;
   const handle = parsed.data.handle ?? defaultHandle(name);
-  if (!isValidHandle(handle)) return jsonError("Identificador inválido.", 400);
-  if (images.length > 8) return jsonError("Máximo de 8 imagens.", 400);
+  if (!isValidHandle(handle)) return jsonError(t.invalidHandle, 400);
+  if (images.length > 8) return jsonError(t.maxImages, 400);
 
   const prepared = prepareImages(images);
-  if (!prepared) return jsonError("Imagem inválida.", 400);
+  if (!prepared) return jsonError(t.invalidImage, 400);
 
   const admin = createAdminClient();
   const { data: created, error: insertError } = await admin
@@ -130,13 +136,13 @@ export async function POST(request: Request) {
 
   if (insertError) {
     if (isUniqueViolation(insertError)) {
-      return jsonError("Já existe um elemento com esse identificador.", 409);
+      return jsonError(t.handleTaken, 409);
     }
     log("elements: create failed", insertError);
-    return jsonError("Não foi possível salvar o elemento.", 500);
+    return jsonError(t.saveFailed, 500);
   }
   if (!created) {
-    return jsonError("Não foi possível salvar o elemento.", 500);
+    return jsonError(t.saveFailed, 500);
   }
 
   let imageRows: ElementImageRow[] = [];
@@ -168,7 +174,7 @@ export async function POST(request: Request) {
       .eq("id", created.id)
       .eq("owner_id", user.userId);
     if (deleteError) log("elements: rollback delete failed", deleteError);
-    return jsonError("Não foi possível salvar o elemento.", 500);
+    return jsonError(t.saveFailed, 500);
   }
 
   const urls = await signElementPaths(

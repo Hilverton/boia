@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import * as z from "zod";
 
-import { requireUser } from "@/lib/dal";
+import { requireAccess, requireUser } from "@/lib/dal";
 import {
   parseDataUrl,
   prepareImages,
@@ -19,8 +19,10 @@ import {
   type SkillMaterialRow,
   type SkillRow,
 } from "@/lib/skills";
-import { findDuplicateLabel, patchSkillSchema } from "@/lib/skills-validation";
+import { buildPatchSkillSchema, findDuplicateLabel } from "@/lib/skills-validation";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getLocale, getMessages } from "@/i18n/server";
+import { apiSkillsMessages } from "@/i18n/messages/app-api-skills";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
@@ -48,11 +50,14 @@ type SkillUpdate = {
 };
 
 export async function GET(_request: Request, ctx: RouteContext<"/api/skills/[id]">) {
+  const t = await getMessages(apiSkillsMessages);
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
+  const denied = await requireAccess("skill_read");
+  if (denied) return denied;
 
   const { id } = await ctx.params;
-  if (!z.uuid().safeParse(id).success) return jsonError("Skill inválida.", 400);
+  if (!z.uuid().safeParse(id).success) return jsonError(t.invalidSkill, 400);
 
   try {
     const admin = createAdminClient();
@@ -63,7 +68,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/skills/[id]
       .eq("owner_id", user.userId)
       .maybeSingle();
     if (loadError) throw loadError;
-    if (!row) return jsonError("Skill não encontrada.", 404);
+    if (!row) return jsonError(t.skillNotFound, 404);
 
     const { data: rows, error: materialsError } = await admin
       .from("skill_materials")
@@ -81,29 +86,33 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/skills/[id]
     return NextResponse.json({ skill: toSkill(row as SkillRow, materials, urls) }, { headers: NO_STORE });
   } catch (error) {
     log("skills: load one failed", error);
-    return jsonError("Não foi possível carregar a skill.", 500);
+    return jsonError(t.loadFailed, 500);
   }
 }
 
 export async function PATCH(request: Request, ctx: RouteContext<"/api/skills/[id]">) {
+  const t = await getMessages(apiSkillsMessages);
+  const locale = await getLocale();
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
+  const denied = await requireAccess("skill_write");
+  if (denied) return denied;
 
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
-    return jsonError("Dados da skill inválidos.", 415);
+    return jsonError(t.invalidSkillData, 415);
   }
 
   const { id } = await ctx.params;
-  if (!z.uuid().safeParse(id).success) return jsonError("Skill inválida.", 400);
+  if (!z.uuid().safeParse(id).success) return jsonError(t.invalidSkill, 400);
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return jsonError("Dados da skill inválidos.", 400);
+    return jsonError(t.invalidSkillData, 400);
   }
-  const parsed = patchSkillSchema.safeParse(body);
-  if (!parsed.success) return jsonError("Dados da skill inválidos.", 400);
+  const parsed = buildPatchSkillSchema(locale).safeParse(body);
+  if (!parsed.success) return jsonError(t.invalidSkillData, 400);
   const input = parsed.data;
 
   const admin = createAdminClient();
@@ -115,9 +124,9 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/skills/[id
     .maybeSingle();
   if (loadError) {
     log("skills: patch lookup failed", loadError);
-    return jsonError("Não foi possível atualizar a skill.", 500);
+    return jsonError(t.updateFailed, 500);
   }
-  if (!loaded) return jsonError("Skill não encontrada.", 404);
+  if (!loaded) return jsonError(t.skillNotFound, 404);
 
   const { data: existingRows, error: existingError } = await admin
     .from("skill_materials")
@@ -126,7 +135,7 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/skills/[id
     .order("sort_order", { ascending: true });
   if (existingError) {
     log("skills: patch materials lookup failed", existingError);
-    return jsonError("Não foi possível atualizar a skill.", 500);
+    return jsonError(t.updateFailed, 500);
   }
   const existing = (existingRows ?? []) as SkillMaterialRow[];
 
@@ -156,23 +165,23 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/skills/[id
     newMaterials.map((material) => material.label),
   );
   if (duplicateLabel) {
-    return jsonError(`Rótulo de material repetido: ${duplicateLabel}.`, 400);
+    return jsonError(t.duplicateLabel(duplicateLabel), 400);
   }
   if (kept.length + newMaterials.length > MAX_SKILL_MATERIALS) {
-    return jsonError("Máximo de 9 materiais.", 400);
+    return jsonError(t.maxMaterials, 400);
   }
   const prepared = prepareImages(
     newMaterials.map((material) => material.dataUrl),
     MAX_SKILL_MATERIALS,
   );
-  if (!prepared) return jsonError("Imagem inválida.", 400);
+  if (!prepared) return jsonError(t.invalidImage, 400);
 
   // undefined = keep the current cover; null = remove it; string = replace it.
   let cover: ReturnType<typeof parseDataUrl> | undefined;
   if (input.coverDataUrl === null) cover = null;
   else if (typeof input.coverDataUrl === "string") {
     cover = parseDataUrl(input.coverDataUrl);
-    if (!cover) return jsonError("Imagem de capa inválida.", 400);
+    if (!cover) return jsonError(t.invalidCoverImage, 400);
   }
 
   const update: SkillUpdate = {};
@@ -194,11 +203,11 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/skills/[id
     .select(SKILL_COLUMNS)
     .maybeSingle();
   if (updateError) {
-    if (isUniqueViolation(updateError)) return jsonError("Já existe uma skill com esse nome.", 409);
+    if (isUniqueViolation(updateError)) return jsonError(t.nameTaken, 409);
     log("skills: patch update failed", updateError);
-    return jsonError("Não foi possível atualizar a skill.", 500);
+    return jsonError(t.updateFailed, 500);
   }
-  if (!updated) return jsonError("Skill não encontrada.", 404);
+  if (!updated) return jsonError(t.skillNotFound, 404);
 
   let uploadedPaths: string[] = [];
   let inserted: SkillMaterialRow[] = [];
@@ -279,7 +288,7 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/skills/[id
       if (cleanupError) log("skills: patch row cleanup failed", cleanupError);
     }
     await removeMediaObjects(user.userId, uploadedPaths, SKILLS_BUCKET);
-    return jsonError("Não foi possível atualizar a skill.", 500);
+    return jsonError(t.updateFailed, 500);
   }
 
   // Past the commit point: no rollback from here. Obsolete objects are removed
@@ -305,11 +314,12 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/skills/[id
 }
 
 export async function DELETE(_request: Request, ctx: RouteContext<"/api/skills/[id]">) {
+  const t = await getMessages(apiSkillsMessages);
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
 
   const { id } = await ctx.params;
-  if (!z.uuid().safeParse(id).success) return jsonError("Skill inválida.", 400);
+  if (!z.uuid().safeParse(id).success) return jsonError(t.invalidSkill, 400);
 
   const admin = createAdminClient();
   const { data: found, error: loadError } = await admin
@@ -320,9 +330,9 @@ export async function DELETE(_request: Request, ctx: RouteContext<"/api/skills/[
     .maybeSingle();
   if (loadError) {
     log("skills: delete lookup failed", loadError);
-    return jsonError("Não foi possível excluir a skill.", 500);
+    return jsonError(t.deleteFailed, 500);
   }
-  if (!found) return jsonError("Skill não encontrada.", 404);
+  if (!found) return jsonError(t.skillNotFound, 404);
 
   const { data: materialRows, error: materialsError } = await admin
     .from("skill_materials")
@@ -330,7 +340,7 @@ export async function DELETE(_request: Request, ctx: RouteContext<"/api/skills/[
     .eq("skill_id", id);
   if (materialsError) {
     log("skills: delete materials lookup failed", materialsError);
-    return jsonError("Não foi possível excluir a skill.", 500);
+    return jsonError(t.deleteFailed, 500);
   }
 
   // Database first: the skill row and its materials go together (ON DELETE CASCADE).
@@ -341,7 +351,7 @@ export async function DELETE(_request: Request, ctx: RouteContext<"/api/skills/[
     .eq("owner_id", user.userId);
   if (deleteError) {
     log("skills: delete failed", deleteError);
-    return jsonError("Não foi possível excluir a skill.", 500);
+    return jsonError(t.deleteFailed, 500);
   }
 
   const paths = [
