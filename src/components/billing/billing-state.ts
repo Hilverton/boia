@@ -90,5 +90,6 @@ export function showSubscriptionEntry(status: BillingStatus | null): boolean {
  * Com assinatura no Stripe, a troca passa pelo portal.
  */
 export function canSubscribe(status: BillingStatus, plan: BillingPlan): boolean {
-  return !status.manage && status.checkout[plan] && status.plan !== plan;
+  // "completo" sem assinatura no Stripe também não oferece o plano inferior: seria cobrar por menos.
+  return !status.manage && status.checkout[plan] && status.plan !== plan && status.plan !== "completo";
 }

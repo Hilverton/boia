@@ -157,6 +157,7 @@ export function Sidebar({
       : balanceState === "no-key" || balanceState === "invalid"
         ? t.connectKey
         : t.unavailable;
+  const isNegative = hasBalance && balance < 0;
   const balanceTooltip = hasBalance ? t.balanceTooltip(formatUsd(balance)) : balanceLabel;
 
   const handleCopyLink = (projectId: string, e: React.MouseEvent) => {
@@ -595,7 +596,9 @@ export function Sidebar({
               <span>{t.runwareBalance}</span>
               <span
                 className={
-                  balanceState === "ready"
+                  isNegative
+                    ? "flex h-2 w-2 rounded-full bg-amber-400"
+                    : balanceState === "ready"
                     ? "flex h-2 w-2 rounded-full bg-[#3ECF8E] animate-pulse"
                     : balanceState === "no-key" || balanceState === "invalid"
                       ? "flex h-2 w-2 rounded-full bg-[#3ECF8E]"
@@ -621,8 +624,8 @@ export function Sidebar({
                 {t.manageBalance}
               </button>
             </div>
-            <p className="text-[10px] text-[#666666] mt-1.5">
-              {t.balanceCostNote}
+            <p className={`text-[10px] mt-1.5 ${isNegative ? "text-amber-300" : "text-[#666666]"}`}>
+              {isNegative ? t.balanceNegative : t.balanceCostNote}
             </p>
           </div>
         ) : (

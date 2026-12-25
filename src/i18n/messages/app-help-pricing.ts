@@ -5,8 +5,12 @@ const ptBR = {
   heroTitle: "Gere mais, gaste menos.",
   heroText:
     "Estúdio de imagem e vídeo com IA sem pacotes de créditos. Você conecta sua conta Runware e paga o preço real de cada geração, direto a ela.",
-  startTitle: "Comece em 3 passos",
+  startTitle: "Comece em 4 passos",
   steps: [
+    {
+      title: "Assine um plano",
+      text: "Escolha o Essencial ou o Completo, em Assinatura. Os valores estão logo abaixo.",
+    },
     {
       title: "Crie sua conta na Runware",
       text: "Cadastre-se em runware.ai e gere uma chave de API.",
@@ -81,8 +85,12 @@ export const helpPricingMessages = defineMessages(ptBR, {
     heroTitle: "Generate more, spend less.",
     heroText:
       "An AI image and video studio with no credit packs. You connect your Runware account and pay each generation's real price, straight to Runware.",
-    startTitle: "Get started in 3 steps",
+    startTitle: "Get started in 4 steps",
     steps: [
+      {
+        title: "Subscribe to a plan",
+        text: "Pick Essential or Complete under Subscription. Prices are listed below.",
+      },
       {
         title: "Create your Runware account",
         text: "Sign up at runware.ai and generate an API key.",
@@ -155,8 +163,12 @@ export const helpPricingMessages = defineMessages(ptBR, {
     heroTitle: "Genera más, gasta menos.",
     heroText:
       "Estudio de imagen y vídeo con IA sin paquetes de créditos. Conectas tu cuenta de Runware y pagas el precio real de cada generación, directamente a Runware.",
-    startTitle: "Empieza en 3 pasos",
+    startTitle: "Empieza en 4 pasos",
     steps: [
+      {
+        title: "Suscríbete a un plan",
+        text: "Elige Esencial o Completo en Suscripción. Los precios están más abajo.",
+      },
       {
         title: "Crea tu cuenta en Runware",
         text: "Regístrate en runware.ai y genera una clave de API.",

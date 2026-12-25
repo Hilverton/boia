@@ -20,6 +20,7 @@ import { NewProjectModal } from "@/components/NewProjectModal";
 import { PromptComposer } from "@/components/PromptComposer";
 import { RunwareConfigModal } from "@/components/RunwareConfigModal";
 import { ShareProjectModal } from "@/components/ShareProjectModal";
+import { cn } from "@/lib/utils";
 import { NavTab, Sidebar } from "@/components/Sidebar";
 import { SkillsView } from "@/components/SkillsView";
 import { useLocale, useMessages } from "@/i18n/client";
@@ -1237,7 +1238,7 @@ export function StudioApp() {
               activeTab === "help" ? "" : "pb-4 sm:pb-6 border-b border-[#3A3A3A]/80"
             }`}
           >
-            <div className="flex items-start gap-3 min-w-0 flex-1">
+            <div className="flex items-start gap-3 min-w-0 flex-auto">
               <button
                 type="button"
                 onClick={() => setMobileSidebarOpen(true)}
@@ -1281,7 +1282,12 @@ export function StudioApp() {
                       ? t.keyConnected
                       : t.connectRunware}
                   </span>
-                  <span className="font-mono text-[#3ECF8E] font-bold ml-1">
+                  <span
+                    className={cn(
+                      "font-mono font-bold ml-1",
+                      account.balance !== null && account.balance < 0 ? "text-amber-300" : "text-[#3ECF8E]",
+                    )}
+                  >
                     {account.state === "ready" && account.balance !== null
                       ? `${formatUsd(account.balance)} USD`
                       : account.state === "loading"

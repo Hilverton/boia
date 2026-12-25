@@ -62,7 +62,7 @@ export function HelpPricingView({ onOpenConfig }: HelpPricingViewProps) {
         <h2 id="help-start" className="text-base font-bold text-white">
           {t.startTitle}
         </h2>
-        <ol className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {t.steps.map((step, index) => (
             <li
               key={step.title}

@@ -161,6 +161,7 @@ test("canSubscribe: só sem assinatura para gerenciar, em plano à venda e que n
   assert.equal(canSubscribe(base, "completo"), true);
   assert.equal(canSubscribe({ ...base, plan: "essencial" }, "essencial"), false);
   assert.equal(canSubscribe({ ...base, plan: "essencial" }, "completo"), true);
+  assert.equal(canSubscribe({ ...base, plan: "completo" }, "essencial"), false);
   assert.equal(canSubscribe({ ...base, checkout: { essencial: false, completo: true } }, "essencial"), false);
   assert.equal(canSubscribe({ ...base, manage: true, plan: "essencial" }, "completo"), false);
   assert.equal(canSubscribe({ ...base, manage: true }, "essencial"), false);

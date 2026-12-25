@@ -25,6 +25,8 @@ test("USD display always uses two decimal places", () => {
   assert.equal(formatUsd(0.03), "$0.03");
   assert.equal(formatUsd(0.004), "$0.00");
   assert.equal(formatUsd(10), "$10.00");
+  assert.equal(formatUsd(-0.14), "-$0.14");
+  assert.equal(formatUsd(-0.001), "$0.00");
   assert.equal(formatUsdButton(0.6118), "$0.61");
   assert.equal(formatUsdButton(0.03), "$0.03");
 });
