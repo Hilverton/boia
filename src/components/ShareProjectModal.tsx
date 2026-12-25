@@ -6,6 +6,7 @@ import { X, UserPlus, Trash2, Users, Loader2 } from "lucide-react";
 
 import type { ProjectMember } from "@/types";
 import { cn } from "@/lib/utils";
+import { useBilling } from "@/components/billing/BillingProvider";
 import { useMessages } from "@/i18n/client";
 import { shareProjectMessages } from "@/i18n/messages/app-share-project";
 
@@ -32,6 +33,7 @@ function ShareProjectDialog({
   onClose,
 }: ShareProjectModalProps) {
   const t = useMessages(shareProjectMessages);
+  const reportBillingDenial = useBilling().reportDenial;
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [canManage, setCanManage] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -88,6 +90,7 @@ function ShareProjectDialog({
       });
       const data = (await response.json().catch(() => null)) as { error?: string } | null;
       if (!response.ok) {
+        reportBillingDenial(data);
         setError(data?.error ?? t.inviteError);
         return;
       }

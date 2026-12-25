@@ -2,10 +2,29 @@
 
 **Premissa a confirmar:** o usuário paga uma assinatura pelo acesso ao estúdio. A geração continua sendo cobrada na conta Runware dele (BYOK, sem créditos). Vender créditos exigiria outro plano.
 
-## Decisões suas
-- Planos e preços: mensal, anual ou ambos? Haverá trial?
-- O que fica bloqueado sem assinatura? Proposta: só gerar; galeria, projetos e downloads continuam abertos.
-- Usuários atuais ganham acesso gratuito? Membro de projeto compartilhado precisa assinar? Proposta: sim, para gerar.
+## Planos
+
+Apenas mensal, sem trial neste primeiro momento.
+
+| Plano | Preço | Skills | Projetos | Elementos | Compartilhamento |
+|---|---|---|---|---|---|
+| Essencial | R$ 20/mês | Não | Limitado (até 3) | Limitado (até 15) | Não |
+| Completo | R$ 50/mês | Sim (incl. skills próprias) | Ilimitado | Ilimitado | Sim |
+
+## Decisões (22/12/2026)
+- Sem assinatura ativa: gerar e criar ficam bloqueados; galeria, projetos e downloads continuam abertos.
+- Usuários atuais não ganham acesso gratuito.
+- Membro de projeto compartilhado precisa da própria assinatura para gerar; ver o projeto é livre.
+- Acima do limite do plano (ou downgrade): nada é apagado nem travado; só a criação é bloqueada.
+- Vínculo da compra: `sck` ou e-mail confirmado. O cadastro passa a exigir confirmação de e-mail (ligar no painel do Supabase).
+- Limite de projetos conta só os visíveis (não arquivados nem excluídos); desarquivar passa pelo limite.
+
+## Antes de ligar `BILLING_ENFORCEMENT=on`
+1. Aplicar `supabase/migrations/0014_billing.sql` e rodar `npm run test:rls`.
+2. Supabase: ligar "Confirm email", configurar SMTP próprio, incluir `<origem>/auth/confirm` nas Redirect URLs (sem curinga) e definir `SITE_URL`.
+3. Kiwify: criar produto, planos, API Key e webhook (`/api/webhooks/kiwify`, incluindo troca de plano); preencher as variáveis `KIWIFY_*` de `.env.example`.
+4. Capturar payloads reais e confirmar: `Subscription` no `order_approved`, `order_id` novo a cada cobrança (chave de idempotência), `subscription_id` no estorno, campos de cliente e `sck`.
+5. Compra real barata seguida de reembolso, numa URL pública.
 
 ## Fluxo
 1. O botão "Assinar" abre `pay.kiwify.com.br/<id>?email=…&name=…&sck=<userId>`.

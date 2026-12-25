@@ -2,11 +2,13 @@
 
 import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ZodError } from "zod";
 
 import { authActionMessages } from "@/i18n/messages/app-auth-actions";
 import { getLocale, getMessages } from "@/i18n/server";
+import { buildEmailRedirectTo } from "@/lib/auth-confirm";
 import { createClient } from "@/lib/supabase/server";
 import {
   createLoginSchema,
@@ -59,10 +61,13 @@ function isRateLimit(error: { status?: number; code?: string }): boolean {
   );
 }
 
+/** `emailSent` = conta criada e aguardando confirmação do e-mail (confirmação ligada no Supabase). */
+export type SignupState = AuthFormState & { emailSent?: true };
+
 export async function signup(
-  _prevState: AuthFormState,
+  _prevState: SignupState,
   formData: FormData
-): Promise<AuthFormState> {
+): Promise<SignupState> {
   const t = await getMessages(authActionMessages);
   const locale = await getLocale();
   const parsed = createSignupSchema(locale).safeParse({
@@ -77,11 +82,20 @@ export async function signup(
   }
 
   const { name, email, password } = parsed.data;
+  // Origem do e-mail de confirmação: SITE_URL (fora de produção, localhost também). Nunca vem
+  // de X-Forwarded-*. Sem origem confiável, fica sem emailRedirectTo e o Supabase usa a Site URL.
+  const requestHeaders = await headers();
+  const emailRedirectTo = buildEmailRedirectTo({
+    siteUrl: process.env.SITE_URL,
+    isProduction: process.env.NODE_ENV === "production",
+    host: requestHeaders.get("host"),
+  });
+
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    options: { data: { name } },
+    options: { data: { name }, ...(emailRedirectTo ? { emailRedirectTo } : {}) },
   });
 
   if (error) {
@@ -99,8 +113,9 @@ export async function signup(
     };
   }
 
+  // Sem sessão: a confirmação de e-mail está ligada. Não é erro; a tela pede para verificar o e-mail.
   if (!data.session) {
-    return { error: t.noSession, values };
+    return { emailSent: true };
   }
 
   redirect("/");
@@ -129,6 +144,9 @@ export async function login(
   });
 
   if (error) {
+    if (error.code === "email_not_confirmed") {
+      return { error: t.emailNotConfirmed, values };
+    }
     if (isServiceFailure(error)) {
       console.error("login: auth service failure", error.code, error.status);
       return { error: t.serviceError, values };

@@ -213,13 +213,15 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
     stranger = await createSessionUser(admin, "stranger");
     member = await createSessionUser(admin, "member");
 
-    // 2. A cria as proprias linhas (caminho permitido).
-    const { data: project, error: projectError } = await owner.client
+    // 2. O cenario cria as proprias linhas pelo caminho do app: service_role.
+    // Desde a 0014 o cliente de sessao nao insere em projects, project_members,
+    // elements nem skills (ver o teste "o dono nao insere em elements pelo cliente").
+    const { data: project, error: projectError } = await admin
       .from("projects")
       .insert({ name: "Projeto RLS", owner_id: owner.id, is_private: true })
       .select("id")
       .single();
-    assert.equal(projectError, null, `A nao pode criar projeto: ${projectError?.message}`);
+    assert.equal(projectError, null, `nao foi possivel criar o projeto do cenario: ${projectError?.message}`);
     projectId = project.id;
 
     // O elemento do cenario e criado pelo service_role: e o caminho que o
@@ -250,11 +252,9 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
     assert.equal(generationError, null, `A nao pode criar geracao: ${generationError?.message}`);
     generationId = generation.id;
 
-    // Skill de A. skills_select e direto (owner_id = auth.uid()), entao o
-    // INSERT com RETURNING via sessao funciona; ja skill_materials_select usa
-    // owns_skill (STABLE) e o RETURNING falharia com 42501, por isso o material
-    // e criado com service_role, como o app faz (mesma nota do elemento acima).
-    const { data: skill, error: skillError } = await owner.client
+    // Skill de A. Sem policy de INSERT para authenticated (0014): a skill e
+    // criada com service_role, como o app faz. O material tambem.
+    const { data: skill, error: skillError } = await admin
       .from("skills")
       .insert({
         owner_id: owner.id,
@@ -289,10 +289,10 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
       });
     assert.equal(uploadError, null, `nao foi possivel criar o objeto do cenario no bucket skills: ${uploadError?.message}`);
 
-    // Skill de B: skills_select e direto (owner_id = auth.uid()), entao B cria
-    // a propria com RETURNING. Necessaria para testar "mover material para a
-    // skill de B" e o trigger de caminho com uma skill alheia visivel a B.
-    const { data: strangerSkill, error: strangerSkillError } = await stranger.client
+    // Skill de B, criada com service_role (sem INSERT pelo cliente desde a
+    // 0014). Necessaria para testar "mover material para a skill de B" e o
+    // trigger de caminho com uma skill alheia visivel a B.
+    const { data: strangerSkill, error: strangerSkillError } = await admin
       .from("skills")
       .insert({ owner_id: stranger.id, name: "Skill do B", summary: "Resumo da skill de B" })
       .select("id")
@@ -300,8 +300,8 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
     assert.equal(strangerSkillError, null, `B nao pode criar a propria skill: ${strangerSkillError?.message}`);
     strangerSkillId = strangerSkill.id;
 
-    // 3. A convida C como membro do projeto (caminho permitido).
-    const { error: memberError } = await owner.client
+    // 3. A convida C como membro do projeto (caminho do app: service_role).
+    const { error: memberError } = await admin
       .from("project_members")
       .insert({ project_id: projectId, user_id: member.id, role: "member" });
     assert.equal(memberError, null, `A nao pode adicionar membro: ${memberError?.message}`);
@@ -352,15 +352,16 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
     );
   });
 
-  test("o dono insere em elements (sem RETURNING) e a policy de INSERT vale", async () => {
-    // elements_insert_owner: with check (owner_id = auth.uid()). Sem RETURNING o
-    // INSERT passa. Com .select() ele falha com 42501 porque a policy de SELECT
-    // usa can_see_element (STABLE): a funcao nao enxerga a linha recem-inserida
-    // no mesmo statement. Por isso o app cria elementos com service_role.
+  test("o dono nao insere em elements pelo cliente (0014: sem policy de INSERT)", async () => {
+    // Antes a policy elements_insert_owner deixava o dono inserir direto,
+    // contornando o limite de 15 elementos do Essencial. A 0014 removeu essa
+    // policy: o INSERT pelo cliente de sessao falha com 42501, com ou sem
+    // RETURNING. O app cria elementos com service_role (POST /api/elements).
     const { error } = await owner.client
       .from("elements")
       .insert({ owner_id: owner.id, name: "Elemento do dono", handle: "dono", trigger_tag: "dono" });
-    assert.equal(error, null, `INSERT do dono recusado: ${error?.message}`);
+    assert.ok(error, "o dono inseriu em elements pelo cliente");
+    assert.equal(error.code, "42501");
 
     const { data: returning, error: returningError } = await owner.client
       .from("elements")
@@ -370,10 +371,15 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
     assert.equal(returning, null);
     assert.equal(returningError?.code, "42501");
 
-    // Limpa so as linhas deste cenario: `handle` so e unico por dono
-    // (unique (owner_id, handle)), entao o filtro por owner_id evita
-    // apagar o elemento de outro usuario que use o mesmo handle.
-    await admin.from("elements").delete().eq("owner_id", owner.id).in("handle", ["dono", "donor"]);
+    // Nenhuma linha foi criada (confirmado com service_role). `handle` so e
+    // unico por dono (unique (owner_id, handle)): o filtro por owner_id nao
+    // toca o elemento de outro usuario.
+    const { data: rows } = await admin
+      .from("elements")
+      .select("id")
+      .eq("owner_id", owner.id)
+      .in("handle", ["dono", "donor"]);
+    assert.equal(rows?.length ?? 0, 0, "um INSERT recusado deixou linha no banco");
   });
 
   test("A consegue inserir em element_images (dono do elemento)", async () => {
@@ -481,23 +487,26 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
     assert.equal(element?.name, "Elemento RLS", "o elemento de A foi alterado por B");
   });
 
-  test("A nao consegue transferir a posse do projeto (WITH CHECK)", async () => {
-    // Aqui a policy morde com erro: o WITH CHECK de projects_update_owner
-    // exige owner_id = auth.uid(). O ator e A (o dono), que nao pode
-    // repassar o projeto para B.
-    const { error } = await owner.client.from("projects").update({ owner_id: stranger.id }).eq("id", projectId);
-    assert.ok(error, "A conseguiu transferir a posse do projeto para B");
-    assert.equal(error.code, "42501");
+  test("A nao consegue transferir a posse do projeto (0014: sem policy de UPDATE)", async () => {
+    // Antes, projects_update_owner (WITH CHECK owner_id = auth.uid()) recusava
+    // a transferencia com 42501. A 0014 removeu essa policy: sem policy de
+    // UPDATE, o cliente de sessao casa 0 linhas e nao recebe erro. Renomear e
+    // transferir projeto passam pelo servidor (service_role).
+    const { data: updated, error } = await owner.client
+      .from("projects")
+      .update({ owner_id: stranger.id })
+      .eq("id", projectId)
+      .select("id");
+    assert.equal(error, null, `UPDATE falhou com erro: ${error?.message}`);
+    assert.equal(updated?.length ?? 0, 0, "A afetou o projeto pelo cliente");
 
     const { data: project } = await admin.from("projects").select("owner_id").eq("id", projectId).single();
     assert.equal(project?.owner_id, owner.id, "a posse do projeto mudou");
   });
 
   test("B nao insere linhas em nome de A", async () => {
-    // INSERT SEM RETURNING: com .select() o PostgREST manda RETURNING e o
-    // Postgres aplica tambem a policy de SELECT a linha nova, o que faria o
-    // INSERT falhar 42501 mesmo com a policy de INSERT permissiva. Sem
-    // RETURNING, o que falha e a propria policy de INSERT (WITH CHECK).
+    // Sem policy de INSERT para authenticated em projects, elements e
+    // project_members (0014), o INSERT de B falha 42501 pela ausencia da policy.
     const { error: projectInsertError } = await stranger.client
       .from("projects")
       .insert({ name: "Projeto do B", owner_id: owner.id });
@@ -819,9 +828,8 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
   });
 
   test("B nao escreve em project_members (nao se auto-promove)", async () => {
-    // members_insert_by_owner_or_member (0004): so o dono (can_manage_project)
-    // ou um membro do projeto pode inserir. B nao e membro de A's projeto:
-    // nao pode se adicionar.
+    // Desde a 0014 nao ha policy de INSERT em project_members para authenticated:
+    // o convite passa pelo servidor. B nao pode se adicionar sozinho.
     const { error } = await stranger.client
       .from("project_members")
       .insert({ project_id: projectId, user_id: stranger.id, role: "member" });
@@ -837,9 +845,8 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
   });
 
   test("C nao se promove a owner nem insere linha de owner", async () => {
-    // members_insert_by_owner_or_member (0004): um membro so pode inserir com
-    // role = 'member' e user_id <> auth.uid(). C tentando criar uma linha
-    // de owner viola a policy.
+    // Sem policy de INSERT em project_members (0014), C nao cria linha de
+    // owner nem de outro membro pelo cliente.
     const { error: ownerRowError } = await member.client
       .from("project_members")
       .insert({ project_id: projectId, user_id: stranger.id, role: "owner" });
@@ -924,16 +931,15 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
       "so a linha do dono deveria restar no projeto",
     );
 
-    // C volta a ser membro para os testes seguintes. Quem re-convida e o
-    // DONO (A): members_insert_by_owner_or_member nao permite que C se
-    // re-adicione, porque depois de sair C ja nao e membro do projeto.
-    const { error: rejoinError } = await owner.client
+    // C volta a ser membro para os testes seguintes. O convite agora passa
+    // pelo servidor (service_role, POST /api/projects/[id]/share): o cliente
+    // de A ja nao insere em project_members (0014).
+    const { error: rejoinError } = await admin
       .from("project_members")
       .insert({ project_id: projectId, user_id: member.id, role: "member" });
-    assert.equal(rejoinError, null, `A nao pode re-convidar C: ${rejoinError?.message}`);
+    assert.equal(rejoinError, null, `nao foi possivel re-convidar C: ${rejoinError?.message}`);
 
-    // E o proprio C nao consegue se re-adicionar (policy: user_id <> auth.uid()
-    // e is_project_member(project_id), que ja e falso).
+    // E o proprio C nao consegue se re-adicionar: sem policy de INSERT, 42501.
     const { error: selfJoinError } = await member.client
       .from("project_members")
       .insert({ project_id: projectId, user_id: member.id, role: "member" });
@@ -1326,8 +1332,8 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
   });
 
   test("B nao consegue inserir material na skill de A", async () => {
-    // INSERT sem RETURNING: o que falha e a propria policy de INSERT
-    // (with check owns_skill(skill_id)), nao a de SELECT.
+    // A policy de INSERT de skill_materials (with check owns_skill(skill_id))
+    // continua valendo: B nao insere material na skill de A.
     const { error } = await stranger.client.from("skill_materials").insert({
       skill_id: skillId,
       label: "Forged",
@@ -1581,5 +1587,92 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
       .eq("id", elementId);
     assert.equal(elementError, null);
     assert.equal(elements?.length, 0, "C ainda ve o elemento de A depois de sair");
+  });
+
+  test("subscriptions (0014): A le so a propria linha; B e anon nao leem; cliente nao escreve", async () => {
+    const subscriptionKey = `rls-test-sub-${owner.id}`;
+    const { error: seedError } = await admin.from("subscriptions").insert({
+      subscription_key: subscriptionKey,
+      user_id: owner.id,
+      plan: "essencial",
+      status: "active",
+      access_until: "2099-01-01T00:00:00.000Z",
+    });
+    assert.equal(seedError, null, `nao foi possivel criar a assinatura do cenario: ${seedError?.message}`);
+
+    try {
+      const { data: own, error: ownError } = await owner.client
+        .from("subscriptions")
+        .select("subscription_key")
+        .eq("subscription_key", subscriptionKey);
+      assert.equal(ownError, null, `A nao pode ler a propria assinatura: ${ownError?.message}`);
+      assert.equal(own?.length, 1, "A nao le a propria assinatura");
+
+      const { data: other, error: otherError } = await stranger.client
+        .from("subscriptions")
+        .select("subscription_key")
+        .eq("subscription_key", subscriptionKey);
+      assert.equal(otherError, null);
+      assert.equal(other?.length ?? 0, 0, "B leu a assinatura de A");
+
+      const { data: anonRows, error: anonError } = await anon
+        .from("subscriptions")
+        .select("subscription_key")
+        .eq("subscription_key", subscriptionKey);
+      assert.ok(
+        anonError ? anonError.code === "42501" : (anonRows?.length ?? 0) === 0,
+        "anon leu a assinatura",
+      );
+
+      // Sem grant de escrita para authenticated: a escrita falha com 42501.
+      const { error: updateError } = await owner.client
+        .from("subscriptions")
+        .update({ status: "canceled" })
+        .eq("subscription_key", subscriptionKey);
+      assert.equal(updateError?.code, "42501", "A alterou a propria assinatura pelo cliente");
+
+      const { error: insertError } = await owner.client
+        .from("subscriptions")
+        .insert({ subscription_key: `${subscriptionKey}-forjada`, status: "active", user_id: owner.id });
+      assert.equal(insertError?.code, "42501", "A inseriu assinatura pelo cliente");
+
+      const { data: still } = await admin
+        .from("subscriptions")
+        .select("status")
+        .eq("subscription_key", subscriptionKey)
+        .single();
+      assert.equal(still?.status, "active", "a assinatura de A foi alterada");
+    } finally {
+      await admin.from("subscriptions").delete().eq("subscription_key", subscriptionKey);
+    }
+  });
+
+  test("billing_events (0014): nenhum cliente le nem escreve", async () => {
+    const eventKey = `rls-test-evt-${owner.id}`;
+    const { error: seedError } = await admin
+      .from("billing_events")
+      .insert({ event_key: eventKey, event_type: "order_approved" });
+    assert.equal(seedError, null, `nao foi possivel criar o evento do cenario: ${seedError?.message}`);
+
+    try {
+      const clients = [owner.client, stranger.client, anon] as const;
+      for (const client of clients) {
+        const { data, error } = await client
+          .from("billing_events")
+          .select("event_key")
+          .eq("event_key", eventKey);
+        assert.ok(
+          error ? error.code === "42501" : (data?.length ?? 0) === 0,
+          "um cliente leu billing_events",
+        );
+      }
+
+      const { error: insertError } = await owner.client
+        .from("billing_events")
+        .insert({ event_key: `${eventKey}-forjado`, event_type: "order_approved" });
+      assert.equal(insertError?.code, "42501", "A inseriu evento de cobranca pelo cliente");
+    } finally {
+      await admin.from("billing_events").delete().eq("event_key", eventKey);
+    }
   });
 });

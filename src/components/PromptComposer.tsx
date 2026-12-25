@@ -101,6 +101,8 @@ import {
   shouldAttachMaterials,
   shouldConsumeSkill,
 } from "@/lib/skill-apply";
+import { useBilling } from "@/components/billing/BillingProvider";
+import { billingDenialCode, billingErrorText } from "@/components/billing/billing-state";
 import { SkillPickerMenu } from "@/components/SkillPickerMenu";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
@@ -534,6 +536,7 @@ export function PromptComposer({
   floatingOffsetClass,
 }: PromptComposerProps) {
   const t = useMessages(composerMessages);
+  const reportBillingDenial = useBilling().reportDenial;
   const locale = useLocale();
   const [mounted, setMounted] = useState(false);
   const [prompt, setPrompt] = useState("");
@@ -603,6 +606,8 @@ export function PromptComposer({
   const [skillsLoading, setSkillsLoading] = useState(false);
   const [skillsError, setSkillsError] = useState<string | null>(null);
   const skillsCacheRef = useRef<{ items: Skill[]; loadedAt: number } | null>(null);
+  // O modal de planos abre no primeiro 402 de /api/skills desta página; depois só a mensagem inline (N3).
+  const billingDenialReportedRef = useRef(false);
   const skillsRequestRef = useRef(0);
   // The applied skill is the one shown in the undo chip.
   const [appliedSkill, setAppliedSkill] = useState<Skill | null>(null);
@@ -700,7 +705,17 @@ export function PromptComposer({
     setSkillsError(null);
     try {
       const response = await fetch("/api/skills", { cache: "no-store" });
-      if (!response.ok) throw new Error("skills request failed");
+      if (!response.ok) {
+        // A 402 (plano) carries its message and opens the plans modal; other failures keep the generic text.
+        const data: unknown = await response.json().catch(() => null);
+        if (requestId !== skillsRequestRef.current) return;
+        if (billingDenialCode(data) !== null && !billingDenialReportedRef.current) {
+          billingDenialReportedRef.current = true;
+          reportBillingDenial(data);
+        }
+        setSkillsError(billingErrorText(data, t.skillsLoadFailed));
+        return;
+      }
       const payload = (await response.json()) as { skills?: Skill[] };
       const items = Array.isArray(payload.skills) ? payload.skills : [];
       if (requestId !== skillsRequestRef.current) return;
@@ -712,7 +727,7 @@ export function PromptComposer({
     } finally {
       if (requestId === skillsRequestRef.current) setSkillsLoading(false);
     }
-  }, [t]);
+  }, [t, reportBillingDenial]);
 
   /** Reuses the in-memory cache until it is 60 s old, then reloads on open. */
   const ensureSkillsLoaded = useCallback(

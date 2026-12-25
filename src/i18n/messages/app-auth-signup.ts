@@ -16,6 +16,8 @@ const ptBR = {
   submitting: "Criando conta…",
   hasAccount: "Já tem conta?",
   signIn: "Entrar",
+  checkEmailTitle: "Verifique seu e-mail",
+  checkEmailBody: "Enviamos um link de confirmação para o endereço informado. Abra o link para ativar sua conta e depois entre.",
 };
 
 export const authSignupMessages = defineMessages(ptBR, {
@@ -35,6 +37,8 @@ export const authSignupMessages = defineMessages(ptBR, {
     submitting: "Creating account…",
     hasAccount: "Already have an account?",
     signIn: "Sign in",
+    checkEmailTitle: "Check your email",
+    checkEmailBody: "We sent a confirmation link to the address you entered. Open it to activate your account, then sign in.",
   },
   "es-ES": {
     pageTitle: "Crear cuenta · Palette Studio",
@@ -52,5 +56,7 @@ export const authSignupMessages = defineMessages(ptBR, {
     submitting: "Creando cuenta…",
     hasAccount: "¿Ya tienes cuenta?",
     signIn: "Iniciar sesión",
+    checkEmailTitle: "Revisa tu correo",
+    checkEmailBody: "Enviamos un enlace de confirmación a la dirección que indicaste. Ábrelo para activar tu cuenta y luego inicia sesión.",
   },
 });

@@ -6,7 +6,7 @@ const ptBR = {
   rateLimit: "Muitas tentativas. Aguarde alguns minutos e tente de novo.",
   serviceError: "Serviço indisponível no momento. Tente novamente em instantes.",
   passwordWeak: "A senha deve ter no mínimo 8 caracteres, com letra, número e caractere especial.",
-  noSession: "Conta criada, mas não foi possível iniciar a sessão. Entre pela tela de login.",
+  emailNotConfirmed: "Confirme seu e-mail pelo link que enviamos antes de entrar.",
   profileCurrentPasswordRequired: "Informe a senha atual para alterar e-mail ou senha.",
   profileCurrentPasswordWrong: "Senha atual incorreta.",
   profileError: "Não foi possível atualizar o perfil. Tente novamente.",
@@ -26,7 +26,7 @@ export const authActionMessages = defineMessages(ptBR, {
     serviceError: "Service unavailable right now. Try again in a moment.",
     passwordWeak:
       "The password must have at least 8 characters, with a letter, a number and a special character.",
-    noSession: "Account created, but we couldn't start your session. Sign in from the login screen.",
+    emailNotConfirmed: "Confirm your email using the link we sent before signing in.",
     profileCurrentPasswordRequired: "Enter your current password to change your email or password.",
     profileCurrentPasswordWrong: "Current password is incorrect.",
     profileError: "Couldn't update your profile. Try again.",
@@ -44,8 +44,7 @@ export const authActionMessages = defineMessages(ptBR, {
     serviceError: "Servicio no disponible en este momento. Inténtalo de nuevo en unos instantes.",
     passwordWeak:
       "La contraseña debe tener al menos 8 caracteres, con una letra, un número y un carácter especial.",
-    noSession:
-      "Cuenta creada, pero no se pudo iniciar la sesión. Inicia sesión desde la pantalla de acceso.",
+    emailNotConfirmed: "Confirma tu correo con el enlace que te enviamos antes de iniciar sesión.",
     profileCurrentPasswordRequired:
       "Escribe tu contraseña actual para cambiar el correo o la contraseña.",
     profileCurrentPasswordWrong: "La contraseña actual es incorrecta.",

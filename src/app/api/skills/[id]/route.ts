@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import * as z from "zod";
 
-import { requireUser } from "@/lib/dal";
+import { requireAccess, requireUser } from "@/lib/dal";
 import {
   parseDataUrl,
   prepareImages,
@@ -53,6 +53,8 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/skills/[id]
   const t = await getMessages(apiSkillsMessages);
   const user = await requireUser();
   if (!user) return jsonError(t.notAuthenticated, 401);
+  const denied = await requireAccess("skill_read");
+  if (denied) return denied;
 
   const { id } = await ctx.params;
   if (!z.uuid().safeParse(id).success) return jsonError(t.invalidSkill, 400);
@@ -93,6 +95,8 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/skills/[id
   const locale = await getLocale();
   const user = await requireUser();
   if (!user) return jsonError(t.notAuthenticated, 401);
+  const denied = await requireAccess("skill_write");
+  if (denied) return denied;
 
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
     return jsonError(t.invalidSkillData, 415);
