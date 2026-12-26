@@ -153,10 +153,6 @@ const copy = {
         question: "As gerações estão incluídas na assinatura?",
         answer: "Não. Cada geração é cobrada à parte pela Runware, do saldo da sua conta.",
       },
-      {
-        question: "Onde fica minha chave?",
-        answer: "No Supabase Vault.",
-      },
     ],
   },
   closing: {

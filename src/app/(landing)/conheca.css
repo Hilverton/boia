@@ -3,7 +3,7 @@
 
 /* Tokens do tema (prefixo cn-). O verde e o texto sobre ele vêm de globals.css. */
 :root {
-  --cn-bg: color-mix(in oklab, var(--accent-ember), black 55%);
+  --cn-bg: oklch(12.5% 0.027 290);
   --cn-surface: color-mix(in oklab, var(--accent-ember), black 45%);
   --cn-panel: color-mix(in oklab, var(--accent-ember), black 30%);
   --cn-text: oklch(97% 0.008 160);

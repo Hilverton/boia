@@ -232,7 +232,7 @@ export function Sidebar({
       )}
     <aside
       className={cn(
-        "fixed left-0 top-0 bottom-0 z-40 flex flex-col border-r border-[#3A3A3A] bg-[#242424]/95 backdrop-blur-md transition-all duration-300",
+        "fixed left-0 top-0 bottom-0 z-40 flex flex-col border-r border-[#3A3A3A] bg-[var(--bg)]/95 backdrop-blur-md transition-all duration-300",
         mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0",
         effectiveCollapsed ? "w-64 md:w-18" : "w-64"
       )}

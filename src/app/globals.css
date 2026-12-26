@@ -112,9 +112,9 @@ body {
   background: var(--bx-hover);
 }
 
-/* Fundo verde escuro, o mesmo da landing. A classe cobre os componentes que fixam o hexadecimal antigo. */
+/* Fundo roxo (tema base), aplicado em toda a aplicação. A classe cobre os componentes que fixam o hexadecimal antigo. */
 :root {
-  --bg: color-mix(in oklab, var(--accent-ember), black 55%);
+  --bg: oklch(12.5% 0.027 290);
 }
 .bg-\[\#1C1C1C\] {
   background-color: var(--bg);
