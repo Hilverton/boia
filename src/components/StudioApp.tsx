@@ -1225,7 +1225,7 @@ export function StudioApp() {
                         : t.unavailable}
                 </span>
               </button>
-              <LocaleSwitcher className="w-36" />
+              <LocaleSwitcher />
             </div>
           </div>
         )}
@@ -1299,7 +1299,7 @@ export function StudioApp() {
                   </span>
                 </button>
               )}
-              <LocaleSwitcher className="w-36" />
+              <LocaleSwitcher />
             </div>
           </header>
         )}
