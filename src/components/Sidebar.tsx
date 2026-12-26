@@ -157,11 +157,12 @@ export function Sidebar({
       : balanceState === "no-key" || balanceState === "invalid"
         ? t.connectKey
         : t.unavailable;
+  const isNegative = hasBalance && balance < 0;
   const balanceTooltip = hasBalance ? t.balanceTooltip(formatUsd(balance)) : balanceLabel;
 
   const handleCopyLink = (projectId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    const url = `${window.location.origin}/p/${projectId}`;
+    const url = `${window.location.origin}${projectPath(projectId)}`;
     navigator.clipboard.writeText(url);
     setCopiedId(projectId);
     setTimeout(() => {
@@ -231,7 +232,7 @@ export function Sidebar({
       )}
     <aside
       className={cn(
-        "fixed left-0 top-0 bottom-0 z-40 flex flex-col border-r border-[#3A3A3A] bg-[#242424]/95 backdrop-blur-md transition-all duration-300",
+        "fixed left-0 top-0 bottom-0 z-40 flex flex-col border-r border-[#3A3A3A] bg-[var(--bg)]/95 backdrop-blur-md transition-all duration-300",
         mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0",
         effectiveCollapsed ? "w-64 md:w-18" : "w-64"
       )}
@@ -595,7 +596,9 @@ export function Sidebar({
               <span>{t.runwareBalance}</span>
               <span
                 className={
-                  balanceState === "ready"
+                  isNegative
+                    ? "flex h-2 w-2 rounded-full bg-amber-400"
+                    : balanceState === "ready"
                     ? "flex h-2 w-2 rounded-full bg-[#3ECF8E] animate-pulse"
                     : balanceState === "no-key" || balanceState === "invalid"
                       ? "flex h-2 w-2 rounded-full bg-[#3ECF8E]"
@@ -621,8 +624,8 @@ export function Sidebar({
                 {t.manageBalance}
               </button>
             </div>
-            <p className="text-[10px] text-[#666666] mt-1.5">
-              {t.balanceCostNote}
+            <p className={`text-[10px] mt-1.5 ${isNegative ? "text-amber-300" : "text-[#666666]"}`}>
+              {isNegative ? t.balanceNegative : t.balanceCostNote}
             </p>
           </div>
         ) : (

@@ -14,7 +14,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { useBilling } from "@/components/billing/BillingProvider";
 import { useMessages } from "@/i18n/client";
+import { billingMessages } from "@/i18n/messages/app-billing";
 import { helpPricingMessages } from "@/i18n/messages/app-help-pricing";
 
 // Icons are keyed by the feature id, which is the same in every locale.
@@ -31,6 +33,13 @@ interface HelpPricingViewProps {
 
 export function HelpPricingView({ onOpenConfig }: HelpPricingViewProps) {
   const t = useMessages(helpPricingMessages);
+  // Nomes, preços e recursos vêm do mesmo texto que a tela de assinatura usa.
+  const billing = useMessages(billingMessages);
+  const { openPlans } = useBilling();
+  const plans = [
+    { key: "essencial", features: billing.essencialFeatures },
+    { key: "completo", features: billing.completoFeatures },
+  ] as const;
 
   return (
     <div className="max-w-4xl mx-auto space-y-12 pb-36">
@@ -53,7 +62,7 @@ export function HelpPricingView({ onOpenConfig }: HelpPricingViewProps) {
         <h2 id="help-start" className="text-base font-bold text-white">
           {t.startTitle}
         </h2>
-        <ol className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {t.steps.map((step, index) => (
             <li
               key={step.title}
@@ -67,6 +76,38 @@ export function HelpPricingView({ onOpenConfig }: HelpPricingViewProps) {
             </li>
           ))}
         </ol>
+      </section>
+
+      {/* Subscription plans */}
+      <section aria-labelledby="help-plans" className="space-y-4">
+        <div className="space-y-1">
+          <h2 id="help-plans" className="text-base font-bold text-white">
+            {t.plansTitle}
+          </h2>
+          <p className="text-xs text-[#8F8F8F] leading-relaxed">{t.plansText}</p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {plans.map(({ key, features }) => (
+            <div key={key} className="rounded-2xl border border-[#3A3A3A] bg-[#242424] p-5 space-y-3">
+              <h3 className="font-bold text-sm text-white">{billing.planNames[key]}</h3>
+              <p className="text-2xl font-extrabold tabular-nums text-[#3ECF8E]">
+                {billing.prices[key]}
+              </p>
+              <ul className="space-y-1 text-xs text-[#8F8F8F]">
+                {features.map((feature) => (
+                  <li key={feature}>{feature}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={openPlans}
+          className="rounded-xl border border-[#4A4A4A] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#2E2E2E]"
+        >
+          {t.plansAction}
+        </button>
       </section>
 
       {/* Providers: WaveSpeed is announced only, nothing to click yet */}

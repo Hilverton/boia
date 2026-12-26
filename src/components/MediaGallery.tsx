@@ -311,6 +311,7 @@ export function MediaGallery({
                       <div className="flex items-center gap-1.5">
                         <Tooltip content={t.copyPrompt}>
                           <button
+                            aria-label={t.copyPrompt}
                             onClick={(e) => handleCopy(e, item)}
                             className="p-1.5 rounded-lg bg-white/10 hover:bg-[#3ECF8E] text-white hover:text-[#1C1C1C] transition-colors cursor-pointer"
                           >
@@ -324,6 +325,8 @@ export function MediaGallery({
 
                         <Tooltip content={t.favorite}>
                           <button
+                            aria-label={t.favorite}
+                            aria-pressed={item.isFavorite}
                             onClick={(e) => {
                               e.stopPropagation();
                               onToggleFavorite(item.id);
@@ -344,6 +347,7 @@ export function MediaGallery({
 
                         <Tooltip content={downloadingId === item.id ? t.downloading : t.download}>
                           <button
+                            aria-label={downloadingId === item.id ? t.downloading : t.download}
                             onClick={(e) => void handleDownload(e, item)}
                             disabled={downloadingId === item.id}
                             className="p-1.5 rounded-lg bg-white/10 hover:bg-[#3ECF8E] text-white hover:text-[#1C1C1C] transition-colors cursor-pointer disabled:opacity-50 disabled:pointer-events-none"

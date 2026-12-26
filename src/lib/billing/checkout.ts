@@ -15,9 +15,9 @@ export type CheckoutInput = {
   origin: string;
 };
 
-/** URL de retorno do checkout e do portal: a raiz do site. */
+/** URL de retorno do checkout e do portal: a home da aplicação (/app). */
 export function returnUrl(origin: string): string {
-  return `${origin}/`;
+  return `${origin}/app`;
 }
 
 export function buildCheckoutParams(input: CheckoutInput): Stripe.Checkout.SessionCreateParams {

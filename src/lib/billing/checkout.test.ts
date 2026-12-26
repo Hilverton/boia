@@ -20,9 +20,9 @@ test("checkout: assinatura, só cartão, uma linha de preço, id do usuário nos
 
 test("checkout: URLs de retorno saem da origem de SITE_URL", () => {
   const params = buildCheckoutParams({ ...BASE, customerId: "cus_1" });
-  assert.equal(params.success_url, `${ORIGIN}/`);
-  assert.equal(params.cancel_url, `${ORIGIN}/`);
-  assert.equal(returnUrl(ORIGIN), `${ORIGIN}/`);
+  assert.equal(params.success_url, `${ORIGIN}/app`);
+  assert.equal(params.cancel_url, `${ORIGIN}/app`);
+  assert.equal(returnUrl(ORIGIN), `${ORIGIN}/app`);
 });
 
 test("checkout: sempre leva o cliente resolvido e nunca customer_email", () => {

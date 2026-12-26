@@ -1,0 +1,764 @@
+/* Hallmark v2.0.0 · genre: atmospheric · theme: Lumen (by request, lumen: night) · redesign: full · brand: logo + app green · hero: head over the composer well · imagery: product art and one studio screenshot */
+/* critique: the composer is the picture; hairlines contain; green only on actions and the path. Head and text keep the written case. */
+
+/* Tokens do tema (prefixo cn-). O verde e o texto sobre ele vêm de globals.css. */
+:root {
+  --cn-bg: oklch(12.5% 0.027 290);
+  --cn-surface: color-mix(in oklab, var(--accent-ember), black 45%);
+  --cn-panel: color-mix(in oklab, var(--accent-ember), black 30%);
+  --cn-text: oklch(97% 0.008 160);
+  --cn-text2: oklch(92% 0.015 160);
+  --cn-muted: oklch(84% 0.025 160);
+  --cn-line: oklch(97% 0.008 160 / 0.16);
+  --cn-line-strong: oklch(97% 0.008 160 / 0.34);
+  --cn-blueprint: oklch(97% 0.008 160 / 0.06);
+  --cn-veil: color-mix(in oklab, var(--accent-ember) 45%, transparent);
+}
+
+.conheca {
+  --cn-accent: var(--accent);
+  --cn-accent-hover: var(--accent2);
+  --cn-accent-ink: var(--accent-ink);
+
+  --cn-font-display: var(--font-cn-display), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --cn-font-text: var(--font-cn-text), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --cn-s1: 0.25rem;
+  --cn-s2: 0.5rem;
+  --cn-s3: 0.75rem;
+  --cn-s4: 1rem;
+  --cn-s5: 1.5rem;
+  --cn-s6: 2rem;
+  --cn-s7: 3rem;
+  --cn-s8: 4rem;
+  --cn-s9: 7rem;
+
+  --cn-t-small: 0.875rem;
+  --cn-t-body: 1rem;
+  --cn-t-lead: clamp(1.125rem, 1.6vw, 1.3rem);
+  --cn-t-h3: 1.25rem;
+  --cn-t-h2: clamp(2rem, 3.6vw, 3rem);
+  --cn-t-h1: clamp(2.5rem, 4.6vw, 3.75rem);
+
+  --cn-hairline: 1px;
+  --cn-ring: 2px;
+  --cn-radius: 10px;
+  --cn-pill: 999px;
+  --cn-max: 1200px;
+  --cn-measure: 58ch;
+  --cn-gutter: clamp(1.25rem, 4vw, 3rem);
+  --cn-grid: 48px;
+  --cn-ratio-shot: 16 / 9;
+
+  background-color: var(--cn-bg);
+  color: var(--cn-text);
+  font-family: var(--cn-font-text);
+  font-size: var(--cn-t-body);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+  min-height: 100dvh;
+  overflow-x: clip;
+}
+
+html:has(.conheca),
+body:has(.conheca) {
+  overflow-x: clip;
+}
+
+.conheca *,
+.conheca *::before,
+.conheca *::after {
+  box-sizing: border-box;
+}
+
+.conheca :focus-visible {
+  outline: var(--cn-ring) solid var(--cn-accent);
+  outline-offset: var(--cn-s1);
+}
+
+.conheca img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.conheca h1,
+.conheca h2,
+.conheca h3,
+.conheca dt,
+.conheca summary {
+  font-family: var(--cn-font-display);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--cn-text);
+  margin: 0;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+.conheca h1 {
+  font-size: var(--cn-t-h1);
+  line-height: 0.96;
+}
+
+.conheca .cn-h2,
+.conheca .cn-statement {
+  font-size: var(--cn-t-h2);
+  line-height: 1;
+}
+
+.conheca .cn-h3,
+.conheca dt {
+  font-size: var(--cn-t-h3);
+  line-height: 1.15;
+}
+
+.conheca p {
+  margin: 0;
+}
+
+.conheca dl,
+.conheca dd {
+  margin: 0;
+}
+
+.conheca dd,
+.conheca .cn-body {
+  color: var(--cn-muted);
+  max-width: var(--cn-measure);
+}
+
+.conheca dd {
+  margin-top: var(--cn-s2);
+}
+
+.conheca .cn-statement + .cn-body {
+  margin-top: var(--cn-s5);
+}
+
+.conheca .cn-lead {
+  font-size: var(--cn-t-lead);
+  color: var(--cn-text2);
+  max-width: 36ch;
+}
+
+.conheca .cn-small {
+  font-size: var(--cn-t-small);
+  color: var(--cn-muted);
+}
+
+.conheca .cn-container {
+  max-width: var(--cn-max);
+  margin-inline: auto;
+  padding-inline: var(--cn-gutter);
+  width: 100%;
+}
+
+.conheca .cn-section {
+  padding-block: var(--cn-s9);
+}
+
+.conheca .cn-band {
+  background-color: var(--cn-surface);
+  color: var(--cn-text);
+}
+
+/* Menu em pílula */
+.conheca .cn-header {
+  padding: var(--cn-s4) var(--cn-gutter) 0;
+}
+
+.conheca .cn-header-row,
+.conheca .cn-footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cn-s4);
+}
+
+.conheca .cn-header-row {
+  max-width: calc(var(--cn-max) - 2 * var(--cn-gutter));
+  padding: var(--cn-s2) var(--cn-s2) var(--cn-s2) var(--cn-s5);
+  background-color: var(--cn-veil);
+  border: var(--cn-hairline) solid var(--cn-line);
+  border-radius: var(--cn-pill);
+}
+
+.conheca .cn-brand {
+  display: inline-flex;
+  border-radius: var(--cn-radius);
+}
+
+.conheca .cn-brand img {
+  height: 1.75rem;
+  width: auto;
+}
+
+.conheca .cn-nav,
+.conheca .cn-header-actions,
+.conheca .cn-footer-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cn-s5);
+}
+
+.conheca .cn-header-actions {
+  gap: var(--cn-s2);
+}
+
+.conheca .cn-nav-link {
+  color: var(--cn-muted);
+  font-size: var(--cn-t-small);
+  text-decoration: none;
+  padding-block: var(--cn-s2);
+  border-radius: var(--cn-radius);
+}
+
+.conheca .cn-nav-link:hover {
+  color: var(--cn-text);
+}
+
+.conheca .cn-link {
+  color: var(--cn-text);
+  text-decoration: underline;
+  text-decoration-color: var(--cn-line-strong);
+  text-underline-offset: var(--cn-s1);
+  border-radius: var(--cn-radius);
+}
+
+.conheca .cn-link:hover {
+  text-decoration-color: var(--cn-accent);
+}
+
+/* Botões: pílula cheia e pílula de linha */
+.conheca .cn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cn-s3);
+  margin-top: var(--cn-s5);
+}
+
+.conheca .cn-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.875rem;
+  padding: var(--cn-s3) var(--cn-s5);
+  border-radius: var(--cn-pill);
+  border: var(--cn-hairline) solid transparent;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.conheca .cn-header-actions .cn-button {
+  min-height: 2.5rem;
+  padding: var(--cn-s2) var(--cn-s4);
+  font-size: var(--cn-t-small);
+}
+
+.conheca .cn-button-primary,
+.conheca .cn-button-ink {
+  background-color: var(--cn-accent);
+  color: var(--cn-accent-ink);
+}
+
+.conheca .cn-button-primary:hover,
+.conheca .cn-button-ink:hover {
+  background-color: var(--cn-accent-hover);
+}
+
+.conheca .cn-button-secondary,
+.conheca .cn-button-onaccent {
+  color: var(--cn-text);
+  border-color: var(--cn-line-strong);
+}
+
+.conheca .cn-button-secondary:hover,
+.conheca .cn-button-onaccent:hover {
+  background-color: var(--cn-panel);
+}
+
+/* Herói: título em cima, a superfície do composer embaixo */
+.conheca .cn-hero {
+  max-width: var(--cn-max);
+  margin-inline: auto;
+  padding: var(--cn-s7) var(--cn-gutter) var(--cn-s6);
+}
+
+.conheca .cn-hero-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  column-gap: var(--cn-s7);
+  align-items: end;
+}
+
+.conheca .cn-hero-copy h1 {
+  grid-row: span 2;
+  max-width: 16ch;
+}
+
+.conheca .cn-hero-copy .cn-lead {
+  align-self: end;
+}
+
+.conheca .cn-hero-copy .cn-actions {
+  align-self: start;
+  margin-top: var(--cn-s5);
+}
+
+.conheca .cn-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  grid-template-areas:
+    "console art"
+    "note art";
+  grid-template-rows: 1fr auto;
+  margin-top: var(--cn-s7);
+  background-color: var(--cn-surface);
+  border: var(--cn-hairline) solid var(--cn-line);
+  border-radius: var(--cn-radius);
+  overflow: clip;
+}
+
+.conheca .cn-stage-art {
+  grid-area: art;
+  margin: 0;
+  min-width: 0;
+  padding: var(--cn-s6);
+  border-left: var(--cn-hairline) solid var(--cn-line);
+  background-color: var(--cn-bg);
+  background-image:
+    linear-gradient(var(--cn-blueprint) var(--cn-hairline), transparent var(--cn-hairline)),
+    linear-gradient(90deg, var(--cn-blueprint) var(--cn-hairline), transparent var(--cn-hairline));
+  background-size: var(--cn-grid) var(--cn-grid);
+}
+
+.conheca .cn-stage-art img {
+  width: 100%;
+  aspect-ratio: var(--cn-ratio-shot);
+  object-fit: cover;
+  border-radius: var(--cn-radius);
+}
+
+.conheca .cn-console {
+  grid-area: console;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--cn-s6);
+  padding: var(--cn-s6);
+  min-width: 0;
+}
+
+.conheca .cn-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--cn-s2);
+  font-size: var(--cn-t-lead);
+  min-width: 0;
+}
+
+.conheca .cn-prompt-end {
+  white-space: nowrap;
+}
+
+.conheca .cn-prompt-empty {
+  color: var(--cn-muted);
+}
+
+.conheca .cn-token {
+  color: var(--cn-accent);
+}
+
+.conheca .cn-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cn-s2);
+}
+
+.conheca .cn-chip {
+  min-height: 2.75rem;
+  padding: var(--cn-s2) var(--cn-s4);
+  border-radius: var(--cn-pill);
+  border: var(--cn-hairline) solid var(--cn-line-strong);
+  background-color: transparent;
+  color: var(--cn-text);
+  font-family: var(--cn-font-text);
+  font-size: var(--cn-t-small);
+  cursor: pointer;
+}
+
+.conheca .cn-chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.conheca .cn-chip:hover {
+  background-color: var(--cn-panel);
+}
+
+.conheca .cn-chip[aria-pressed="true"] {
+  border-color: var(--cn-accent);
+  color: var(--cn-accent);
+}
+
+.conheca .cn-stage-note {
+  grid-area: note;
+  padding: var(--cn-s4) var(--cn-s6);
+  border-top: var(--cn-hairline) solid var(--cn-line);
+  font-size: var(--cn-t-small);
+  color: var(--cn-muted);
+}
+
+/* Problema: título à esquerda, linhas à direita */
+.conheca section[aria-labelledby="cn-pain"] .cn-container {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 6fr);
+  gap: var(--cn-s7);
+  align-items: start;
+}
+
+.conheca .cn-lines > div,
+.conheca .cn-stack > div {
+  padding-block: var(--cn-s5);
+  border-top: var(--cn-hairline) solid var(--cn-line);
+}
+
+.conheca .cn-lines > div:last-child {
+  border-bottom: var(--cn-hairline) solid var(--cn-line);
+}
+
+/* Elementos: a tela real e quatro colunas */
+.conheca .cn-shot {
+  display: block;
+  margin-top: var(--cn-s7);
+  border: var(--cn-hairline) solid var(--cn-line-strong);
+  border-radius: var(--cn-radius);
+  overflow: hidden;
+}
+
+.conheca .cn-shot img {
+  width: 100%;
+}
+
+.conheca .cn-features-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--cn-s6);
+  margin-top: var(--cn-s6);
+}
+
+/* Passos: um percurso ligado por uma linha verde */
+.conheca .cn-how-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cn-s5);
+}
+
+.conheca .cn-how-head .cn-actions {
+  margin-top: 0;
+}
+
+.conheca .cn-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: var(--cn-s8) 0 0;
+  padding: 0;
+  list-style: decimal inside;
+}
+
+.conheca .cn-steps li {
+  border-top: var(--cn-hairline) solid var(--cn-accent);
+  padding: var(--cn-s5) var(--cn-s5) 0 0;
+  min-width: 0;
+}
+
+.conheca .cn-steps li::marker {
+  font-size: var(--cn-t-small);
+  color: var(--cn-accent);
+}
+
+.conheca .cn-steps h3 {
+  margin-top: var(--cn-s3);
+}
+
+.conheca .cn-steps p {
+  margin-top: var(--cn-s2);
+}
+
+/* Planos: tabela de preço em linhas */
+.conheca .cn-plans {
+  margin-top: var(--cn-s7);
+}
+
+.conheca .cn-plan {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 5fr);
+  gap: var(--cn-s5);
+  align-items: center;
+  padding-block: var(--cn-s6);
+  border-top: var(--cn-hairline) solid var(--cn-line-strong);
+}
+
+.conheca .cn-plan:last-child {
+  border-bottom: var(--cn-hairline) solid var(--cn-line-strong);
+}
+
+.conheca .cn-plan h3 {
+  font-size: 1.75rem;
+}
+
+.conheca .cn-price {
+  font-family: var(--cn-font-display);
+  font-size: var(--cn-t-h2);
+  line-height: 1;
+}
+
+.conheca .cn-features {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--cn-s2) var(--cn-s5);
+  color: var(--cn-text2);
+  font-size: var(--cn-t-small);
+}
+
+.conheca .cn-plans-note {
+  margin-top: var(--cn-s5);
+}
+
+/* Confiança: três colunas sob o título */
+.conheca .cn-stack {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--cn-s6);
+  margin-top: var(--cn-s7);
+}
+
+/* Perguntas */
+.conheca section[aria-labelledby="cn-faq"] {
+  padding-top: 0;
+}
+
+.conheca #perguntas .cn-side {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--cn-s7);
+  align-items: start;
+}
+
+.conheca .cn-faq-item {
+  border-top: var(--cn-hairline) solid var(--cn-line);
+}
+
+.conheca .cn-faq-item:last-child {
+  border-bottom: var(--cn-hairline) solid var(--cn-line);
+}
+
+.conheca .cn-faq-item summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cn-s4);
+  padding-block: var(--cn-s4);
+  font-size: var(--cn-t-h3);
+  border-radius: var(--cn-radius);
+}
+
+.conheca .cn-faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.conheca .cn-faq-item summary::after {
+  content: "+";
+  flex: none;
+  font-family: var(--cn-font-text);
+  color: var(--cn-muted);
+  transition: transform 150ms ease;
+}
+
+.conheca .cn-faq-item[open] summary::after {
+  transform: rotate(45deg);
+  color: var(--cn-accent);
+}
+
+.conheca .cn-faq-item p {
+  padding-bottom: var(--cn-s5);
+}
+
+/* Fecho centrado e rodapé */
+.conheca .cn-closing {
+  padding-block: var(--cn-s9);
+  background-color: var(--cn-surface);
+  text-align: center;
+}
+
+.conheca .cn-closing-block {
+  display: grid;
+  justify-items: center;
+  gap: var(--cn-s5);
+}
+
+.conheca .cn-closing-block h2 {
+  font-size: var(--cn-t-h1);
+  line-height: 0.96;
+  max-width: 14ch;
+}
+
+.conheca .cn-closing .cn-actions {
+  justify-content: center;
+}
+
+.conheca .cn-footer {
+  padding-block: var(--cn-s7);
+}
+
+@media (max-width: 960px) {
+  .conheca .cn-hero {
+    padding-block: var(--cn-s7) var(--cn-s5);
+  }
+
+  .conheca .cn-hero-copy,
+  .conheca section[aria-labelledby="cn-pain"] .cn-container,
+  .conheca #perguntas .cn-side,
+  .conheca .cn-stack {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .conheca .cn-hero-copy h1 {
+    grid-row: auto;
+    margin-bottom: var(--cn-s4);
+  }
+
+  .conheca .cn-stage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "art"
+      "console"
+      "note";
+    margin-top: var(--cn-s6);
+  }
+
+  .conheca .cn-stage-art {
+    padding: var(--cn-s4);
+    border-left: 0;
+    border-bottom: var(--cn-hairline) solid var(--cn-line);
+  }
+
+  .conheca .cn-console,
+  .conheca .cn-stage-note {
+    padding-inline: var(--cn-s4);
+  }
+
+  .conheca .cn-features-row,
+  .conheca .cn-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--cn-s6);
+  }
+
+  .conheca .cn-plan {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--cn-s3);
+  }
+
+  .conheca .cn-nav {
+    display: none;
+  }
+
+  .conheca .cn-section,
+  .conheca .cn-closing {
+    padding-block: var(--cn-s8);
+  }
+}
+
+@media (max-width: 560px) {
+  .conheca .cn-steps,
+  .conheca .cn-features {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .conheca .cn-header-actions .cn-button-secondary {
+    display: none;
+  }
+}
+
+/* Movimento: só transform e opacity. O conteúdo termina sempre visível, sem depender de script. */
+@keyframes cn-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--cn-s5));
+  }
+}
+
+@keyframes cn-scene {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+
+.conheca .cn-hero-copy > * {
+  animation: cn-rise 600ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.conheca .cn-hero-copy > :nth-child(2) {
+  animation-delay: 90ms;
+}
+
+.conheca .cn-hero-copy > :nth-child(3) {
+  animation-delay: 180ms;
+}
+
+/* A chave da imagem no componente repete a entrada a cada troca de elemento. */
+.conheca .cn-stage-art img {
+  animation: cn-scene 500ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.conheca .cn-token,
+.conheca .cn-faq-item[open] p {
+  animation: cn-rise 300ms ease-out backwards;
+}
+
+.conheca .cn-button,
+.conheca .cn-chip {
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+.conheca .cn-button:hover,
+.conheca .cn-chip:hover {
+  transform: translateY(-2px);
+}
+
+.conheca .cn-button:active,
+.conheca .cn-chip:active {
+  transform: translateY(0);
+}
+
+/* Entrada das seções ao rolar, só onde o navegador liga a animação à rolagem. */
+@supports (animation-timeline: view()) {
+  .conheca .cn-section > .cn-container,
+  .conheca .cn-closing > .cn-container {
+    animation: cn-rise linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 14rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conheca *,
+  .conheca *::before,
+  .conheca *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

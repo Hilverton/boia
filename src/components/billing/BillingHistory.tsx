@@ -40,7 +40,7 @@ export async function BillingHistory() {
     <main className="min-h-screen bg-[#1C1C1C] px-4 py-8 text-[#EDEDED] sm:px-8">
       <div className="mx-auto max-w-4xl">
         <Link
-          href="/"
+          href="/app"
           className="inline-flex items-center gap-2 text-xs font-medium text-[#B5B5B5] transition-colors hover:text-white"
         >
           <ArrowLeft size={14} aria-hidden="true" />

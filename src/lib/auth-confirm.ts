@@ -6,11 +6,12 @@
 //   só para localhost). Fora de produção, sem SITE_URL, usa o Host da requisição só se for
 //   localhost/127.0.0.1. Nunca usa X-Forwarded-*: são controlados pelo cliente (F3). Sem origem
 //   confiável, devolve undefined e o Supabase usa a Site URL do painel.
-// - Destino de falha: sempre /login com um código fixo (`?notice=confirm-failed`); a tela traduz.
+// - Destino de falha: sempre /app/login com um código fixo (`?notice=confirm-failed`); a tela traduz.
+// - Destino de sucesso: a home da aplicação, /app.
 
 export const CONFIRM_PATH = "/auth/confirm";
-export const LOGIN_PATH = "/login";
-export const HOME_PATH = "/";
+export const LOGIN_PATH = "/app/login";
+export const HOME_PATH = "/app";
 export const CONFIRM_FAILED_NOTICE = "confirm-failed";
 
 /** Tipos de OTP de e-mail que esta rota aceita. `recovery` e `magiclink` têm telas próprias (não existem aqui). */
