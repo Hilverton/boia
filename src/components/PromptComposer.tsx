@@ -2057,6 +2057,8 @@ export function PromptComposer({
     // The skill was consumed by the generation: no chip, no stale undo.
     setAppliedSkill(null);
     setSkillUndo(null);
+    // A sent prompt is empty: no reason to keep the taller box around.
+    setExpanded(false);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -2519,7 +2521,8 @@ export function PromptComposer({
             data-form-type="other"
             data-lpignore="true"
             className={cn(
-              "w-full resize-none bg-transparent py-1.5 pl-3 pr-11 text-sm text-transparent caret-[#EDEDED] selection:text-transparent placeholder-[#666666] focus:outline-none min-h-[46px] leading-relaxed font-sans",
+              "w-full resize-none bg-transparent py-1.5 pl-3 text-sm text-transparent caret-[#EDEDED] selection:text-transparent placeholder-[#666666] focus:outline-none min-h-[46px] leading-relaxed font-sans",
+              compact ? "pr-3" : "pr-11",
               !expanded && "max-h-[180px]",
             )}
           />
@@ -2528,17 +2531,20 @@ export function PromptComposer({
             textareaRef={textareaRef}
             text={prompt}
             isKnown={(handle) => elementsByHandle.has(handle) || mediaHandles.has(handle)}
+            compact={compact}
           />
 
-          <button
-            type="button"
-            onClick={() => setExpanded((value) => !value)}
-            title={expanded ? t.collapsePrompt : t.expandPrompt}
-            aria-label={expanded ? t.collapsePrompt : t.expandPrompt}
-            className="absolute right-3 top-0 flex h-7 w-7 items-center justify-center rounded-lg text-[#8F8F8F] transition-colors hover:bg-[#333333] hover:text-white focus-visible:outline-2 focus-visible:outline-[#3ECF8E] cursor-pointer"
-          >
-            {expanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-          </button>
+          {!compact && (
+            <button
+              type="button"
+              onClick={() => setExpanded((value) => !value)}
+              title={expanded ? t.collapsePrompt : t.expandPrompt}
+              aria-label={expanded ? t.collapsePrompt : t.expandPrompt}
+              className="absolute right-3 top-0 flex h-7 w-7 items-center justify-center rounded-lg text-[#8F8F8F] transition-colors hover:bg-[#333333] hover:text-white focus-visible:outline-2 focus-visible:outline-[#3ECF8E] cursor-pointer"
+            >
+              {expanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            </button>
+          )}
 
           {showMentionMenu && (
             <div

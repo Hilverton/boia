@@ -11,10 +11,13 @@ export function PromptHighlight({
   textareaRef,
   text,
   isKnown,
+  compact = false,
 }: {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   text: string;
   isKnown: (handle: string) => boolean;
+  /** Matches the textarea's own padding: no expand button means no right gutter. */
+  compact?: boolean;
 }) {
   const layerRef = useRef<HTMLDivElement>(null);
 
@@ -42,7 +45,7 @@ export function PromptHighlight({
     <div
       ref={layerRef}
       aria-hidden
-      className="pointer-events-none absolute left-0 top-0 overflow-hidden whitespace-pre-wrap break-words py-1.5 pl-3 pr-11 font-sans text-sm leading-relaxed text-[#EDEDED]"
+      className={`pointer-events-none absolute left-0 top-0 overflow-hidden whitespace-pre-wrap break-words py-1.5 pl-3 ${compact ? "pr-3" : "pr-11"} font-sans text-sm leading-relaxed text-[#EDEDED]`}
     >
       {splitMentions(text, isKnown).map((segment, index) =>
         segment.mention ? (
