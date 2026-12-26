@@ -315,7 +315,7 @@ export function SkillsView({
             <button
               type="button"
               onClick={handleOpenCreate}
-              className="mt-4 flex items-center gap-1.5 rounded-xl bg-[#3ECF8E] px-4 py-1.5 text-xs font-bold text-[#1C1C1C] shadow-lg shadow-[#3ECF8E]/25 transition-all cursor-pointer hover:bg-[#24B47E]"
+              className="mx-auto mt-4 flex items-center gap-1.5 rounded-xl bg-[#3ECF8E] px-4 py-1.5 text-xs font-bold text-[#1C1C1C] shadow-lg shadow-[#3ECF8E]/25 transition-all cursor-pointer hover:bg-[#24B47E]"
             >
               <Plus size={15} />
               <span>{t.createSkill}</span>

@@ -10,6 +10,17 @@ import { ProfileModal } from "@/components/auth/ProfileModal";
 import { useCurrentUser } from "@/components/auth/UserProvider";
 import { useBilling } from "@/components/billing/BillingProvider";
 import { showSubscriptionEntry } from "@/components/billing/billing-state";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useMessages } from "@/i18n/client";
 import { billingHistoryMessages } from "@/i18n/messages/app-billing";
@@ -22,6 +33,7 @@ export function UserMenu({ collapsed }: { collapsed: boolean }) {
   const { status, openPlans } = useBilling();
   const showSubscription = showSubscriptionEntry(status);
   const [open, setOpen] = useState(false);
+  const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
   const initial = (name.trim()[0] ?? email[0] ?? "?").toUpperCase();
 
   const avatar = (
@@ -63,20 +75,22 @@ export function UserMenu({ collapsed }: { collapsed: boolean }) {
   ) : null;
 
   const logoutButton = (
-    <button
-      type="submit"
-      aria-label={t.signOut}
-      title={t.signOut}
-      className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#8F8F8F] transition-colors hover:bg-[#333333] hover:text-white"
-    >
-      <LogOut size={15} />
-    </button>
+    <Tooltip content={t.signOut} side={collapsed ? "right" : "top"}>
+      <button
+        type="button"
+        onClick={() => setIsLogoutConfirmOpen(true)}
+        aria-label={t.signOut}
+        className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#8F8F8F] transition-colors hover:bg-[#333333] hover:text-white"
+      >
+        <LogOut size={15} />
+      </button>
+    </Tooltip>
   );
 
   return (
     <>
     <div className="shrink-0 border-t border-[#3A3A3A] bg-[#242424] p-3">
-      <form action={logout}>
+      <div>
         {!collapsed && showSubscription ? (
           <div className="mb-2 flex flex-col gap-0.5">
             <button
@@ -128,8 +142,31 @@ export function UserMenu({ collapsed }: { collapsed: boolean }) {
             {logoutButton}
           </div>
         )}
-      </form>
+      </div>
     </div>
+    <AlertDialog open={isLogoutConfirmOpen} onOpenChange={setIsLogoutConfirmOpen}>
+      <AlertDialogContent size="sm">
+        <AlertDialogHeader>
+          <AlertDialogMedia>
+            <LogOut size={18} />
+          </AlertDialogMedia>
+          <AlertDialogTitle>{t.signOutConfirmTitle}</AlertDialogTitle>
+          <AlertDialogDescription>{t.signOutConfirmBody}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            onClick={() => {
+              setIsLogoutConfirmOpen(false);
+              void logout();
+            }}
+          >
+            {t.signOut}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
     {open
       ? createPortal(<ProfileModal onClose={() => setOpen(false)} />, document.body)
       : null}
