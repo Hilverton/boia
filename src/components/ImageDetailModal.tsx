@@ -1,12 +1,14 @@
 "use client";
 
 import { useLocale, useMessages } from "@/i18n/client";
+import { splitMentions } from "@/lib/mentions";
 import { referenceLabelText } from "@/lib/reference-labels";
 import { imageDetailMessages } from "@/i18n/messages/studio-image-detail";
 import { downloadName } from "@/lib/download";
 import { formatCreatedAt } from "@/lib/gallery-filters";
 import { formatUsd } from "@/lib/runware/pricing";
 import { cn } from "@/lib/utils";
+import { Tooltip } from "@/components/ui/tooltip";
 import { GenerationItem, GenerationReference } from "@/types";
 import {
   Check,
@@ -58,14 +60,28 @@ function ReferenceRow({ reference }: { reference: GenerationReference }) {
       {/* Only an image is a picture. A video or audio URL is a file next/image cannot decode,
           so those rows always show their kind icon. */}
       {reference.kind === "image" && reference.url ? (
-        <Image
-          src={reference.url}
-          alt=""
-          aria-hidden
-          width={36}
-          height={36}
-          className="shrink-0 rounded-lg border border-[#4A4A4A] bg-[#1C1C1C] object-cover"
-        />
+        <Tooltip
+          side="right"
+          className="border-none bg-transparent p-0 shadow-2xl"
+          content={
+            <Image
+              src={reference.url}
+              alt=""
+              width={320}
+              height={320}
+              className="max-h-72 w-auto rounded-lg border border-[#3A3A3A] bg-[#1C1C1C] object-contain"
+            />
+          }
+        >
+          <Image
+            src={reference.url}
+            alt=""
+            aria-hidden
+            width={36}
+            height={36}
+            className="shrink-0 rounded-lg border border-[#4A4A4A] bg-[#1C1C1C] object-cover cursor-zoom-in"
+          />
+        </Tooltip>
       ) : (
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#4A4A4A] bg-[#1C1C1C] text-[#666666]">
           <Icon size={14} />
@@ -127,6 +143,15 @@ function DetailView({
 
   const mediaUrl = item.type === "video" ? item.videoUrl : item.imageUrl;
   const isLongPrompt = item.prompt.length > 220;
+  // The references list already shows each handle's thumbnail: the prompt only needs the chip color.
+  // An element reference's label carries the `@` prefix (see reference-request.ts); an attachment's
+  // label is its file name, never a prompt handle.
+  const referenceHandles = new Set(
+    (item.references ?? []).flatMap((reference) =>
+      reference.label.startsWith("@") ? [reference.label.slice(1)] : [],
+    ),
+  );
+  const isKnownHandle = (handle: string) => referenceHandles.has(handle);
   // "Recriar" re-sends a finished image or video; a row still generating or failed cannot be re-sent.
   const canRecreate =
     (item.type === "image" || item.type === "video") &&
@@ -303,7 +328,18 @@ function DetailView({
               !expanded && "line-clamp-6",
             )}
           >
-            {item.prompt}
+            {splitMentions(item.prompt, isKnownHandle).map((segment, index) =>
+              segment.mention ? (
+                <span
+                  key={index}
+                  className="rounded-sm bg-[#3ECF8E]/15 text-[#3ECF8E] shadow-[0_0_0_2px_rgba(62,207,142,0.15)]"
+                >
+                  {segment.text}
+                </span>
+              ) : (
+                segment.text
+              ),
+            )}
           </p>
           {(isLongPrompt || item.prompt.split("\n").length > 6) && (
             <button

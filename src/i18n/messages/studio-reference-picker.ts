@@ -12,13 +12,13 @@ export const referencePickerMessages = defineMessages(
     kindFilters: {
       all: "Todos",
       personagem: "Personagens",
-      local: "Locais",
-      adereco: "Adereços",
+      local: "Locações",
+      adereco: "Objetos",
     },
     kindLabels: {
       personagem: "Personagem",
-      local: "Local",
-      adereco: "Adereço",
+      local: "Locação",
+      adereco: "Objeto",
     },
     uploadKinds: {
       all: "Todos",
@@ -85,13 +85,13 @@ export const referencePickerMessages = defineMessages(
       kindFilters: {
         all: "All",
         personagem: "Characters",
-        local: "Places",
-        adereco: "Props",
+        local: "Locations",
+        adereco: "Objects",
       },
       kindLabels: {
         personagem: "Character",
-        local: "Place",
-        adereco: "Prop",
+        local: "Location",
+        adereco: "Object",
       },
       uploadKinds: {
         all: "All",
@@ -158,13 +158,13 @@ export const referencePickerMessages = defineMessages(
       kindFilters: {
         all: "Todos",
         personagem: "Personajes",
-        local: "Lugares",
-        adereco: "Accesorios",
+        local: "Localizaciones",
+        adereco: "Objetos",
       },
       kindLabels: {
         personagem: "Personaje",
-        local: "Lugar",
-        adereco: "Accesorio",
+        local: "Localización",
+        adereco: "Objeto",
       },
       uploadKinds: {
         all: "Todos",
