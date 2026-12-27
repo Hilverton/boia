@@ -1,24 +1,23 @@
 import type { NextConfig } from "next";
 
 import { buildCsp } from "./src/lib/csp.ts";
+import { r2BucketName, r2Endpoint } from "./src/lib/object-storage-rules.ts";
 
-/** Signed Supabase media and Runware CDN are the only remote image origins. */
+/**
+ * Signed R2 media (the account's S3 endpoint, path-style: /<bucket>/<key>) and the Runware CDN are
+ * the only remote image origins. Without a valid R2_ACCOUNT_ID the R2 host falls back to the
+ * wildcard, as the Supabase host did before.
+ */
 function imageRemotePatterns() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  let supabaseHost = "**.supabase.co";
-  if (supabaseUrl) {
-    try {
-      supabaseHost = new URL(supabaseUrl).hostname;
-    } catch {
-      // Keep the default wildcard when the env value is not a valid URL.
-    }
-  }
+  const endpoint = r2Endpoint(process.env.R2_ACCOUNT_ID, process.env.R2_JURISDICTION);
+  const bucket = r2BucketName(process.env.R2_BUCKET);
+  const r2Host = endpoint ? new URL(endpoint).hostname : "**.r2.cloudflarestorage.com";
   return [
     { protocol: "https" as const, hostname: "**.runware.ai", pathname: "/**" },
     {
       protocol: "https" as const,
-      hostname: supabaseHost,
-      pathname: "/storage/v1/object/sign/**",
+      hostname: r2Host,
+      pathname: endpoint && bucket ? `/${bucket}/**` : "/**",
     },
   ];
 }
@@ -60,6 +59,7 @@ const nextConfig: NextConfig = {
   async headers() {
     const csp = buildCsp({
       supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+      r2Origin: r2Endpoint(process.env.R2_ACCOUNT_ID, process.env.R2_JURISDICTION) ?? undefined,
       isDev: process.env.NODE_ENV !== "production",
     });
 

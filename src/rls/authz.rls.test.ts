@@ -196,7 +196,6 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
   let generationId: string;
   let skillId: string;
   let skillMaterialId: string;
-  let skillObjectPath: string;
   let strangerSkillId: string;
 
   before(async () => {
@@ -279,16 +278,6 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
     assert.equal(materialError, null, `nao foi possivel criar o material do cenario: ${materialError?.message}`);
     skillMaterialId = material.id;
 
-    // Objeto no bucket privado skills, sob a pasta de A (<uid>/<skillId>/...).
-    skillObjectPath = `${owner.id}/${skillId}/probe.png`;
-    const { error: uploadError } = await admin.storage
-      .from("skills")
-      .upload(skillObjectPath, Buffer.from("rls-probe"), {
-        contentType: "image/png",
-        upsert: true,
-      });
-    assert.equal(uploadError, null, `nao foi possivel criar o objeto do cenario no bucket skills: ${uploadError?.message}`);
-
     // Skill de B, criada com service_role (sem INSERT pelo cliente desde a
     // 0014). Necessaria para testar "mover material para a skill de B" e o
     // trigger de caminho com uma skill alheia visivel a B.
@@ -312,10 +301,6 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
     const users = [owner, stranger, member].filter(Boolean);
     for (const u of users) {
       await deleteUser(admin, u);
-    }
-    // O objeto do bucket nao cascateia com o usuario: remove explicitamente.
-    if (skillObjectPath) {
-      await admin.storage.from("skills").remove([skillObjectPath]);
     }
     // Rede de seguranca: confirma que nada sobrou.
     const leftovers = await findLeftoverUsers(admin);
@@ -1373,26 +1358,6 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
     await admin.from("skill_materials").delete().eq("skill_id", skillId).neq("id", skillMaterialId);
   });
 
-  test("B nao le nem apaga o objeto do bucket skills de A", async () => {
-    const { data: downloaded, error: downloadError } = await stranger.client.storage
-      .from("skills")
-      .download(skillObjectPath);
-    assert.ok(downloadError, "B conseguiu baixar o objeto de A");
-    assert.equal(downloaded, null, "B recebeu o objeto de A");
-
-    // anon tambem nao le (bucket privado, policies só para authenticated).
-    const { data: anonDownload, error: anonError } = await anon.storage.from("skills").download(skillObjectPath);
-    assert.ok(anonError, "anon conseguiu baixar o objeto de A");
-    assert.equal(anonDownload, null, "anon recebeu o objeto de A");
-
-    // DELETE negado pode devolver sucesso com lista vazia: a prova e o objeto
-    // continuar acessivel com service_role.
-    await stranger.client.storage.from("skills").remove([skillObjectPath]);
-    const { data: stillThere, error: readBackError } = await admin.storage.from("skills").download(skillObjectPath);
-    assert.equal(readBackError, null, `falha ao reler o objeto com service_role: ${readBackError?.message}`);
-    assert.ok(stillThere, "B apagou o objeto de A");
-  });
-
   test("B nao insere skill com owner_id de A", async () => {
     const { error } = await stranger.client.from("skills").insert({
       owner_id: owner.id,
@@ -1467,37 +1432,6 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
     });
     assert.ok(materialInsertError, "anon inseriu em skill_materials");
     assert.equal(materialInsertError.code, "42501");
-  });
-
-  test("B nao escreve no bucket skills de A e anon nao faz upload", async () => {
-    const forgedPath = `${owner.id}/${skillId}/injected.png`;
-
-    const { error: insertError } = await stranger.client.storage
-      .from("skills")
-      .upload(forgedPath, Buffer.from("x"), { contentType: "image/png" });
-    assert.ok(insertError, "B fez upload na pasta de A");
-
-    const { error: upsertError } = await stranger.client.storage
-      .from("skills")
-      .upload(skillObjectPath, Buffer.from("x"), { contentType: "image/png", upsert: true });
-    assert.ok(upsertError, "B sobrescreveu objeto de A");
-
-    const { data: listed, error: listError } = await stranger.client.storage
-      .from("skills")
-      .list(`${owner.id}/${skillId}`);
-    assert.equal(listError, null, `falha inesperada ao listar: ${listError?.message}`);
-    assert.equal(listed?.length ?? 0, 0, "B listou a pasta de A");
-
-    const { error: anonError } = await anon.storage
-      .from("skills")
-      .upload(`${stranger.id}/anon.png`, Buffer.from("x"), { contentType: "image/png" });
-    assert.ok(anonError, "anon fez upload no bucket skills");
-
-    const { data: stillThere, error: readError } = await admin.storage
-      .from("skills")
-      .download(skillObjectPath);
-    assert.equal(readError, null, `falha ao reler o objeto de A: ${readError?.message}`);
-    assert.ok(stillThere, "o objeto de A foi alterado");
   });
 
   test("UPDATE de skill_id nao burla o limite de 9 materiais", async () => {
