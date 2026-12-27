@@ -29,10 +29,54 @@ import {
   Zap,
 } from "lucide-react";
 import Image from "next/image";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 /** Every row of the gallery has this height; each card's width follows its own aspect ratio. */
 const ROW_HEIGHT_PX = 280;
+
+/** The first cards are above the fold: their images load eagerly and with high priority (LCP). */
+const EAGER_CARD_COUNT = 6;
+
+/**
+ * Silent card preview. The <video> element (and its metadata download) only exists once the card
+ * is near the viewport, so a long gallery does not fetch every mp4 on load. The file itself is
+ * untouched: same source, same quality.
+ */
+function CardVideo({ src }: { src: string }) {
+  const holderRef = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const holder = holderRef.current;
+    if (!holder || visible) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "200px" },
+    );
+    observer.observe(holder);
+    return () => observer.disconnect();
+  }, [visible]);
+
+  return (
+    <div ref={holderRef} className="h-full w-full">
+      {visible && (
+        <video
+          src={src}
+          muted
+          loop
+          playsInline
+          preload="metadata"
+          className="h-full w-full object-cover"
+        />
+      )}
+    </div>
+  );
+}
 
 /** Width / height of a card: real dimensions first, then the chosen aspect ratio. */
 function cardRatio(item: GenerationItem): number {
@@ -172,7 +216,7 @@ export function MediaGallery({
       {/* Justified rows: same height everywhere, width follows the aspect ratio. The trailing
           spacer keeps the last row from stretching. */}
       <div className="flex flex-wrap gap-3 after:grow-100 after:content-['']">
-        {filteredItems.map((item) => {
+        {filteredItems.map((item, index) => {
           const ratio = cardRatio(item);
           const isFailed = item.status === "failed";
           return (
@@ -183,6 +227,9 @@ export function MediaGallery({
                 flexGrow: ratio,
                 flexBasis: ratio * ROW_HEIGHT_PX,
                 maxWidth: "100%",
+                // Cards off screen skip layout and paint. Height is fixed, so the reserved size is exact.
+                contentVisibility: "auto",
+                containIntrinsicSize: `auto ${ROW_HEIGHT_PX}px`,
               }}
               onMouseEnter={(e) => {
                 // Silent preview only; the detail modal plays the video normally.
@@ -253,20 +300,15 @@ export function MediaGallery({
                     )}
                   </div>
                 ) : item.type === "video" && item.videoUrl ? (
-                  <video
-                    src={item.videoUrl}
-                    muted
-                    loop
-                    playsInline
-                    preload="metadata"
-                    className="h-full w-full object-cover"
-                  />
+                  <CardVideo src={item.videoUrl} />
                 ) : (
                   <Image
                     src={item.imageUrl}
                     alt={item.prompt}
                     fill
                     sizes="(max-width: 640px) 100vw, 33vw"
+                    loading={index < EAGER_CARD_COUNT ? "eager" : "lazy"}
+                    fetchPriority={index < EAGER_CARD_COUNT ? "high" : "auto"}
                     className="object-cover transition-transform duration-500 group-hover:scale-105"
                   />
                 )}
