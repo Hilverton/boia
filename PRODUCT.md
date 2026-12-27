@@ -34,7 +34,7 @@ A combinação de quatro coisas:
 
 - Geração de imagem e vídeo pela API Runware, com catálogo de modelos e preços vindos da própria Runware. O usuário precisa de uma chave Runware.
 - Assinaturas pelo Stripe, em dois planos: Essencial (até 3 projetos e 15 elementos) e Completo (sem esses limites, com skills e compartilhamento). Gerar e criar exigem um plano ativo. O bloqueio só vale com `BILLING_ENFORCEMENT=on`.
-- Contas, dados e arquivos no Supabase (Auth, Postgres com RLS, Storage, Vault para a chave).
+- Contas e dados no Supabase (Auth, Postgres com RLS, Vault para a chave). Arquivos (imagens, vídeos, áudios, materiais) no Cloudflare R2: bucket privado, acesso só pelo servidor, com URLs assinadas.
 - Next.js 16 com Cache Components; ver `AGENTS.md` antes de escrever código.
 - Interface em português do Brasil (padrão), inglês (`en-US`) e espanhol (`es-ES`), com tradução em `src/i18n/`. A landing (`/`) ainda tem o texto fixo em pt-BR.
 - A tela de ajuda anuncia WaveSpeed como "Em breve"; não há integração registrada.

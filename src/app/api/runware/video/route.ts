@@ -6,6 +6,7 @@ import { MAX_REQUEST_MEDIA_CHARS, totalMediaChars, validAttachments } from "@/li
 import { imageFactsFromDataUrl } from "@/lib/image-facts";
 import { getRunwareKey, requireAccess, requireUser } from "@/lib/dal";
 import { toGenerationItem, type GenerationSource } from "@/lib/generations";
+import { objectStorage } from "@/lib/object-storage";
 import { rateLimit } from "@/lib/rate-limit";
 import { getCatalog, getModelSchema, MODEL_ID_PATTERN } from "@/lib/runware/catalog";
 import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
@@ -275,10 +276,7 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
 
     let missing: string[];
     try {
-      missing = await missingAudioPaths(
-        referenceAudioPaths,
-        createAdminClient().storage.from(AUDIO_BUCKET),
-      );
+      missing = await missingAudioPaths(referenceAudioPaths, objectStorage.from(AUDIO_BUCKET));
     } catch (error) {
       log("runware video: audio lookup failed", error);
       return jsonError(t.audioLookupFailed, 500);
@@ -299,10 +297,7 @@ async function createVideo(request: Request, grant: AudioGrant): Promise<Respons
     }
     let missingVideos: string[];
     try {
-      missingVideos = await missingVideoPaths(
-        referenceVideoPaths,
-        createAdminClient().storage.from(VIDEO_BUCKET),
-      );
+      missingVideos = await missingVideoPaths(referenceVideoPaths, objectStorage.from(VIDEO_BUCKET));
     } catch (error) {
       log("runware video: video upload lookup failed", error);
       return jsonError(t.videoLookupFailed, 500);

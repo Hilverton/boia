@@ -14,6 +14,7 @@ import {
   type GenerationRow,
   type GenerationSource,
 } from "@/lib/generations";
+import { objectStorage } from "@/lib/object-storage";
 import { readLimited } from "@/lib/media-storage";
 import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -194,8 +195,8 @@ async function downloadVideo(
 
   const videoPath = `${userId}/${projectId}/${crypto.randomUUID()}.${extension}`;
   const uploaded = await Promise.race([
-    createAdminClient()
-      .storage.from(GENERATIONS_BUCKET)
+    objectStorage
+      .from(GENERATIONS_BUCKET)
       .upload(videoPath, bytes, {
         contentType: extension === "mp4" ? "video/mp4" : "video/webm",
         upsert: false,
@@ -239,8 +240,8 @@ async function downloadImage(
 
   const path = `${userId}/${projectId}/${crypto.randomUUID()}.${extension}`;
   const uploaded = await Promise.race([
-    createAdminClient()
-      .storage.from(GENERATIONS_BUCKET)
+    objectStorage
+      .from(GENERATIONS_BUCKET)
       .upload(path, bytes, {
         contentType:
           extension === "png" ? "image/png" : extension === "jpg" ? "image/jpeg" : "image/webp",
@@ -266,7 +267,7 @@ function isDefinitiveRunwareError(error: unknown): error is RunwareApiError {
 
 async function removeObject(path: string | undefined): Promise<void> {
   if (!path) return;
-  const { error } = await createAdminClient().storage.from(GENERATIONS_BUCKET).remove([path]);
+  const { error } = await objectStorage.from(GENERATIONS_BUCKET).remove([path]);
   if (error) log("generations: orphan removal failed", error);
 }
 

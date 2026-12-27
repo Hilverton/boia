@@ -11,6 +11,7 @@ import {
   type RecreateSource,
   type ReplayStorage,
 } from "@/lib/runware/recreate-request";
+import { objectStorage } from "@/lib/object-storage";
 import { rateLimit } from "@/lib/rate-limit";
 import { removeReferenceObjects } from "@/lib/runware/reference-storage";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -30,7 +31,7 @@ function jsonError(error: string, status: number) {
 
 /** The caller's `generations` bucket, as the replay reads and copies it. */
 function replayStorage(): ReplayStorage {
-  const bucket = createAdminClient().storage.from(GENERATIONS_BUCKET);
+  const bucket = objectStorage.from(GENERATIONS_BUCKET);
   return {
     exists: (path) => bucket.exists(path),
     download: async (path) => {

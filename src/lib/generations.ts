@@ -2,6 +2,8 @@ import "server-only";
 
 import { activityFlags } from "@/app/api/generations/activity";
 import { ELEMENTS_BUCKET } from "@/lib/elements";
+import { objectStorage } from "@/lib/object-storage";
+import type { LogicalBucket } from "@/lib/object-storage-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type {
   AspectRatio,
@@ -109,8 +111,8 @@ export async function signPaths(userId: string, paths: string[]): Promise<Map<st
   const own = paths.filter((path) => path.startsWith(`${userId}/`));
   if (own.length === 0) return signed;
 
-  const { data, error } = await createAdminClient()
-    .storage.from(GENERATIONS_BUCKET)
+  const { data, error } = await objectStorage
+    .from(GENERATIONS_BUCKET)
     .createSignedUrls(own, SIGNED_URL_TTL_S);
 
   if (error) {
@@ -207,21 +209,21 @@ export async function signReferencePaths(
   const own = paths.filter((path) => path.startsWith(`${userId}/`));
   if (own.length === 0) return signed;
 
-  const byBucket = new Map<string, string[]>();
+  const byBucket = new Map<LogicalBucket, string[]>();
   for (const path of own) {
     // Element images live under `<userId>/<elementId>/...`; uploads under
     // `<userId>/references/...`. Both start with the owner prefix, so the
     // bucket is resolved by the second segment.
     const segment = path.split("/")[1] ?? "";
-    const bucket = segment === "references" ? GENERATIONS_BUCKET : ELEMENTS_BUCKET;
+    const bucket: LogicalBucket = segment === "references" ? GENERATIONS_BUCKET : ELEMENTS_BUCKET;
     const list = byBucket.get(bucket) ?? [];
     list.push(path);
     byBucket.set(bucket, list);
   }
 
   for (const [bucket, bucketPaths] of byBucket) {
-    const { data, error } = await createAdminClient()
-      .storage.from(bucket)
+    const { data, error } = await objectStorage
+      .from(bucket)
       .createSignedUrls(bucketPaths, SIGNED_URL_TTL_S);
     if (error) {
       logError("generations: reference sign failed", error);
