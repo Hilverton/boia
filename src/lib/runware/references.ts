@@ -16,6 +16,12 @@ import {
   type ReferencePlan,
 } from "./reference-plan";
 import { extractHandles } from "./prompt-refs";
+import {
+  classifyHandles,
+  mediaCandidates,
+  type MediaCounts,
+  type PromptHandles,
+} from "../media-tags.ts";
 
 type ElementKind = Database["public"]["Enums"]["element_kind"];
 
@@ -33,17 +39,44 @@ const EMPTY_PLAN: ReferencePlan = {
 };
 
 /**
+ * Splits the handles of a prompt into the element handles and the media tags (`@image1`) that name an
+ * attached reference. A tag is a media tag unless the owner has an element with that handle. Only the
+ * candidates are looked up, so a prompt without media tags costs no query.
+ */
+export async function classifyPromptHandles(input: {
+  userId: string;
+  prompt: string;
+  counts: MediaCounts;
+}): Promise<PromptHandles> {
+  const handles = extractHandles(input.prompt);
+  const candidates = mediaCandidates(handles, input.counts);
+  if (candidates.length === 0) return { elements: handles, media: [] };
+
+  const { data, error } = await createAdminClient()
+    .from("elements")
+    .select("handle")
+    .eq("owner_id", input.userId)
+    .in("handle", candidates);
+  if (error) throw error;
+
+  const owned = new Set((data ?? []).map((row) => row.handle));
+  return classifyHandles(handles, input.counts, owned);
+}
+
+/**
  * Resolves the `@handle` references cited in a prompt into the signed URLs of
  * the owner's element images, in the order they must be sent as
- * `referenceImages`.
+ * `referenceImages`. `handles` are the element handles to resolve; by default
+ * every `@handle` of the prompt.
  */
 export async function resolveElementReferences(input: {
   userId: string;
   prompt: string;
+  handles?: readonly string[];
   maxItems: number | null;
   ttlSeconds?: number;
 }): Promise<ReferencePlan> {
-  const handles = extractHandles(input.prompt);
+  const handles = [...(input.handles ?? extractHandles(input.prompt))];
   if (handles.length === 0) return { ...EMPTY_PLAN };
 
   const admin = createAdminClient();

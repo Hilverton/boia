@@ -1,40 +1,45 @@
 // Validação pura das Skills (zod 4). Sem import de supabase: pode ser testada
-// com `node --test` e reutilizada pelas rotas. Mensagens em pt-BR.
+// com `node --test` e reutilizada pelas rotas. Mensagens em pt-BR por padrão;
+// `buildCreateSkillSchema` / `buildPatchSkillSchema` aceitam o locale.
 
 import * as z from "zod";
 
+import type { Locale } from "../i18n/config.ts";
+import { skillValidationMessages } from "../i18n/messages/app-lib-skills-validation.ts";
+
 import { MAX_SKILL_MATERIALS, SKILL_OUTPUT_TYPES } from "./skills.ts";
 
-const LABEL_RE = /^[A-Za-z][A-Za-z0-9_]{0,19}$/;
-const LABEL_MSG = "Rótulo inválido. Use letras, números e _, começando com uma letra (ex.: Image1).";
-const DUPLICATE_LABEL_MSG = "Rótulos de materiais não podem se repetir (maiúsculas e minúsculas contam como iguais).";
-const MAX_MATERIALS_MSG = `Máximo de ${MAX_SKILL_MATERIALS} materiais.`;
+type SkillMessages = (typeof skillValidationMessages)[Locale];
 
-const materialSchema = z.object({
-  label: z.string().regex(LABEL_RE, LABEL_MSG),
-  dataUrl: z.string().min(1, "Imagem inválida."),
-});
+const LABEL_RE = /^[A-Za-z][A-Za-z0-9_]{0,19}$/;
+
+function buildMaterialSchema(t: SkillMessages) {
+  return z.object({
+    label: z.string().regex(LABEL_RE, t.labelInvalid),
+    dataUrl: z.string().min(1, t.materialImageInvalid),
+  });
+}
 
 /**
  * No POST os textos opcionais são string (possivelmente vazia) ou ausência;
  * `null` é recusado — a S3 envia string vazia ou omite o campo. No PATCH,
  * `null` é aceito e limpa a coluna (ver `patchText`).
  */
-function createText(max: number, label: string) {
+function createText(t: SkillMessages, max: number, label: string) {
   return z
     .string()
     .trim()
-    .max(max, `${label} deve ter no máximo ${max} caracteres.`)
+    .max(max, t.fieldTooLong(label, max))
     .optional()
     .transform((value) => (value === undefined || value === "" ? null : value));
 }
 
 /** On PATCH, absence stays undefined (keep the column) while null/"" means clear it. */
-function patchText(max: number, label: string) {
+function patchText(t: SkillMessages, max: number, label: string) {
   return z
     .string()
     .trim()
-    .max(max, `${label} deve ter no máximo ${max} caracteres.`)
+    .max(max, t.fieldTooLong(label, max))
     .nullable()
     .optional()
     .transform((value) =>
@@ -72,59 +77,77 @@ function hasUniqueLabels(materials: unknown): boolean {
   return true;
 }
 
-export const createSkillSchema = z
-  .object({
-    name: z
-      .string()
-      .trim()
-      .min(1, "Informe o nome da skill.")
-      .max(40, "O nome deve ter no máximo 40 caracteres."),
-    summary: z
-      .string()
-      .trim()
-      .min(1, "Informe o resumo da skill.")
-      .max(120, "O resumo deve ter no máximo 120 caracteres."),
-    whenToUse: createText(200, "Quando usar"),
-    howToUse: createText(200, "Como usar"),
-    expectedOutput: createText(200, "Saída esperada"),
-    outputType: z.enum(SKILL_OUTPUT_TYPES).default("image"),
-    presetPrompt: createText(50000, "Prompt predefinido"),
-    materials: z.array(materialSchema).max(MAX_SKILL_MATERIALS, MAX_MATERIALS_MSG).default([]),
-    coverDataUrl: z.string().min(1, "Imagem de capa inválida.").optional(),
-  })
-  .refine((value) => hasUniqueLabels(value.materials), {
-    message: DUPLICATE_LABEL_MSG,
-    path: ["materials"],
-  });
+/** Schema of the POST body. `locale` only changes the error messages shown to the user. */
+export function buildCreateSkillSchema(locale: Locale = "pt-BR") {
+  const t = skillValidationMessages[locale];
+  return z
+    .object({
+      name: z
+        .string()
+        .trim()
+        .min(1, t.nameRequired)
+        .max(40, t.nameTooLong(40)),
+      summary: z
+        .string()
+        .trim()
+        .min(1, t.summaryRequired)
+        .max(120, t.summaryTooLong(120)),
+      whenToUse: createText(t, 200, t.fieldWhenToUse),
+      howToUse: createText(t, 200, t.fieldHowToUse),
+      expectedOutput: createText(t, 200, t.fieldExpectedOutput),
+      outputType: z.enum(SKILL_OUTPUT_TYPES).default("image"),
+      presetPrompt: createText(t, 50000, t.fieldPresetPrompt),
+      materials: z
+        .array(buildMaterialSchema(t))
+        .max(MAX_SKILL_MATERIALS, t.materialsMax(MAX_SKILL_MATERIALS))
+        .default([]),
+      coverDataUrl: z.string().min(1, t.coverImageInvalid).optional(),
+    })
+    .refine((value) => hasUniqueLabels(value.materials), {
+      message: t.labelDuplicate,
+      path: ["materials"],
+    });
+}
 
-export const patchSkillSchema = z
-  .object({
-    name: z
-      .string()
-      .trim()
-      .min(1, "Informe o nome da skill.")
-      .max(40, "O nome deve ter no máximo 40 caracteres.")
-      .optional(),
-    summary: z
-      .string()
-      .trim()
-      .min(1, "Informe o resumo da skill.")
-      .max(120, "O resumo deve ter no máximo 120 caracteres.")
-      .optional(),
-    whenToUse: patchText(200, "Quando usar"),
-    howToUse: patchText(200, "Como usar"),
-    expectedOutput: patchText(200, "Saída esperada"),
-    outputType: z.enum(SKILL_OUTPUT_TYPES).optional(),
-    presetPrompt: patchText(50000, "Prompt predefinido"),
-    keepMaterialIds: z.array(z.uuid()).optional(),
-    materials: z.array(materialSchema).max(MAX_SKILL_MATERIALS, MAX_MATERIALS_MSG).optional(),
-    coverDataUrl: z.string().min(1, "Imagem de capa inválida.").nullable().optional(),
-  })
-  .refine((value) => hasUniqueLabels(value.materials), {
-    message: DUPLICATE_LABEL_MSG,
-    path: ["materials"],
-  });
+/** Schema of the PATCH body. `locale` only changes the error messages shown to the user. */
+export function buildPatchSkillSchema(locale: Locale = "pt-BR") {
+  const t = skillValidationMessages[locale];
+  return z
+    .object({
+      name: z
+        .string()
+        .trim()
+        .min(1, t.nameRequired)
+        .max(40, t.nameTooLong(40))
+        .optional(),
+      summary: z
+        .string()
+        .trim()
+        .min(1, t.summaryRequired)
+        .max(120, t.summaryTooLong(120))
+        .optional(),
+      whenToUse: patchText(t, 200, t.fieldWhenToUse),
+      howToUse: patchText(t, 200, t.fieldHowToUse),
+      expectedOutput: patchText(t, 200, t.fieldExpectedOutput),
+      outputType: z.enum(SKILL_OUTPUT_TYPES).optional(),
+      presetPrompt: patchText(t, 50000, t.fieldPresetPrompt),
+      keepMaterialIds: z.array(z.uuid()).optional(),
+      materials: z
+        .array(buildMaterialSchema(t))
+        .max(MAX_SKILL_MATERIALS, t.materialsMax(MAX_SKILL_MATERIALS))
+        .optional(),
+      coverDataUrl: z.string().min(1, t.coverImageInvalid).nullable().optional(),
+    })
+    .refine((value) => hasUniqueLabels(value.materials), {
+      message: t.labelDuplicate,
+      path: ["materials"],
+    });
+}
 
-export type SkillMaterialInput = z.infer<typeof materialSchema>;
+/** pt-BR schemas used by the routes today; the same shape for every locale. */
+export const createSkillSchema = buildCreateSkillSchema("pt-BR");
+export const patchSkillSchema = buildPatchSkillSchema("pt-BR");
+
+export type SkillMaterialInput = z.infer<ReturnType<typeof buildMaterialSchema>>;
 export type CreateSkillInput = z.infer<typeof createSkillSchema>;
 export type PatchSkillInput = z.infer<typeof patchSkillSchema>;

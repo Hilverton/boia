@@ -14,6 +14,34 @@ export type Database = {
   }
   public: {
     Tables: {
+      billing_events: {
+        Row: {
+          event_key: string
+          event_type: string
+          id: number
+          order_id: string | null
+          received_at: string
+          subscription_key: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          event_key: string
+          event_type: string
+          id?: never
+          order_id?: string | null
+          received_at?: string
+          subscription_key?: string | null
+        }
+        Update: {
+          event_key?: string
+          event_type?: string
+          id?: never
+          order_id?: string | null
+          received_at?: string
+          subscription_key?: string | null
+        }
+        Relationships: []
+      }
       element_images: {
         Row: {
           created_at: string
@@ -510,6 +538,97 @@ export type Database = {
           },
         ]
       }
+      subscriptions: {
+        Row: {
+          access_until: string | null
+          created_at: string
+          customer_id: string | null
+          email: string | null
+          id: string
+          order_id: string | null
+          plan: string | null
+          revoked_order_ids: string[]
+          status: string
+          subscription_key: string
+          updated_at: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          access_until?: string | null
+          created_at?: string
+          customer_id?: string | null
+          email?: string | null
+          id?: string
+          order_id?: string | null
+          plan?: string | null
+          revoked_order_ids?: string[]
+          status: string
+          subscription_key: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          access_until?: string | null
+          created_at?: string
+          customer_id?: string | null
+          email?: string | null
+          id?: string
+          order_id?: string | null
+          plan?: string | null
+          revoked_order_ids?: string[]
+          status?: string
+          subscription_key?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      uploads: {
+        Row: {
+          created_at: string
+          duration_seconds: number | null
+          id: string
+          kind: Database["public"]["Enums"]["upload_kind"]
+          label: string
+          mime_type: string
+          owner_id: string
+          size_bytes: number
+          storage_path: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          duration_seconds?: number | null
+          id?: string
+          kind: Database["public"]["Enums"]["upload_kind"]
+          label: string
+          mime_type: string
+          owner_id: string
+          size_bytes: number
+          storage_path: string
+        }
+        Update: {
+          created_at?: string
+          duration_seconds?: number | null
+          id?: string
+          kind?: Database["public"]["Enums"]["upload_kind"]
+          label?: string
+          mime_type?: string
+          owner_id?: string
+          size_bytes?: number
+          storage_path?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "uploads_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       users: {
         Row: {
           avatar_url: string | null
@@ -693,6 +812,7 @@ export type Database = {
       generation_type: "image" | "video"
       project_role: "owner" | "member"
       skill_output_type: "image" | "video"
+      upload_kind: "image" | "video" | "audio"
     }
     CompositeTypes: {
       [_ in never]: never

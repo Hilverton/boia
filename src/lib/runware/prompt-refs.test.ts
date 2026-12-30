@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  describeAudioAttachments,
   detectConvention,
   extractHandles,
+  mediaBodyLabel,
   rewritePrompt,
   type ElementRef,
 } from "./prompt-refs.ts";
@@ -290,4 +292,32 @@ test("describeVideoAttachments numbers the clips from one", () => {
     "\n\nReference videos: Video 1 and Video 2.",
   );
   assert.equal(describeVideoAttachments(0), "");
+});
+
+test("describeAudioAttachments numbers the clips from one, with no @ label", () => {
+  assert.equal(
+    describeAudioAttachments(2),
+    "\n\nReference audio: Audio 1 and Audio 2.",
+  );
+  assert.equal(
+    describeAudioAttachments(1),
+    "\n\nReference audio: Audio 1.",
+  );
+  assert.equal(describeAudioAttachments(0), "");
+  // The sentence must not create a handle that extractHandles would look up as an element.
+  assert.deepEqual(extractHandles(describeAudioAttachments(3)), []);
+});
+
+test("mediaBodyLabel: an image tag takes the convention's label, numbered after the element images", () => {
+  const image = { kind: "image" as const, index: 1 };
+  assert.equal(mediaBodyLabel(image, "natural", 0), "reference image 1");
+  assert.equal(mediaBodyLabel(image, "natural", 2), "reference image 3");
+  assert.equal(mediaBodyLabel({ kind: "image", index: 2 }, "atImage", 1), "@Image3");
+  assert.equal(mediaBodyLabel({ kind: "image", index: 2 }, "imageSpace", 1), "Image 3");
+  assert.equal(mediaBodyLabel({ kind: "image", index: 2 }, "angle", 1), "<<<image_3>>>");
+});
+
+test("mediaBodyLabel: a video and an audio tag take the words of their sentences", () => {
+  assert.equal(mediaBodyLabel({ kind: "video", index: 2 }, "atImage", 5), "Video 2");
+  assert.equal(mediaBodyLabel({ kind: "audio", index: 1 }, "natural", 5), "Audio 1");
 });

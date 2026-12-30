@@ -3,23 +3,26 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requireUser } from "@/lib/dal";
 import { getCatalog } from "@/lib/runware/catalog";
 import { logError } from "@/lib/safe-log";
+import { getMessages } from "@/i18n/server";
+import { apiRunwareMessages } from "@/i18n/messages/app-api-runware";
 
 const STATUSES = ["live", "deprecated", "coming-soon", "all"] as const;
 const KINDS = ["image", "video", "other"] as const;
 
 export async function GET(request: NextRequest) {
+  const t = await getMessages(apiRunwareMessages);
   if (!(await requireUser())) {
-    return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+    return NextResponse.json({ error: t.notAuthenticated }, { status: 401 });
   }
 
   const params = request.nextUrl.searchParams;
   const status = params.get("status") ?? "live";
   const kind = params.get("kind");
   if (!(STATUSES as readonly string[]).includes(status)) {
-    return NextResponse.json({ error: "Parâmetro status inválido." }, { status: 400 });
+    return NextResponse.json({ error: t.invalidStatusParam }, { status: 400 });
   }
   if (kind && !(KINDS as readonly string[]).includes(kind)) {
-    return NextResponse.json({ error: "Parâmetro kind inválido." }, { status: 400 });
+    return NextResponse.json({ error: t.invalidKindParam }, { status: 400 });
   }
 
   const capability = params.get("capability");
@@ -39,7 +42,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     logError("runware models: catalog unavailable", error);
     return NextResponse.json(
-      { error: "Catálogo da Runware indisponível no momento." },
+      { error: t.catalogUnavailable },
       { status: 502 },
     );
   }

@@ -10,6 +10,8 @@ import {
 import { readLimited } from "@/lib/media-storage";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/safe-log";
+import { getMessages } from "@/i18n/server";
+import { apiGenerationsMessages } from "@/i18n/messages/app-api-generations";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 // The media never changes once stored, so the bytes can be large.
@@ -41,14 +43,15 @@ export async function GET(
   _request: Request,
   ctx: { params: Promise<{ id: string }> },
 ) {
+  const t = await getMessages(apiGenerationsMessages);
   const user = await requireUser();
   if (!user) {
-    return NextResponse.json({ error: "Não autenticado." }, { status: 401, headers: NO_STORE });
+    return NextResponse.json({ error: t.notAuthenticated }, { status: 401, headers: NO_STORE });
   }
 
   const { id } = await ctx.params;
   if (!z.uuid().safeParse(id).success) {
-    return NextResponse.json({ error: "Geração inválida." }, { status: 400, headers: NO_STORE });
+    return NextResponse.json({ error: t.invalidGeneration }, { status: 400, headers: NO_STORE });
   }
 
   const { data, error } = await createAdminClient()
@@ -59,19 +62,19 @@ export async function GET(
     .maybeSingle();
   if (error) {
     logError("download: load failed", error);
-    return NextResponse.json({ error: "Não foi possível carregar o arquivo." }, { status: 500, headers: NO_STORE });
+    return NextResponse.json({ error: t.downloadLoadFailed }, { status: 500, headers: NO_STORE });
   }
 
   const row = data as Row | null;
   if (!row) {
-    return NextResponse.json({ error: "Geração não encontrada." }, { status: 404, headers: NO_STORE });
+    return NextResponse.json({ error: t.notFound }, { status: 404, headers: NO_STORE });
   }
 
   const isVideo = row.type === "video";
   const path = isVideo ? row.video_path : row.image_path;
   const upstream = isVideo ? row.video_url : row.image_url;
   const extension = isVideo ? "mp4" : "jpg";
-  const filename = `boia-${row.id}.${extension}`;
+  const filename = `palette-studio-${row.id}.${extension}`;
 
   // The stored object is preferred: it is the owner's own copy and never expires.
   if (path) {
@@ -119,7 +122,7 @@ export async function GET(
   }
 
   return NextResponse.json(
-    { error: "O arquivo ainda não está disponível para download." },
+    { error: t.fileNotReady },
     { status: 404, headers: NO_STORE },
   );
 }

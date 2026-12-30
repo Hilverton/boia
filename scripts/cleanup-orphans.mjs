@@ -1,18 +1,26 @@
-// Storage orphan cleanup (F6). Lists the objects of the `generations`, `elements`
-// and `skills` buckets that no database row references, and removes them only with `--apply`.
+// Storage orphan cleanup (F6). Lists the objects of the `generations`, `elements`,
+// `skills` and `uploads` buckets in Cloudflare R2 that no database row references, and removes
+// them only with `--apply`. The database (Supabase Postgres) is still the source of references.
 //
 // Default is a dry run. An object counts as an orphan only when it is strictly older
 // than the minimum age (24 h, or --min-age-hours <n>), so uploads in flight are kept.
+// The age is the object's LastModified: objects are written once and never replaced.
 //
 // Usage (reads .env.local through the npm script):
 //   npm run cleanup:orphans
 //   npm run cleanup:orphans -- --min-age-hours 48
 //   npm run cleanup:orphans -- --apply
 //
-// The service role key bypasses RLS, so this runs only from an operator machine.
-// Keys are read from the environment and never printed.
+// The service role key bypasses RLS, and the R2 key reaches every object of the bucket, so this
+// runs only from an operator machine. Keys are read from the environment and never printed.
 import { createClient } from "@supabase/supabase-js";
 
+import {
+  createObjectStore,
+  createR2Client,
+  listObjectsUnder,
+} from "../src/lib/object-storage-core.ts";
+import { r2BucketName } from "../src/lib/object-storage-rules.ts";
 import {
   KNOWN_BUCKETS,
   collectJsonStrings,
@@ -23,7 +31,6 @@ import {
 
 const PREFIX = "[cleanup:orphans]";
 const BUCKETS = KNOWN_BUCKETS;
-const LIST_PAGE_SIZE = 100;
 const ROW_PAGE_SIZE = 1000;
 
 /** An error whose message is already written for the operator (Portuguese). */
@@ -39,46 +46,35 @@ function requireEnv(name) {
   return value;
 }
 
-/** Lists every object under the bucket, descending into folders, one page at a time. */
-async function listBucket(supabase, bucket) {
-  const objects = [];
-  const folders = [""];
-
-  while (folders.length > 0) {
-    const folder = folders.pop();
-    let offset = 0;
-    for (;;) {
-      const { data, error } = await supabase.storage.from(bucket).list(folder, {
-        limit: LIST_PAGE_SIZE,
-        offset,
-        sortBy: { column: "name", order: "asc" },
-      });
-      if (error) {
-        throw new OperatorError(`falha ao listar ${bucket}/${folder || "(raiz)"}: ${error.message}`);
-      }
-      // Stop on an empty page, not on a short one, and advance by what came back: the server
-      // may cap the page size below LIST_PAGE_SIZE, and skipping rows would hide objects.
-      if (data.length === 0) break;
-      offset += data.length;
-
-      for (const entry of data) {
-        const path = folder ? `${folder}/${entry.name}` : entry.name;
-        if (!entry.id) {
-          // Folder entries come back without an id; they are prefixes, not objects.
-          folders.push(path);
-        } else {
-          objects.push({
-            bucket,
-            path,
-            // A missing created_at becomes an invalid date, which findOrphans never treats as old.
-            createdAt: entry.created_at ? new Date(entry.created_at) : new Date(Number.NaN),
-          });
-        }
-      }
-    }
+/** The R2 client, its bucket and the store over it. Credentials are read here and never printed. */
+function openR2() {
+  const bucketName = r2BucketName(requireEnv("R2_BUCKET"));
+  if (!bucketName) {
+    throw new OperatorError("variável R2_BUCKET inválida: use o nome do bucket R2 do ambiente.");
   }
+  const client = createR2Client({
+    accountId: requireEnv("R2_ACCOUNT_ID"),
+    jurisdiction: process.env.R2_JURISDICTION,
+    accessKeyId: requireEnv("R2_ACCESS_KEY_ID"),
+    secretAccessKey: requireEnv("R2_SECRET_ACCESS_KEY"),
+  });
+  return { client, bucketName, store: createObjectStore({ client, bucketName }) };
+}
 
-  return objects;
+/** Lists every object of a logical bucket in R2, following every page. */
+async function listBucket(r2, bucket) {
+  let stored;
+  try {
+    stored = await listObjectsUnder(r2.client, r2.bucketName, bucket);
+  } catch (error) {
+    throw new OperatorError(`falha ao listar ${bucket} no R2: ${error.message}`);
+  }
+  return stored.map((object) => ({
+    bucket,
+    path: object.path,
+    // A missing LastModified becomes an invalid date, which findOrphans never treats as old.
+    createdAt: object.lastModified ?? new Date(Number.NaN),
+  }));
 }
 
 function addPath(set, path) {
@@ -120,6 +116,7 @@ async function loadReferenced(supabase) {
   const generations = new Set();
   const elements = new Set();
   const skills = new Set();
+  const uploads = new Set();
 
   await forEachRow(supabase, "generations", "id, image_path, video_path, params", (row) => {
     addPath(generations, row.image_path);
@@ -147,11 +144,16 @@ async function loadReferenced(supabase) {
   await forEachRow(supabase, "skill_materials", "id, storage_path", (row) => {
     addPath(skills, row.storage_path);
   });
+  // Uploads salvos no modal Uploads vivem no bucket `uploads` (src/lib/uploads.ts).
+  await forEachRow(supabase, "uploads", "id, storage_path", (row) => {
+    addPath(uploads, row.storage_path);
+  });
 
   return new Map([
     ["generations", generations],
     ["elements", elements],
     ["skills", skills],
+    ["uploads", uploads],
   ]);
 }
 
@@ -168,12 +170,13 @@ async function main() {
   const supabase = createClient(url, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  const r2 = openR2();
 
   // Objects are listed before references are read. An object uploaded after the listing
   // is not considered at all, and a reference added after the read protects its object.
   const objects = [];
   for (const bucket of BUCKETS) {
-    objects.push(...(await listBucket(supabase, bucket)));
+    objects.push(...(await listBucket(r2, bucket)));
   }
   const referenced = await loadReferenced(supabase);
 
@@ -200,7 +203,7 @@ async function main() {
   const batches = planDeletion(orphans, { apply: true });
   const removed = new Map(BUCKETS.map((bucket) => [bucket, 0]));
   for (const batch of batches) {
-    const { data, error } = await supabase.storage.from(batch.bucket).remove(batch.paths);
+    const { data, error } = await r2.store.from(batch.bucket).remove(batch.paths);
     if (error) {
       throw new OperatorError(
         `falha ao remover lote de ${batch.paths.length} objeto(s) em ${batch.bucket}: ${error.message}. ` +

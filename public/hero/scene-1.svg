@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 600" role="img" aria-label="Paisagem ao pôr do sol">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1B1035"/>
+      <stop offset="0.45" stop-color="#7A2E5C"/>
+      <stop offset="0.72" stop-color="#E9675A"/>
+      <stop offset="1" stop-color="#FFC46B"/>
+    </linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFB35C"/>
+      <stop offset="0.35" stop-color="#C24E63"/>
+      <stop offset="1" stop-color="#24113C"/>
+    </linearGradient>
+    <linearGradient id="far" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5B234F"/>
+      <stop offset="1" stop-color="#2A1238"/>
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFE6A8" stop-opacity="0.95"/>
+      <stop offset="0.45" stop-color="#FFB05C" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#FF8A5B" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="480" height="600" fill="url(#sky)"/>
+  <circle cx="310" cy="300" r="185" fill="url(#sunGlow)"/>
+  <circle cx="310" cy="300" r="62" fill="#FFE2A0"/>
+  <path d="M0 372 L80 300 L148 352 L225 272 L318 358 L392 312 L480 366 L480 430 L0 430 Z" fill="url(#far)"/>
+  <rect y="409" width="480" height="191" fill="url(#water)"/>
+  <path d="M0 430 L100 385 L188 430 L286 392 L384 430 L480 397 L480 470 L0 470 Z" fill="#1B0E2B" opacity="0.9"/>
+  <ellipse cx="310" cy="452" rx="58" ry="9" fill="#FFD28C" opacity="0.65"/>
+  <ellipse cx="310" cy="478" rx="36" ry="5" fill="#FFB67A" opacity="0.45"/>
+  <ellipse cx="310" cy="500" rx="20" ry="3" fill="#FF9E78" opacity="0.35"/>
+  <path d="M74 196 q10 -9 20 0 q10 -9 20 0" fill="none" stroke="#FFD9C0" stroke-width="2.5" stroke-linecap="round" opacity="0.7"/>
+  <path d="M120 172 q8 -7 16 0 q8 -7 16 0" fill="none" stroke="#FFD9C0" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+  <circle cx="86" cy="84" r="1.6" fill="#FFF2DE" opacity="0.75"/>
+  <circle cx="152" cy="62" r="1.2" fill="#FFF2DE" opacity="0.55"/>
+  <circle cx="402" cy="98" r="1.5" fill="#FFF2DE" opacity="0.65"/>
+  <circle cx="360" cy="48" r="1.1" fill="#FFF2DE" opacity="0.5"/>
+</svg>

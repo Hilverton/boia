@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 600" role="img" aria-label="Cidade neon à noite">
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#04101A"/>
+      <stop offset="0.55" stop-color="#0A2330"/>
+      <stop offset="1" stop-color="#071018"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#3ECF8E" stop-opacity="0.55"/>
+      <stop offset="0.55" stop-color="#1BA8A0" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#0A2330" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="street" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0D3940"/>
+      <stop offset="1" stop-color="#051017"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="600" fill="url(#night)"/>
+  <circle cx="280" cy="270" r="230" fill="url(#halo)"/>
+  <circle cx="372" cy="126" r="44" fill="#E6FFF4" opacity="0.18"/>
+  <circle cx="372" cy="126" r="28" fill="#EFFEF7" opacity="0.85"/>
+  <g fill="#09202B">
+    <rect x="16" y="250" width="58" height="230"/>
+    <rect x="82" y="314" width="52" height="166"/>
+    <rect x="142" y="204" width="68" height="276"/>
+    <rect x="218" y="286" width="48" height="194"/>
+    <rect x="274" y="170" width="74" height="310"/>
+    <rect x="356" y="252" width="54" height="228"/>
+    <rect x="418" y="316" width="46" height="164"/>
+  </g>
+  <g fill="#3ECF8E">
+    <rect x="28" y="270" width="8" height="2" opacity="0.8"/>
+    <rect x="44" y="270" width="8" height="2" opacity="0.5"/>
+    <rect x="28" y="290" width="8" height="2" opacity="0.45"/>
+    <rect x="96" y="332" width="8" height="2" opacity="0.6"/>
+    <rect x="112" y="332" width="8" height="2" opacity="0.35"/>
+    <rect x="158" y="222" width="10" height="2" opacity="0.85"/>
+    <rect x="178" y="222" width="10" height="2" opacity="0.5"/>
+    <rect x="158" y="246" width="10" height="2" opacity="0.4"/>
+    <rect x="198" y="246" width="6" height="2" opacity="0.75"/>
+    <rect x="294" y="192" width="11" height="2" opacity="0.9"/>
+    <rect x="314" y="192" width="11" height="2" opacity="0.45"/>
+    <rect x="294" y="216" width="11" height="2" opacity="0.55"/>
+    <rect x="322" y="240" width="11" height="2" opacity="0.8"/>
+    <rect x="372" y="272" width="9" height="2" opacity="0.7"/>
+    <rect x="390" y="272" width="9" height="2" opacity="0.4"/>
+    <rect x="372" y="296" width="9" height="2" opacity="0.5"/>
+    <rect x="430" y="334" width="9" height="2" opacity="0.65"/>
+  </g>
+  <g fill="#F5BA4F">
+    <rect x="48" y="318" width="6" height="2" opacity="0.7"/>
+    <rect x="112" y="366" width="6" height="2" opacity="0.6"/>
+    <rect x="228" y="308" width="7" height="2" opacity="0.65"/>
+    <rect x="240" y="344" width="7" height="2" opacity="0.45"/>
+    <rect x="394" y="318" width="7" height="2" opacity="0.6"/>
+  </g>
+  <rect y="478" width="480" height="122" fill="url(#street)"/>
+  <path d="M240 478 L214 600 L266 600 Z" fill="#3ECF8E" opacity="0.12"/>
+  <path d="M0 478 L480 478" stroke="#3ECF8E" stroke-width="2" opacity="0.35"/>
+  <ellipse cx="240" cy="492" rx="190" ry="8" fill="#3ECF8E" opacity="0.15"/>
+  <rect x="26" y="156" width="3" height="94" fill="#123744"/>
+  <rect x="22" y="152" width="11" height="5" fill="#3ECF8E" opacity="0.7"/>
+</svg>

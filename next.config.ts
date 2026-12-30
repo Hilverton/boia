@@ -1,24 +1,23 @@
 import type { NextConfig } from "next";
 
 import { buildCsp } from "./src/lib/csp.ts";
+import { r2BucketName, r2Endpoint } from "./src/lib/object-storage-rules.ts";
 
-/** Signed Supabase media and Runware CDN are the only remote image origins. */
+/**
+ * Signed R2 media (the account's S3 endpoint, path-style: /<bucket>/<key>) and the Runware CDN are
+ * the only remote image origins. Without a valid R2_ACCOUNT_ID the R2 host falls back to the
+ * wildcard, as the Supabase host did before.
+ */
 function imageRemotePatterns() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  let supabaseHost = "**.supabase.co";
-  if (supabaseUrl) {
-    try {
-      supabaseHost = new URL(supabaseUrl).hostname;
-    } catch {
-      // Keep the default wildcard when the env value is not a valid URL.
-    }
-  }
+  const endpoint = r2Endpoint(process.env.R2_ACCOUNT_ID, process.env.R2_JURISDICTION);
+  const bucket = r2BucketName(process.env.R2_BUCKET);
+  const r2Host = endpoint ? new URL(endpoint).hostname : "**.r2.cloudflarestorage.com";
   return [
     { protocol: "https" as const, hostname: "**.runware.ai", pathname: "/**" },
     {
       protocol: "https" as const,
-      hostname: supabaseHost,
-      pathname: "/storage/v1/object/sign/**",
+      hostname: r2Host,
+      pathname: endpoint && bucket ? `/${bucket}/**` : "/**",
     },
   ];
 }
@@ -31,6 +30,21 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
+  // Endereços antigos. Temporários (307, não cacheados): a query string é preservada.
+  async redirects() {
+    return [
+      { source: "/conheca", destination: "/", permanent: false },
+      { source: "/login", destination: "/app/login", permanent: false },
+      { source: "/signup", destination: "/app/signup", permanent: false },
+      { source: "/galeria", destination: "/app/galeria", permanent: false },
+      { source: "/favoritos", destination: "/app/favoritos", permanent: false },
+      { source: "/elementos", destination: "/app/elementos", permanent: false },
+      { source: "/skills", destination: "/app/skills", permanent: false },
+      { source: "/ajuda", destination: "/app/ajuda", permanent: false },
+      { source: "/billing", destination: "/app/billing", permanent: false },
+      { source: "/projetos/:id", destination: "/app/projetos/:id", permanent: false },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {
@@ -45,6 +59,7 @@ const nextConfig: NextConfig = {
   async headers() {
     const csp = buildCsp({
       supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+      r2Origin: r2Endpoint(process.env.R2_ACCOUNT_ID, process.env.R2_JURISDICTION) ?? undefined,
       isDev: process.env.NODE_ENV !== "production",
     });
 

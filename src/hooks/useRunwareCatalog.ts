@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { useLocale } from "@/i18n/client";
 import { toUiModel, type UiModel } from "@/lib/runware/model-adapter";
 import type { RunwareModel } from "@/types";
 
@@ -34,6 +35,7 @@ function isRunwareModel(value: unknown): value is RunwareModel {
 }
 
 export function useRunwareCatalog({ kind, q }: CatalogOptions): CatalogResult {
+  const locale = useLocale();
   const [models, setModels] = useState<UiModel[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<CatalogResult["error"]>(null);
@@ -83,7 +85,7 @@ export function useRunwareCatalog({ kind, q }: CatalogOptions): CatalogResult {
         const received = body.models.filter(isRunwareModel);
         setModels(
           received.flatMap((m) => {
-            const ui = toUiModel(m);
+            const ui = toUiModel(m, locale);
             return ui === null ? [] : [ui];
           }),
         );
@@ -103,7 +105,7 @@ export function useRunwareCatalog({ kind, q }: CatalogOptions): CatalogResult {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [kind, q]);
+  }, [kind, q, locale]);
 
   return { models, loading, error };
 }

@@ -136,8 +136,8 @@ test("findOrphans: a reference in its own bucket protects the object", () => {
   assert.deepEqual(find(objects, refs({ elements: ["u1/f/g.png"] })), []);
 });
 
-test("KNOWN_BUCKETS: inclui skills ao lado de generations e elements", () => {
-  assert.deepEqual([...KNOWN_BUCKETS], ["generations", "elements", "skills"]);
+test("KNOWN_BUCKETS: inclui skills e uploads ao lado de generations e elements", () => {
+  assert.deepEqual([...KNOWN_BUCKETS], ["generations", "elements", "skills", "uploads"]);
 });
 
 test("findOrphans: capa e material referenciados protegem objetos do bucket skills", () => {
@@ -147,6 +147,15 @@ test("findOrphans: capa e material referenciados protegem objetos do bucket skil
   const referenced = refs({ skills: ["u1/s1/cover-a.png", "u1/s1/b.png"] });
   assert.deepEqual(find([cover, material, loose], referenced), [
     { bucket: "skills", path: "u1/s1/orphan.png", ageHours: 48 },
+  ]);
+});
+
+test("findOrphans: upload persistente referenciado protege objeto do bucket uploads", () => {
+  const kept = aged("uploads", "u1/persisted.png", 48);
+  const loose = aged("uploads", "u1/orphan.png", 48);
+  const referenced = refs({ uploads: ["u1/persisted.png"] });
+  assert.deepEqual(find([kept, loose], referenced), [
+    { bucket: "uploads", path: "u1/orphan.png", ageHours: 48 },
   ]);
 });
 

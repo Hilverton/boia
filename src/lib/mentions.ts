@@ -136,3 +136,45 @@ export function addHandles(text: string, handles: readonly string[]): string {
 export function removeHandle(text: string, handle: string): string {
   return text.replace(new RegExp(`${handlePattern(handle).source} ?`, "g"), "");
 }
+
+export interface MentionSegment {
+  text: string;
+  mention: boolean;
+}
+
+/** Splits the prompt so the `@handle`s of known elements can be highlighted in place. */
+export function splitMentions(
+  text: string,
+  known: (handle: string) => boolean,
+): MentionSegment[] {
+  const segments: MentionSegment[] = [];
+  let end = 0;
+  for (const match of text.matchAll(/(?<!\w)@([A-Za-z0-9_-]+)/g)) {
+    if (!known(match[1])) continue;
+    if (match.index > end) segments.push({ text: text.slice(end, match.index), mention: false });
+    segments.push({ text: match[0], mention: true });
+    end = match.index + match[0].length;
+  }
+  if (end < text.length) segments.push({ text: text.slice(end), mention: false });
+  return segments;
+}
+
+/** Like `addHandles`, but writes at the caret, never in the middle of a word. */
+export function insertHandles(
+  text: string,
+  handles: readonly string[],
+  caret: number,
+): { text: string; caret: number } {
+  const missing = handles.filter((handle) => !handlePattern(handle).test(text));
+  if (missing.length === 0) return { text, caret };
+
+  const at = Math.max(0, Math.min(caret, text.length));
+  const split = at + (/^\S*/.exec(text.slice(at))?.[0].length ?? 0);
+  // A caret at the start of a word stays before it.
+  const point = at === 0 || /\s/.test(text[at - 1]) ? at : split;
+  const before = text.slice(0, point);
+  const after = text.slice(point).replace(/^ /, "");
+  const lead = before.length > 0 && !/\s$/.test(before) ? " " : "";
+  const added = `${lead}${missing.map((handle) => `@${handle} `).join("")}`;
+  return { text: `${before}${added}${after}`, caret: before.length + added.length };
+}

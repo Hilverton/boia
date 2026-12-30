@@ -5,6 +5,8 @@ import { X } from "lucide-react";
 
 import { updateProfile } from "@/actions/auth";
 import { useCurrentUser } from "@/components/auth/UserProvider";
+import { useMessages } from "@/i18n/client";
+import { profileMessages } from "@/i18n/messages/app-profile";
 import type { ProfileFormState } from "@/lib/validation";
 
 const INPUT =
@@ -18,6 +20,7 @@ function FieldError({ message }: { message?: string }) {
 }
 
 export function ProfileModal({ onClose }: { onClose: () => void }) {
+  const t = useMessages(profileMessages);
   const { name, email } = useCurrentUser();
   const [state, action, pending] = useActionState<ProfileFormState, FormData>(
     updateProfile,
@@ -36,15 +39,15 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
         className="relative w-full max-w-[470px] rounded-2xl border border-[#4A4A4A] bg-[#242424] p-6 shadow-2xl shadow-black/80"
         role="dialog"
         aria-modal="true"
-        aria-label="Editar perfil"
+        aria-label={t.title}
       >
         <div className="flex items-center justify-between pb-4 border-b border-[#3A3A3A]">
-          <h3 className="text-lg font-bold text-white tracking-tight">Editar perfil</h3>
+          <h3 className="text-lg font-bold text-white tracking-tight">{t.title}</h3>
           <button
             type="button"
             onClick={onClose}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8F8F8F] hover:bg-[#333333] hover:text-[#EDEDED] transition-colors"
-            aria-label="Fechar"
+            aria-label={t.close}
           >
             <X size={18} />
           </button>
@@ -52,7 +55,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
 
         <form action={action} className="mt-5 space-y-4">
           <div>
-            <label htmlFor="profile-name" className={LABEL}>Nome</label>
+            <label htmlFor="profile-name" className={LABEL}>{t.name}</label>
             <input
               id="profile-name"
               name="name"
@@ -67,7 +70,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
           </div>
 
           <div>
-            <label htmlFor="profile-email" className={LABEL}>E-mail</label>
+            <label htmlFor="profile-email" className={LABEL}>{t.email}</label>
             <input
               id="profile-email"
               name="email"
@@ -81,26 +84,26 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
           </div>
 
           <div>
-            <label htmlFor="profile-new-password" className={LABEL}>Nova senha</label>
+            <label htmlFor="profile-new-password" className={LABEL}>{t.newPassword}</label>
             <input
               id="profile-new-password"
               name="newPassword"
               type="password"
               autoComplete="new-password"
-              placeholder="Deixe em branco para manter"
+              placeholder={t.newPasswordPlaceholder}
               className={INPUT}
             />
             <FieldError message={errors.newPassword} />
           </div>
 
           <div>
-            <label htmlFor="profile-current-password" className={LABEL}>Senha atual</label>
+            <label htmlFor="profile-current-password" className={LABEL}>{t.currentPassword}</label>
             <input
               id="profile-current-password"
               name="currentPassword"
               type="password"
               autoComplete="current-password"
-              placeholder="Necessária para trocar e-mail ou senha"
+              placeholder={t.currentPasswordPlaceholder}
               className={INPUT}
             />
             <FieldError message={errors.currentPassword} />
@@ -119,14 +122,14 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
               onClick={onClose}
               className="px-4 py-2 rounded-xl text-xs font-semibold text-[#8F8F8F] hover:bg-[#333333] hover:text-[#EDEDED] transition-colors"
             >
-              Fechar
+              {t.close}
             </button>
             <button
               type="submit"
               disabled={pending}
               className="px-5 py-2 rounded-xl text-xs font-bold bg-[#3ECF8E] hover:bg-[#24B47E] text-[#1C1C1C] shadow-lg shadow-[#3ECF8E]/25 transition-all disabled:opacity-60"
             >
-              {pending ? "Salvando..." : "Salvar"}
+              {pending ? t.saving : t.save}
             </button>
           </div>
         </form>

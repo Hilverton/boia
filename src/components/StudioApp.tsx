@@ -1,5 +1,9 @@
 "use client";
 
+import { BillingLateNotice } from "@/components/billing/BillingLateNotice";
+import { useBilling } from "@/components/billing/BillingProvider";
+import { billingErrorText } from "@/components/billing/billing-state";
+import { LocaleSwitcher } from "@/components/LocaleSwitcher";
 import { CreateElementModal } from "@/components/CreateElementModal";
 import {
   skillCreateBody,
@@ -16,13 +20,18 @@ import { NewProjectModal } from "@/components/NewProjectModal";
 import { PromptComposer } from "@/components/PromptComposer";
 import { RunwareConfigModal } from "@/components/RunwareConfigModal";
 import { ShareProjectModal } from "@/components/ShareProjectModal";
+import { cn } from "@/lib/utils";
 import { NavTab, Sidebar } from "@/components/Sidebar";
 import { SkillsView } from "@/components/SkillsView";
+import { useLocale, useMessages } from "@/i18n/client";
+import { studioAppMessages } from "@/i18n/messages/studio-app";
+import { generationsMessages } from "@/i18n/messages/app-lib-generations";
 import { useRunwareAccount } from "@/hooks/useRunwareAccount";
 import {
   suggestElementDescription,
   suggestElementName,
 } from "@/lib/element-seed";
+import { audioDataUrlToBlob } from "@/lib/audio-reference";
 import { formatCreatedAt } from "@/lib/gallery-filters";
 import {
   projectIdFromPath,
@@ -48,8 +57,65 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * Uploads one reference video (MP4/WebM) as a multipart `file` and resolves to its Storage path.
+ * `failedMessage` is the fallback when the server gives no reason.
+ */
+async function uploadReferenceVideo(file: File, failedMessage: string): Promise<string> {
+  let response: Response;
+  try {
+    const form = new FormData();
+    form.append("file", file);
+    response = await fetch("/api/runware/video-upload", { method: "POST", body: form });
+  } catch {
+    throw new Error(failedMessage);
+  }
+  const data = (await response.json().catch(() => null)) as {
+    path?: unknown;
+    error?: unknown;
+  } | null;
+  if (!response.ok || typeof data?.path !== "string") {
+    throw new Error(
+      typeof data?.error === "string" && data.error ? data.error : failedMessage,
+    );
+  }
+  return data.path;
+}
+
+/**
+ * Uploads one reference audio (the picker's data URL) as a multipart `file` and resolves to the
+ * path the server stored it at. Rejects with the server's `error` message, or the fallback when the
+ * server gives none or cannot be reached.
+ */
+async function uploadReferenceAudio(dataUrl: string, failedMessage: string): Promise<string> {
+  let response: Response;
+  try {
+    const form = new FormData();
+    form.append(
+      "file",
+      new File([audioDataUrlToBlob(dataUrl)], "audio.mp3", { type: "audio/mpeg" }),
+    );
+    response = await fetch("/api/runware/audio-upload", { method: "POST", body: form });
+  } catch {
+    throw new Error(failedMessage);
+  }
+  const data = (await response.json().catch(() => null)) as {
+    path?: unknown;
+    error?: unknown;
+  } | null;
+  if (!response.ok || typeof data?.path !== "string") {
+    throw new Error(
+      typeof data?.error === "string" && data.error ? data.error : failedMessage,
+    );
+  }
+  return data.path;
+}
+
 export function StudioApp() {
-  // The section lives in the URL too (/galeria, /elementos, /favoritos, /ajuda).
+  const t = useMessages(studioAppMessages);
+  const reportBillingDenial = useBilling().reportDenial;
+  const locale = useLocale();
+  // The section lives in the URL too (/app/galeria, /app/elementos, /app/favoritos, /app/ajuda).
   const activeTab: NavTab = tabFromPath(usePathname());
   const setActiveTab = (
     tab:
@@ -79,7 +145,9 @@ export function StudioApp() {
 
   // Projects & Elements state
   const [projects, setProjects] = useState<ProjectItem[]>([]);
-  // The open project lives in the URL (/projetos/<id>); history.pushState keeps this page mounted.
+  // True until the first load finishes, so the home shelf shows a skeleton instead of "0 projetos".
+  const [homeLoading, setHomeLoading] = useState(true);
+  // The open project lives in the URL (/app/projetos/<id>); history.pushState keeps this page mounted.
   const pathname = usePathname();
   const activeProjectId = projectIdFromPath(pathname);
   const setActiveProjectId = (id: string | null) => {
@@ -121,6 +189,8 @@ export function StudioApp() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [generateError, setGenerateError] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<GenerationItem | null>(null);
+  // Ids of the items whose "Recriar" request is pending: a second click on the same item does nothing.
+  const recreatingIdsRef = useRef(new Set<string>());
 
   // Projects and generations come from the server (the default project is created on first load).
   useEffect(() => {
@@ -158,6 +228,8 @@ export function StudioApp() {
         }
       } catch {
         // Offline or unauthenticated: the lists stay empty.
+      } finally {
+        if (!cancelled) setHomeLoading(false);
       }
     }
 
@@ -184,20 +256,21 @@ export function StudioApp() {
         error?: unknown;
       } | null;
       if (!response.ok) {
+        reportBillingDenial(data);
         setSkillsError(
           typeof data?.error === "string"
             ? data.error
-            : "Não foi possível carregar as skills.",
+            : t.skillsLoadFailed,
         );
         return;
       }
       if (Array.isArray(data?.skills)) setSkills(data.skills);
     } catch {
-      setSkillsError("Não foi possível carregar as skills.");
+      setSkillsError(t.skillsLoadFailed);
     } finally {
       setSkillsLoading(false);
     }
-  }, []);
+  }, [t, reportBillingDenial]);
 
   // The skills list is fetched when the section opens, however it was reached
   // (URL, refresh, history or the sidebar). The fetch is asynchronous, so the
@@ -223,7 +296,7 @@ export function StudioApp() {
       projects.length > 0 &&
       !projects.some((p) => p.id === activeProjectId)
     ) {
-      window.history.replaceState(null, "", "/");
+      window.history.replaceState(null, "", "/app");
     }
   }, [activeProjectId, projects]);
 
@@ -256,9 +329,11 @@ export function StudioApp() {
       });
       const data = (await response.json().catch(() => null)) as {
         project?: ProjectItem;
+        error?: unknown;
       } | null;
       if (!response.ok || !data?.project) {
-        setGenerateError("Não foi possível criar o projeto.");
+        setGenerateError(billingErrorText(data, t.projectCreateFailed));
+        reportBillingDenial(data);
         return;
       }
       const created = data.project;
@@ -266,7 +341,7 @@ export function StudioApp() {
       setActiveProjectId(created.id);
       setActiveTab("studio");
     } catch {
-      setGenerateError("Não foi possível criar o projeto.");
+      setGenerateError(t.projectCreateFailed);
     }
   };
 
@@ -301,18 +376,18 @@ export function StudioApp() {
         prev.map((p) => (p.id === id ? { ...p, name: previous } : p)),
       );
     }
-    setGenerateError("Não foi possível renomear o projeto.");
+    setGenerateError(t.projectRenameFailed);
   };
 
   const handleDeleteProject = async (id: string) => {
     try {
       const response = await fetch(`/api/projects/${id}`, { method: "DELETE" });
       if (!response.ok) {
-        setGenerateError("Não foi possível excluir o projeto.");
+        setGenerateError(t.projectDeleteFailed);
         return;
       }
     } catch {
-      setGenerateError("Não foi possível excluir o projeto.");
+      setGenerateError(t.projectDeleteFailed);
       return;
     }
     setProjects((prev) => prev.filter((p) => p.id !== id));
@@ -349,7 +424,7 @@ export function StudioApp() {
       // Falls through to the rollback below.
     }
     setProjects(previous);
-    setGenerateError("Não foi possível fixar o projeto.");
+    setGenerateError(t.projectPinFailed);
   };
 
   /** Hides a project from the list without deleting it. */
@@ -371,7 +446,7 @@ export function StudioApp() {
       // Falls through to the rollback below.
     }
     setProjects(previous);
-    setGenerateError("Não foi possível ocultar o projeto.");
+    setGenerateError(t.projectArchiveFailed);
   };
 
   /** Copies a project, with its generations, into a new one. */
@@ -385,7 +460,8 @@ export function StudioApp() {
         error?: string;
       } | null;
       if (!response.ok || !data?.project) {
-        setGenerateError(data?.error ?? "Não foi possível duplicar o projeto.");
+        setGenerateError(data?.error ?? t.projectDuplicateFailed);
+        reportBillingDenial(data);
         return;
       }
       setProjects((prev) => [data.project!, ...prev]);
@@ -410,7 +486,7 @@ export function StudioApp() {
         return added.length > 0 ? [...added, ...prev] : prev;
       });
     } catch {
-      setGenerateError("Não foi possível duplicar o projeto.");
+      setGenerateError(t.projectDuplicateFailed);
     }
   };
 
@@ -458,16 +534,17 @@ export function StudioApp() {
         error?: unknown;
       } | null;
       if (!response.ok || !data?.element) {
+        reportBillingDenial(data);
         return {
           error:
             typeof data?.error === "string"
               ? data.error
-              : "Não foi possível salvar o elemento.",
+              : t.elementSaveFailed,
         };
       }
       return { element: data.element };
     } catch {
-      return { error: "Não foi possível salvar o elemento." };
+      return { error: t.elementSaveFailed };
     }
   };
 
@@ -494,7 +571,7 @@ export function StudioApp() {
   const handleMakeElement = (item: GenerationItem) => {
     setElementSeed({
       imageUrl: item.imageUrl,
-      name: suggestElementName(item.prompt),
+      name: suggestElementName(item.prompt, locale),
       description: suggestElementDescription(item.prompt),
     });
   };
@@ -503,11 +580,11 @@ export function StudioApp() {
     try {
       const response = await fetch(`/api/elements/${id}`, { method: "DELETE" });
       if (!response.ok) {
-        setGenerateError("Não foi possível excluir o elemento.");
+        setGenerateError(t.elementDeleteFailed);
         return;
       }
     } catch {
-      setGenerateError("Não foi possível excluir o elemento.");
+      setGenerateError(t.elementDeleteFailed);
       return;
     }
     setElements((prev) => prev.filter((el) => el.id !== id));
@@ -539,16 +616,17 @@ export function StudioApp() {
         error?: unknown;
       } | null;
       if (!response.ok || !data?.skill) {
+        reportBillingDenial(data);
         return {
           error:
             typeof data?.error === "string"
               ? data.error
-              : "Não foi possível salvar a skill.",
+              : t.skillSaveFailed,
         };
       }
       return { skill: data.skill };
     } catch {
-      return { error: "Não foi possível salvar a skill." };
+      return { error: t.skillSaveFailed };
     }
   };
 
@@ -582,11 +660,11 @@ export function StudioApp() {
     try {
       const response = await fetch(`/api/skills/${id}`, { method: "DELETE" });
       if (!response.ok) {
-        setSkillsActionError("Não foi possível excluir a skill.");
+        setSkillsActionError(t.skillDeleteFailed);
         return;
       }
     } catch {
-      setSkillsActionError("Não foi possível excluir a skill.");
+      setSkillsActionError(t.skillDeleteFailed);
       return;
     }
     setSkills((prev) => prev.filter((skill) => skill.id !== id));
@@ -609,6 +687,51 @@ export function StudioApp() {
   const currentProjectGenerations = activeProjectId
     ? generations.filter((g) => g.projectId === activeProjectId)
     : generations;
+
+  // The answer of an image request is the same for a new image and for a recreate: the server saved one
+  // "generating" row per image, which joins the gallery and is then followed by the polling effect. A
+  // failed answer shows its message in the error banner. The rows count toward the project they belong to.
+  const receiveImageResponse = async (
+    response: Response,
+    projectId: string | undefined,
+  ) => {
+    const data = (await response.json().catch(() => null)) as {
+      error?: unknown;
+      detail?: unknown;
+      generations?: GenerationItem[];
+    } | null;
+
+    if (!response.ok || !data || !Array.isArray(data.generations)) {
+      reportBillingDenial(data);
+      const base =
+        typeof data?.error === "string"
+          ? data.error
+          : t.imageGenerateFailed;
+      const detail =
+        typeof data?.detail === "string" && data.detail
+          ? ` ${data.detail}`
+          : "";
+      setGenerateError(`${base}${detail}`);
+      return;
+    }
+
+    // The server saved one "generating" row per image; the polling effect follows them.
+    const created = data.generations;
+    setGenerations((prev) => [...created, ...prev]);
+    if (projectId) {
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === projectId
+            ? {
+                ...p,
+                itemsCount: p.itemsCount + created.length,
+                updatedAt: new Date().toISOString(),
+              }
+            : p,
+        ),
+      );
+    }
+  };
 
   // Real image generation through the server route (the key never reaches the browser).
   const generateImage = async (
@@ -662,44 +785,56 @@ export function StudioApp() {
           ...(negativePrompt ? { negativePrompt } : {}),
         }),
       });
-      const data = (await response.json().catch(() => null)) as {
-        error?: unknown;
-        detail?: unknown;
-        generations?: GenerationItem[];
-      } | null;
+      await receiveImageResponse(response, targetProjectId);
+    } catch {
+      setGenerateError(t.imageGenerateFailed);
+    } finally {
+      setGenerations((prev) => prev.filter((g) => !pendingIds.has(g.id)));
+      setIsGenerating(false);
+    }
+  };
 
-      if (!response.ok || !data || !Array.isArray(data.generations)) {
-        const base =
-          typeof data?.error === "string"
-            ? data.error
-            : "Não foi possível gerar a imagem.";
-        const detail =
-          typeof data?.detail === "string" && data.detail
-            ? ` ${data.detail}`
-            : "";
-        setGenerateError(`${base}${detail}`);
-        return;
-      }
+  // The answer of a video request is the same for a new video and for a recreate: the server saved a
+  // "generating" row, which joins the gallery and is then followed by the polling effect. A failed
+  // answer shows its message in the error banner. The row counts toward the project it belongs to.
+  const receiveVideoResponse = async (
+    response: Response,
+    projectId: string | undefined,
+  ) => {
+    const data = (await response.json().catch(() => null)) as {
+      error?: unknown;
+      detail?: unknown;
+      generation?: GenerationItem;
+    } | null;
 
-      // The server saved one "generating" row per image; the polling effect follows them.
-      const created = data.generations;
-      setGenerations((prev) => [...created, ...prev]);
+    if (!response.ok || !data?.generation) {
+      reportBillingDenial(data);
+      const base =
+        typeof data?.error === "string"
+          ? data.error
+          : t.videoGenerateFailed;
+      const detail =
+        typeof data?.detail === "string" && data.detail
+          ? ` ${data.detail}`
+          : "";
+      setGenerateError(`${base}${detail}`);
+      return;
+    }
+
+    const created = data.generation;
+    setGenerations((prev) => [created, ...prev]);
+    if (projectId) {
       setProjects((prev) =>
         prev.map((p) =>
-          p.id === targetProjectId
+          p.id === projectId
             ? {
                 ...p,
-                itemsCount: p.itemsCount + created.length,
+                itemsCount: p.itemsCount + 1,
                 updatedAt: new Date().toISOString(),
               }
             : p,
         ),
       );
-    } catch {
-      setGenerateError("Não foi possível gerar a imagem.");
-    } finally {
-      setGenerations((prev) => prev.filter((g) => !pendingIds.has(g.id)));
-      setIsGenerating(false);
     }
   };
 
@@ -714,8 +849,37 @@ export function StudioApp() {
     attachments?: string[],
     negativePrompt?: string,
     referenceVideoIds?: string[],
+    frameImages?: string[],
+    referenceAudios?: string[],
+    referenceVideoFiles?: File[],
   ) => {
     try {
+      // Uploaded videos and audio go up as multipart files before the video request, which carries
+      // only their Storage paths.
+      let referenceVideoPaths: string[] = [];
+      if (referenceVideoFiles && referenceVideoFiles.length > 0) {
+        try {
+          referenceVideoPaths = await Promise.all(
+            referenceVideoFiles.map((file) => uploadReferenceVideo(file, t.videoUploadFailed)),
+          );
+        } catch (error) {
+          setGenerateError(error instanceof Error ? error.message : t.videoUploadFailed);
+          return;
+        }
+      }
+      // Each audio goes up as its own file before the generation; the request then carries only the
+      // paths. A failed upload stops here: the server's message shows in the banner, no video request.
+      let referenceAudioPaths: string[] = [];
+      if (referenceAudios && referenceAudios.length > 0) {
+        try {
+          referenceAudioPaths = await Promise.all(
+            referenceAudios.map((dataUrl) => uploadReferenceAudio(dataUrl, t.audioUploadFailed)),
+          );
+        } catch (error) {
+          setGenerateError(error instanceof Error ? error.message : t.audioUploadFailed);
+          return;
+        }
+      }
       const response = await fetch("/api/runware/video", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -727,46 +891,18 @@ export function StudioApp() {
           ...(video.duration !== undefined ? { duration: video.duration } : {}),
           ...(video.resolution ? { resolution: video.resolution } : {}),
           ...(attachments && attachments.length > 0 ? { attachments } : {}),
+          ...(frameImages && frameImages.length > 0 ? { frameImages } : {}),
           ...(referenceVideoIds && referenceVideoIds.length > 0
             ? { referenceVideoIds }
             : {}),
+          ...(referenceVideoPaths.length > 0 ? { referenceVideoPaths } : {}),
+          ...(referenceAudioPaths.length > 0 ? { referenceAudioPaths } : {}),
           ...(negativePrompt ? { negativePrompt } : {}),
         }),
       });
-      const data = (await response.json().catch(() => null)) as {
-        error?: unknown;
-        detail?: unknown;
-        generation?: GenerationItem;
-      } | null;
-
-      if (!response.ok || !data?.generation) {
-        const base =
-          typeof data?.error === "string"
-            ? data.error
-            : "Não foi possível gerar o vídeo.";
-        const detail =
-          typeof data?.detail === "string" && data.detail
-            ? ` ${data.detail}`
-            : "";
-        setGenerateError(`${base}${detail}`);
-        return;
-      }
-
-      const created = data.generation;
-      setGenerations((prev) => [created, ...prev]);
-      setProjects((prev) =>
-        prev.map((p) =>
-          p.id === targetProjectId
-            ? {
-                ...p,
-                itemsCount: p.itemsCount + 1,
-                updatedAt: new Date().toISOString(),
-              }
-            : p,
-        ),
-      );
+      await receiveVideoResponse(response, targetProjectId);
     } catch {
-      setGenerateError("Não foi possível gerar o vídeo.");
+      setGenerateError(t.videoGenerateFailed);
     } finally {
       setIsGenerating(false);
     }
@@ -780,18 +916,18 @@ export function StudioApp() {
         body: JSON.stringify({ cancel: true }),
       });
       if (!response.ok) {
-        setGenerateError("Não foi possível cancelar a geração.");
+        setGenerateError(t.cancelFailed);
         return;
       }
       setGenerations((prev) =>
         prev.map((g) =>
           g.id === id && g.status === "generating"
-            ? { ...g, status: "failed", error: "Geração cancelada." }
+            ? { ...g, status: "failed", error: t.cancelledError }
             : g,
         ),
       );
     } catch {
-      setGenerateError("Não foi possível cancelar a geração.");
+      setGenerateError(t.cancelFailed);
     }
   };
 
@@ -826,12 +962,15 @@ export function StudioApp() {
               g.id === id && g.status === "generating" ? next : g,
             ),
           );
-          if (next.status === "failed" && !next.error?.includes("cancelada")) {
+          // The server sends the cancel text in the request's language, which may differ from the current one.
+          const cancelled = Object.values(generationsMessages).some((m) => m.cancelled === next.error);
+          if (next.status === "failed" && !cancelled) {
             // The card leaves the gallery: tell the user why and where the failure is kept.
             setGenerateError(
-              `${next.type === "video" ? "Vídeo" : "Imagem"} não gerada: ${
-                next.error ?? "a geração falhou."
-              } Veja em Gerações negadas.`,
+              t.failedNotice(
+                next.type === "video" ? t.kindVideo : t.kindImage,
+                next.error ?? t.failedReasonFallback,
+              ),
             );
           }
           if (next.status !== "generating") {
@@ -860,7 +999,7 @@ export function StudioApp() {
     };
     // `account.refresh` is stable enough for a one-shot refresh; restarting on it would reset the timer.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingVideoKey]);
+  }, [pendingVideoKey, t]);
 
   const handleGenerate = (
     promptText: string,
@@ -872,6 +1011,9 @@ export function StudioApp() {
     video?: { duration?: number; resolution?: string },
     negativePrompt?: string,
     referenceVideoIds?: string[],
+    frameImages?: string[],
+    referenceAudios?: string[],
+    referenceVideoFiles?: File[],
   ) => {
     setIsGenerating(true);
     setGenerateError(null);
@@ -880,9 +1022,7 @@ export function StudioApp() {
 
     if (model.type === "image") {
       if (!targetProject) {
-        setGenerateError(
-          "Nenhum projeto disponível ainda. Aguarde o carregamento ou crie um projeto.",
-        );
+        setGenerateError(t.noProject);
         setIsGenerating(false);
         return;
       }
@@ -901,9 +1041,7 @@ export function StudioApp() {
 
     if (model.type === "video") {
       if (!targetProject) {
-        setGenerateError(
-          "Nenhum projeto disponível ainda. Aguarde o carregamento ou crie um projeto.",
-        );
+        setGenerateError(t.noProject);
         setIsGenerating(false);
         return;
       }
@@ -916,6 +1054,9 @@ export function StudioApp() {
         attachments,
         negativePrompt,
         referenceVideoIds,
+        frameImages,
+        referenceAudios,
+        referenceVideoFiles,
       );
       return;
     }
@@ -998,8 +1139,28 @@ export function StudioApp() {
         : currentProjectGenerations
   ).filter((g) => !g.pending && g.status === "ready");
 
-  const handleRemix = () => {
-    setActiveTab("studio");
+  // "Recriar" on a ready image or video: the server re-sends the item's whole generation as a new row.
+  // The composer and the active tab stay as they are; the row joins the item's own project.
+  const handleRemix = async (item: GenerationItem) => {
+    if (recreatingIdsRef.current.has(item.id)) return;
+    recreatingIdsRef.current.add(item.id);
+    setGenerateError(null);
+    const isImage = item.type === "image";
+    try {
+      const response = await fetch(`/api/generations/${item.id}/recreate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (isImage) {
+        await receiveImageResponse(response, item.projectId);
+      } else {
+        await receiveVideoResponse(response, item.projectId);
+      }
+    } catch {
+      setGenerateError(isImage ? t.imageGenerateFailed : t.videoGenerateFailed);
+    } finally {
+      recreatingIdsRef.current.delete(item.id);
+    }
   };
 
   return (
@@ -1023,7 +1184,6 @@ export function StudioApp() {
           void handleTogglePinProject(project, pinned)
         }
         onDuplicateProject={(project) => void handleDuplicateProject(project)}
-        onShareProject={(project) => setSharingProject(project)}
         onArchiveProject={(project, archived) =>
           void handleArchiveProject(project, archived)
         }
@@ -1037,100 +1197,114 @@ export function StudioApp() {
           sidebarCollapsed ? "md:ml-18" : "md:ml-64"
         }`}
       >
-        {/* Mobile top bar on Home (no page header there) */}
+        {/* Top bar on Home (no page header there) */}
         {activeTab === "home" && (
-          <div className="mb-4 flex items-center justify-between md:hidden">
+          <div className="mb-4 flex items-center justify-between gap-3">
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(true)}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] text-[#EDEDED] hover:bg-[#333333] cursor-pointer"
-              aria-label="Abrir menu"
+              className="flex md:hidden h-9 w-9 items-center justify-center rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] text-[#EDEDED] hover:bg-[#333333] cursor-pointer"
+              aria-label={t.openMenu}
             >
               <Menu size={18} />
             </button>
-            <button
-              onClick={() => setIsConfigModalOpen(true)}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] hover:bg-[#333333] text-xs font-medium text-[#EDEDED] transition-colors cursor-pointer"
-              title="Configurar chave da Runware"
-            >
-              <Key size={13} className="text-[#3ECF8E]" />
-              <span className="font-mono text-[#3ECF8E] font-bold">
-                {account.state === "ready" && account.balance !== null
-                  ? formatUsd(account.balance)
-                  : account.state === "loading"
-                    ? "Saldo…"
-                    : account.state === "no-key" || account.state === "invalid"
-                      ? "Conectar"
-                      : "Indisponível"}
-              </span>
-            </button>
+            <div className="ml-auto flex items-center gap-3">
+              <button
+                onClick={() => setIsConfigModalOpen(true)}
+                className="flex md:hidden items-center gap-2 px-3 py-1.5 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] hover:bg-[#333333] text-xs font-medium text-[#EDEDED] transition-colors cursor-pointer"
+                title={t.configureKey}
+              >
+                <Key size={13} className="text-[#3ECF8E]" />
+                <span className="font-mono text-[#3ECF8E] font-bold">
+                  {account.state === "ready" && account.balance !== null
+                    ? formatUsd(account.balance)
+                    : account.state === "loading"
+                      ? t.balanceLoading
+                      : account.state === "no-key" || account.state === "invalid"
+                        ? t.connect
+                        : t.unavailable}
+                </span>
+              </button>
+              <LocaleSwitcher />
+            </div>
           </div>
         )}
 
         {/* Top bar with breadcrumbs & Runware status */}
         {activeTab !== "home" && (
-          <header className="flex flex-wrap items-center justify-between gap-3 pb-4 sm:pb-6 mb-6 border-b border-[#3A3A3A]/80">
-            <div className="flex items-start gap-3 min-w-0 flex-1">
+          <header
+            // The help page has its own title: only the menu button and the language selector stay.
+            className={`flex flex-wrap items-center justify-between gap-3 mb-6 ${
+              activeTab === "help" ? "" : "pb-4 sm:pb-6 border-b border-[#3A3A3A]/80"
+            }`}
+          >
+            <div className="flex items-start gap-3 min-w-0 flex-auto">
               <button
                 type="button"
                 onClick={() => setMobileSidebarOpen(true)}
                 className="mt-0.5 flex md:hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] text-[#EDEDED] hover:bg-[#333333] cursor-pointer"
-                aria-label="Abrir menu"
+                aria-label={t.openMenu}
               >
                 <Menu size={18} />
               </button>
-              <div className="min-w-0">
-                <h1 className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-[#FFFFFF] flex items-center gap-2">
-                  {activeTab === "studio" && (
-                    <>
-                      <Sparkles size={20} className="shrink-0 text-[#3ECF8E]" />
-                      <span className="truncate">
-                        {activeProjectId && currentProject
-                          ? `Projeto: ${currentProject.name}`
-                          : "Estúdio"}
-                      </span>
-                    </>
-                  )}
-                  {activeTab === "gallery" && <span>Minhas Gerações</span>}
-                  {activeTab === "elements" && <span>Meus Elementos</span>}
-                  {activeTab === "favorites" && <span>Meus Favoritos</span>}
-                  {activeTab === "help" && (
-                    <span>Como funciona & Preços Runware</span>
-                  )}
-                </h1>
-                <p className="text-xs text-[#8F8F8F] mt-0.5">
-                  Pague o preço real de cada geração direto na sua conta da
-                  Runware, sem margem por cima.
-                </p>
-              </div>
+              {activeTab !== "help" && (
+                <div className="min-w-0">
+                  <h1 className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-[#FFFFFF] flex items-center gap-2">
+                    {activeTab === "studio" && (
+                      <>
+                        <Sparkles size={20} className="shrink-0 text-[#3ECF8E]" />
+                        <span className="truncate">
+                          {activeProjectId && currentProject
+                            ? t.projectTitle(currentProject.name)
+                            : t.studioTitle}
+                        </span>
+                      </>
+                    )}
+                    {activeTab === "skills" && <span>{t.skillsTitle}</span>}
+                    {activeTab === "gallery" && <span>{t.galleryTitle}</span>}
+                    {activeTab === "elements" && <span>{t.elementsTitle}</span>}
+                    {activeTab === "favorites" && <span>{t.favoritesTitle}</span>}
+                  </h1>
+                </div>
+              )}
             </div>
 
-            <div className="flex items-center gap-3 shrink-0">
-              <button
-                onClick={() => setIsConfigModalOpen(true)}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] hover:bg-[#333333] text-xs font-medium text-[#EDEDED] transition-colors cursor-pointer"
-                title="Configurar chave da Runware"
-              >
-                <Key size={13} className="text-[#3ECF8E]" />
-                <span className="hidden sm:inline">
-                  {account.state === "ready"
-                    ? "Chave Runware Conectada"
-                    : "Conectar Runware"}
-                </span>
-                <span className="font-mono text-[#3ECF8E] font-bold ml-1">
-                  {account.state === "ready" && account.balance !== null
-                    ? `${formatUsd(account.balance)} USD`
-                    : account.state === "loading"
-                      ? "Saldo…"
-                      : account.state === "no-key" ||
-                          account.state === "invalid"
-                        ? "Conectar chave Runware"
-                        : "Saldo indisponível"}
-                </span>
-              </button>
+            <div className="ml-auto flex items-center gap-3 shrink-0">
+              {activeTab !== "help" && (
+                <button
+                  onClick={() => setIsConfigModalOpen(true)}
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#4A4A4A] bg-[#2E2E2E] hover:bg-[#333333] text-xs font-medium text-[#EDEDED] transition-colors cursor-pointer"
+                  title={t.configureKey}
+                >
+                  <Key size={13} className="text-[#3ECF8E]" />
+                  <span className="hidden sm:inline">
+                    {account.state === "ready"
+                      ? t.keyConnected
+                      : t.connectRunware}
+                  </span>
+                  <span
+                    className={cn(
+                      "font-mono font-bold ml-1",
+                      account.balance !== null && account.balance < 0 ? "text-amber-300" : "text-[#3ECF8E]",
+                    )}
+                  >
+                    {account.state === "ready" && account.balance !== null
+                      ? `${formatUsd(account.balance)} USD`
+                      : account.state === "loading"
+                        ? t.balanceLoading
+                        : account.state === "no-key" ||
+                            account.state === "invalid"
+                          ? t.connectKey
+                          : t.balanceUnavailable}
+                  </span>
+                </button>
+              )}
+              <LocaleSwitcher />
             </div>
           </header>
         )}
+
+        <BillingLateNotice />
 
         {/* Page-level generation / action error banner */}
         {generateError && (
@@ -1141,7 +1315,7 @@ export function StudioApp() {
                 type="button"
                 onClick={() => setGenerateError(null)}
                 className="rounded-md p-0.5 text-[#8F8F8F] hover:text-white transition-colors cursor-pointer"
-                aria-label="Fechar aviso"
+                aria-label={t.closeNotice}
               >
                 <X size={14} />
               </button>
@@ -1154,6 +1328,7 @@ export function StudioApp() {
           <HomeView
             projects={projects}
             generations={generations}
+            loading={homeLoading}
             onSelectProject={handleSelectProject}
             onCreateProject={() => setIsNewProjectModalOpen(true)}
             onSelectGeneration={handleOpenItem}
@@ -1192,6 +1367,7 @@ export function StudioApp() {
               onUseAsReference={handleUseAsReference}
               onCancelGeneration={handleCancelGeneration}
               onMakeElement={handleMakeElement}
+              onDownloaded={handleDownloaded}
             />
 
             {/* Floating Composer */}
@@ -1228,6 +1404,7 @@ export function StudioApp() {
             onToggleFavorite={handleToggleFavorite}
             onUseAsReference={handleUseAsReference}
             onMakeElement={handleMakeElement}
+            onDownloaded={handleDownloaded}
           />
         )}
 
@@ -1267,11 +1444,12 @@ export function StudioApp() {
         {activeTab === "favorites" && (
           <MediaGallery
             items={generations.filter((g) => g.isFavorite)}
-            emptyMessage="Você ainda não favoritou nenhuma geração. Clique na estrela de qualquer imagem para salvá-la aqui."
+            emptyMessage={t.favoritesEmpty}
             onSelectItem={handleOpenItem}
             onToggleFavorite={handleToggleFavorite}
             onUseAsReference={handleUseAsReference}
             onMakeElement={handleMakeElement}
+            onDownloaded={handleDownloaded}
           />
         )}
 
@@ -1332,7 +1510,7 @@ export function StudioApp() {
           onClose={() => setIsDeniedModalOpen(false)}
           failedItems={generations
             .filter((g) => g.status === "failed")
-            .map((g) => ({ ...g, createdAt: formatCreatedAt(g.createdAt) }))}
+            .map((g) => ({ ...g, createdAt: formatCreatedAt(g.createdAt, locale) }))}
         />
 
         {/* Element creation prefilled from a generation */}

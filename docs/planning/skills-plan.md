@@ -19,9 +19,9 @@ O modal "Create skill" tem três blocos:
 
 Na referência, uma Skill é um "método" que o produto entrega a um agente conversacional (`SKILL.md`). O prompt predefinido e os materiais de exemplo são a parte determinística: dão ao usuário um ponto de partida que funciona.
 
-### 1.2 O que o Boia tem hoje (e o que muda a avaliação)
+### 1.2 O que o Palette Studio tem hoje (e o que muda a avaliação)
 
-- **Não existe conversa nem LLM no app.** O Boia é um estúdio de geração Runware (imagem/vídeo). O `SKILL.md` só tem efeito se algo o interpretar. Esse é o ponto de decisão central (seção 2).
+- **Não existe conversa nem LLM no app.** O Palette Studio é um estúdio de geração Runware (imagem/vídeo). O `SKILL.md` só tem efeito se algo o interpretar. Esse é o ponto de decisão central (seção 2).
 - **"Elementos" é o molde.** Já existe uma biblioteca do usuário com o mesmo formato: tabela + imagens em bucket privado, modal de criação, grade, `@handle` no composer. Skills reaproveitam ~70% do padrão: migration, RLS, upload com validação de magic bytes, rota `/api/*`, `ElementsView`/`CreateElementModal`, menção por `@`/`/`.
 - **O composer já sabe "aplicar um preset":** `pendingMention` injeta texto, anexos viram imagens de referência, `mode` troca imagem/vídeo. Aplicar uma skill é compor essas três coisas.
 - **Arquivos em comum:** Skills mexem em `Sidebar.tsx` (nav), `CreateElementModal.tsx` (extrair o seletor de imagens) e `ui/alert-dialog.tsx` (confirmar exclusão).

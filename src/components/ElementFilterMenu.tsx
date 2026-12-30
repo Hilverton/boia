@@ -13,11 +13,13 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { useLocale, useMessages } from "@/i18n/client";
+import { elementFilterMenuMessages } from "@/i18n/messages/app-element-filter-menu";
 import {
   activeElementFilterCount,
   DEFAULT_ELEMENT_FILTERS,
-  ELEMENT_KIND_OPTIONS,
-  ELEMENT_STATUS_OPTIONS,
+  elementKindOptions,
+  elementStatusOptions,
   type ElementFilterState,
   type ElementKindFilter,
 } from "@/lib/element-filters";
@@ -68,6 +70,8 @@ function RadioOption({
 }
 
 export function ElementFilterMenu({ value, onChange }: ElementFilterMenuProps) {
+  const t = useMessages(elementFilterMenuMessages);
+  const locale = useLocale();
   const count = activeElementFilterCount(value);
   const set = (patch: Partial<ElementFilterState>) => onChange({ ...value, ...patch });
 
@@ -76,11 +80,11 @@ export function ElementFilterMenu({ value, onChange }: ElementFilterMenuProps) {
       <MenuPrimitive.Trigger asChild>
         <button
           type="button"
-          aria-label={count > 0 ? `Filtrar, ${count} filtro(s) ativo(s)` : "Filtrar"}
+          aria-label={count > 0 ? t.filterActive(count) : t.filter}
           className="flex items-center gap-1.5 rounded-xl border border-[#4A4A4A] bg-[#242424] px-3 py-1.5 text-xs font-semibold text-[#B5B5B5] transition-colors hover:bg-[#333333] hover:text-white cursor-pointer data-[state=open]:bg-[#333333] data-[state=open]:text-white"
         >
           <Filter size={13} aria-hidden />
-          <span className="hidden sm:inline">Filtrar</span>
+          <span className="hidden sm:inline">{t.filter}</span>
           {count > 0 && (
             <span
               aria-hidden
@@ -101,12 +105,12 @@ export function ElementFilterMenu({ value, onChange }: ElementFilterMenuProps) {
         >
           <div dir="ltr">
             {/* Status */}
-            <div className={sectionClass}>Status</div>
+            <div className={sectionClass}>{t.sectionStatus}</div>
             <MenuPrimitive.RadioGroup
               value={value.status}
               onValueChange={(next) => set({ status: next as ElementFilterState["status"] })}
             >
-              {ELEMENT_STATUS_OPTIONS.map((option) => (
+              {elementStatusOptions(locale).map((option) => (
                 <RadioOption
                   key={option.value}
                   value={option.value}
@@ -117,12 +121,12 @@ export function ElementFilterMenu({ value, onChange }: ElementFilterMenuProps) {
             </MenuPrimitive.RadioGroup>
 
             {/* Tipo */}
-            <div className={sectionClass}>Tipo</div>
+            <div className={sectionClass}>{t.sectionKind}</div>
             <MenuPrimitive.RadioGroup
               value={value.kind}
               onValueChange={(next) => set({ kind: next as ElementKindFilter })}
             >
-              {ELEMENT_KIND_OPTIONS.map((option) => (
+              {elementKindOptions(locale).map((option) => (
                 <RadioOption
                   key={option.value}
                   value={option.value}
@@ -140,7 +144,7 @@ export function ElementFilterMenu({ value, onChange }: ElementFilterMenuProps) {
               className={itemClass}
             >
               <RotateCcw size={13} aria-hidden className="shrink-0 text-[#8F8F8F]" />
-              <span className="flex-1">Limpar filtros</span>
+              <span className="flex-1">{t.clearFilters}</span>
             </MenuPrimitive.Item>
           </div>
         </MenuPrimitive.Content>

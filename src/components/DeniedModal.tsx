@@ -3,6 +3,8 @@
 import React, { useState } from "react";
 import { ShieldAlert, Lock, X, Eye, AlertCircle } from "lucide-react";
 import type { GenerationItem } from "@/types";
+import { useMessages } from "@/i18n/client";
+import { deniedModalMessages } from "@/i18n/messages/app-denied-modal";
 
 interface DeniedModalProps {
   isOpen: boolean;
@@ -12,6 +14,7 @@ interface DeniedModalProps {
 }
 
 export function DeniedModal({ isOpen, onClose, failedItems = [] }: DeniedModalProps) {
+  const t = useMessages(deniedModalMessages);
   const [password, setPassword] = useState("");
   const [unlocked, setUnlocked] = useState(false);
   const [error, setError] = useState(false);
@@ -51,16 +54,16 @@ export function DeniedModal({ isOpen, onClose, failedItems = [] }: DeniedModalPr
           </div>
           <div>
             <h3 className="text-base font-bold text-[#FFFFFF]">
-              Gerações negadas & ocultas
+              {t.title}
             </h3>
-            <p className="text-xs text-[#8F8F8F]">Área de privacidade restrita</p>
+            <p className="text-xs text-[#8F8F8F]">{t.subtitle}</p>
           </div>
         </div>
 
         {!unlocked ? (
           <form onSubmit={handleSubmit} className="space-y-4">
             <p className="text-xs text-[#B5B5B5] leading-relaxed">
-              Digite sua senha de acesso para visualizar itens ocultos ou bloqueados por segurança.
+              {t.intro}
             </p>
 
             <div>
@@ -72,12 +75,12 @@ export function DeniedModal({ isOpen, onClose, failedItems = [] }: DeniedModalPr
                   setPassword(e.target.value);
                   setError(false);
                 }}
-                placeholder="Senha de acesso"
+                placeholder={t.passwordPlaceholder}
                 className="w-full rounded-xl border border-[#4A4A4A] bg-[#1C1C1C] px-4 py-2.5 text-sm text-white placeholder-[#666666] outline-none focus:border-[#3ECF8E]"
               />
               {error && (
                 <span className="text-[11px] text-rose-400 mt-1 block">
-                  Digite ao menos 4 caracteres.
+                  {t.passwordTooShort}
                 </span>
               )}
             </div>
@@ -88,22 +91,20 @@ export function DeniedModal({ isOpen, onClose, failedItems = [] }: DeniedModalPr
                 onClick={handleClose}
                 className="px-4 py-2 rounded-xl text-xs font-semibold text-[#8F8F8F] hover:text-white"
               >
-                Cancelar
+                {t.cancel}
               </button>
               <button
                 type="submit"
                 className="px-5 py-2 rounded-xl text-xs font-bold bg-[#3ECF8E] hover:bg-[#24B47E] text-[#1C1C1C]"
               >
-                Desbloquear
+                {t.unlock}
               </button>
             </div>
           </form>
         ) : failedItems.length > 0 ? (
           <div className="space-y-4">
             <p className="text-xs text-[#B5B5B5] leading-relaxed">
-              {failedItems.length === 1
-                ? "1 geração falhou ou foi cancelada."
-                : `${failedItems.length} gerações falharam ou foram canceladas.`}
+              {t.failedCount(failedItems.length)}
             </p>
             <ul className="max-h-[55vh] space-y-2 overflow-y-auto pr-1 custom-scrollbar">
               {failedItems.map((item) => (
@@ -118,10 +119,10 @@ export function DeniedModal({ isOpen, onClose, failedItems = [] }: DeniedModalPr
                         {item.prompt}
                       </p>
                       <p className="mt-1.5 text-[11px] text-rose-300 break-words">
-                        {item.error ?? "A geração falhou."}
+                        {item.error ?? t.failedFallback}
                       </p>
                       <p className="mt-1 text-[10px] text-[#666666]">
-                        {item.type === "video" ? "Vídeo" : "Imagem"} · {item.model} ·{" "}
+                        {item.type === "video" ? t.typeVideo : t.typeImage} · {item.model} ·{" "}
                         {item.aspectRatio} · {item.createdAt}
                       </p>
                     </div>
@@ -134,7 +135,7 @@ export function DeniedModal({ isOpen, onClose, failedItems = [] }: DeniedModalPr
                 onClick={handleClose}
                 className="px-5 py-2 rounded-xl text-xs font-bold bg-[#333333] hover:bg-[#454545] text-white"
               >
-                Fechar
+                {t.close}
               </button>
             </div>
           </div>
@@ -144,16 +145,16 @@ export function DeniedModal({ isOpen, onClose, failedItems = [] }: DeniedModalPr
               <Eye size={20} />
             </div>
             <div>
-              <h4 className="text-sm font-bold text-white">Nenhum item oculto no momento</h4>
+              <h4 className="text-sm font-bold text-white">{t.emptyTitle}</h4>
               <p className="text-xs text-[#8F8F8F] mt-1">
-                Todas as suas gerações estão visíveis normalmente na galeria e projetos.
+                {t.emptyBody}
               </p>
             </div>
             <button
               onClick={handleClose}
               className="px-5 py-2 rounded-xl text-xs font-bold bg-[#333333] hover:bg-[#454545] text-white"
             >
-              Fechar
+              {t.close}
             </button>
           </div>
         )}

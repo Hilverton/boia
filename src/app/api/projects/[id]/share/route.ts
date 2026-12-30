@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import * as z from "zod";
 
-import { requireUser } from "@/lib/dal";
+import { requireAccess, requireUser } from "@/lib/dal";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/safe-log";
+import { getMessages } from "@/i18n/server";
+import { apiShareMessages } from "@/i18n/messages/app-api-share";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
@@ -19,11 +21,12 @@ export async function GET(
   _request: Request,
   ctx: { params: Promise<{ id: string }> },
 ) {
+  const t = await getMessages(apiShareMessages);
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
 
   const { id } = await ctx.params;
-  if (!z.uuid().safeParse(id).success) return jsonError("Projeto inválido.", 400);
+  if (!z.uuid().safeParse(id).success) return jsonError(t.invalidProject, 400);
 
   const admin = createAdminClient();
 
@@ -34,7 +37,7 @@ export async function GET(
     .eq("project_id", id)
     .eq("user_id", user.userId)
     .maybeSingle();
-  if (!membership) return jsonError("Projeto não encontrado.", 404);
+  if (!membership) return jsonError(t.notFound, 404);
 
   const { data, error } = await admin
     .from("project_member_directory")
@@ -42,7 +45,7 @@ export async function GET(
     .eq("project_id", id);
   if (error) {
     logError("projects: share list failed", error);
-    return jsonError("Não foi possível carregar os participantes.", 500);
+    return jsonError(t.loadMembersFailed, 500);
   }
 
   const members = (data ?? [])
@@ -50,7 +53,7 @@ export async function GET(
     .map((row) => ({
       userId: row.user_id as string,
       role: row.role === "owner" ? ("owner" as const) : ("member" as const),
-      name: row.name || "Participante",
+      name: row.name || t.memberFallbackName,
       ...(row.avatar_url ? { avatarUrl: row.avatar_url } : {}),
     }));
 
@@ -65,24 +68,27 @@ export async function POST(
   request: Request,
   ctx: { params: Promise<{ id: string }> },
 ) {
+  const t = await getMessages(apiShareMessages);
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
+  const denied = await requireAccess("share");
+  if (denied) return denied;
 
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
-    return jsonError("Dados inválidos.", 415);
+    return jsonError(t.invalidData, 415);
   }
 
   const { id } = await ctx.params;
-  if (!z.uuid().safeParse(id).success) return jsonError("Projeto inválido.", 400);
+  if (!z.uuid().safeParse(id).success) return jsonError(t.invalidProject, 400);
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return jsonError("Dados inválidos.", 400);
+    return jsonError(t.invalidData, 400);
   }
   const parsed = addSchema.safeParse(body);
-  if (!parsed.success) return jsonError("E-mail inválido.", 400);
+  if (!parsed.success) return jsonError(t.invalidEmail, 400);
 
   const admin = createAdminClient();
 
@@ -93,7 +99,7 @@ export async function POST(
     .eq("project_id", id)
     .eq("user_id", user.userId)
     .maybeSingle();
-  if (!membership) return jsonError("Projeto não encontrado.", 404);
+  if (!membership) return jsonError(t.notFound, 404);
 
   // The invited user must exist: public.users mirrors auth.users.
   const { data: invitee } = await admin
@@ -102,10 +108,10 @@ export async function POST(
     .eq("email", parsed.data.email.toLowerCase())
     .maybeSingle();
   if (!invitee) {
-    return jsonError("Não há nenhuma conta com esse e-mail.", 404);
+    return jsonError(t.accountNotFound, 404);
   }
   if (invitee.id === user.userId) {
-    return jsonError("Você já é o dono do projeto.", 409);
+    return jsonError(t.alreadyOwner, 409);
   }
 
   const { data: existing } = await admin
@@ -114,7 +120,7 @@ export async function POST(
     .eq("project_id", id)
     .eq("user_id", invitee.id)
     .maybeSingle();
-  if (existing) return jsonError("Essa pessoa já participa do projeto.", 409);
+  if (existing) return jsonError(t.alreadyMember, 409);
 
   const { error } = await admin.from("project_members").insert({
     project_id: id,
@@ -123,7 +129,7 @@ export async function POST(
   });
   if (error) {
     logError("projects: share insert failed", error);
-    return jsonError("Não foi possível convidar a pessoa.", 500);
+    return jsonError(t.inviteFailed, 500);
   }
 
   return NextResponse.json({ ok: true }, { status: 201, headers: NO_STORE });
@@ -134,24 +140,25 @@ export async function DELETE(
   request: Request,
   ctx: { params: Promise<{ id: string }> },
 ) {
+  const t = await getMessages(apiShareMessages);
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
 
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
-    return jsonError("Dados inválidos.", 415);
+    return jsonError(t.invalidData, 415);
   }
 
   const { id } = await ctx.params;
-  if (!z.uuid().safeParse(id).success) return jsonError("Projeto inválido.", 400);
+  if (!z.uuid().safeParse(id).success) return jsonError(t.invalidProject, 400);
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return jsonError("Dados inválidos.", 400);
+    return jsonError(t.invalidData, 400);
   }
   const parsed = removeSchema.safeParse(body);
-  if (!parsed.success) return jsonError("Dados inválidos.", 400);
+  if (!parsed.success) return jsonError(t.invalidData, 400);
 
   const admin = createAdminClient();
 
@@ -161,7 +168,7 @@ export async function DELETE(
     .eq("project_id", id)
     .eq("user_id", user.userId)
     .maybeSingle();
-  if (!membership) return jsonError("Projeto não encontrado.", 404);
+  if (!membership) return jsonError(t.notFound, 404);
 
   // The owner is protected by a trigger; removing the owner is refused there.
   const { error } = await admin
@@ -171,7 +178,7 @@ export async function DELETE(
     .eq("user_id", parsed.data.userId);
   if (error) {
     logError("projects: share delete failed", error);
-    return jsonError("Não foi possível remover a pessoa.", 500);
+    return jsonError(t.removeFailed, 500);
   }
 
   return NextResponse.json({ ok: true }, { headers: NO_STORE });

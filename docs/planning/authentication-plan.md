@@ -1,6 +1,6 @@
-# Planejamento: Autenticação do Boia (Supabase Auth)
+# Planejamento: Autenticação do Palette Studio (Supabase Auth)
 
-**Projeto:** Boia (clone do Boia.space)
+**Projeto:** Palette Studio (clone do Boia.space)
 **Data:** 2026-11-24 · **Reconciliado com o Supabase em 2026-12-11** (v2)
 **Documentos relacionados:** `database-plan.md` (fonte de verdade de schema, RLS, Storage e Vault) e `runware-integration-plan.md`
 **Objetivo:** autenticação real (login/cadastro) com sessão persistente, habilitando multiusuário e o BYOK seguro (chave Runware por usuário, guardada no Supabase Vault).

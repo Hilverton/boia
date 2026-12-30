@@ -2,7 +2,7 @@
  * Pure Content-Security-Policy builder.
  *
  * No environment reads and no I/O live here: callers pass in the values that
- * depend on the deployment (the Supabase URL, dev mode, an optional nonce).
+ * depend on the deployment (the Supabase URL, the R2 origin, dev mode, an optional nonce).
  * Keeping it pure makes the policy testable without a Next.js request.
  */
 
@@ -15,8 +15,16 @@
 const RUNWARE_HOST = "https://*.runware.ai";
 
 export interface CspOptions {
-  /** Value of NEXT_PUBLIC_SUPABASE_URL (e.g. https://my-project.supabase.co). */
+  /**
+   * Value of NEXT_PUBLIC_SUPABASE_URL (e.g. https://my-project.supabase.co). Only connect-src
+   * takes it: Supabase Auth and Realtime. Media no longer comes from Supabase Storage.
+   */
   supabaseUrl?: string;
+  /**
+   * Origin of the R2 S3 endpoint, `https://<account>.r2.cloudflarestorage.com` (see r2Endpoint).
+   * Signed media URLs point there, so it goes into img-src, media-src and connect-src.
+   */
+  r2Origin?: string;
   /**
    * Per-request nonce. When present, script-src uses the nonce instead of
    * 'unsafe-inline'. The production config omits it (see next.config.ts):
@@ -50,18 +58,23 @@ function toWebSocketOrigin(origin: string): string {
 export function buildCsp(options: CspOptions = {}): string {
   const { nonce, isDev = false } = options;
   const supabaseOrigin = httpOrigin(options.supabaseUrl);
+  const r2Origin = httpOrigin(options.r2Origin);
 
   const mediaSources = ["'self'", "data:", "blob:"];
+  // Supabase is reached by the browser for Auth and Realtime only.
   const connectSources = ["'self'"];
   if (supabaseOrigin) {
-    mediaSources.push(supabaseOrigin);
     connectSources.push(supabaseOrigin, toWebSocketOrigin(supabaseOrigin));
   }
   mediaSources.push(RUNWARE_HOST);
-  // The browser fetches the Runware media itself (a signed Storage URL is
-  // used when the row was copied to Supabase, but a fresh generation still
+  // The browser fetches the Runware media itself (a fresh generation still
   // points at the Runware CDN), so the host also belongs in connect-src.
   connectSources.push(RUNWARE_HOST);
+  // Signed R2 URLs: rendered by <img>/<video> and fetched by the browser.
+  if (r2Origin) {
+    mediaSources.push(r2Origin);
+    connectSources.push(r2Origin);
+  }
 
   const scriptSources = ["'self'"];
   scriptSources.push(nonce ? `'nonce-${nonce}'` : "'unsafe-inline'");

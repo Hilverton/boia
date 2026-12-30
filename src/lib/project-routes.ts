@@ -1,15 +1,15 @@
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const PROJECT_PATH = /^\/projetos\/([^/]+)\/?$/;
+const PROJECT_PATH = /^\/app\/projetos\/([^/]+)\/?$/;
 
 export function isProjectId(value: string): boolean {
   return UUID_PATTERN.test(value);
 }
 
 export function projectPath(id: string | null): string {
-  return id ? `/projetos/${id}` : "/";
+  return id ? `/app/projetos/${id}` : "/app";
 }
 
-/** Project id in a `/projetos/<id>` pathname, or null for any other path. */
+/** Project id in a `/app/projetos/<id>` pathname, or null for any other path. */
 export function projectIdFromPath(pathname: string): string | null {
   const match = PROJECT_PATH.exec(pathname);
   return match && isProjectId(match[1]) ? match[1] : null;
@@ -25,15 +25,15 @@ export type AppTab =
   | "help";
 
 const TAB_PATHS: Record<Exclude<AppTab, "studio">, string> = {
-  home: "/",
-  gallery: "/galeria",
-  elements: "/elementos",
-  skills: "/skills",
-  favorites: "/favoritos",
-  help: "/ajuda",
+  home: "/app",
+  gallery: "/app/galeria",
+  elements: "/app/elementos",
+  skills: "/app/skills",
+  favorites: "/app/favoritos",
+  help: "/app/ajuda",
 };
 
-/** Tab shown for a pathname; the studio covers `/projetos/<id>`. */
+/** Tab shown for a pathname; the studio covers `/app/projetos/<id>`. */
 export function tabFromPath(pathname: string): AppTab {
   const clean = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
   const hit = (Object.keys(TAB_PATHS) as Array<keyof typeof TAB_PATHS>).find(
@@ -46,8 +46,8 @@ export function tabFromPath(pathname: string): AppTab {
 
 /**
  * URL of a tab. The studio has no URL of its own: it is a project page, so it
- * goes to the root and the caller replaces it with the project path.
+ * goes to the app home and the caller replaces it with the project path.
  */
 export function tabPath(tab: AppTab): string {
-  return tab === "studio" ? "/" : TAB_PATHS[tab];
+  return tab === "studio" ? "/app" : TAB_PATHS[tab];
 }
