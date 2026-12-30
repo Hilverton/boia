@@ -7,11 +7,13 @@ import type { RunwareModel } from "../../../types/index.ts";
 import {
   checkAssetScope,
   checkScopeProject,
+  elementTagsOf,
   filterModels,
   mapInBatches,
   mergeNewestFirst,
   mergeResolutions,
   MODEL_STATUSES,
+  missingTagsOf,
   nextWaitDelay,
   parsePage,
   resolveAssetScope,
@@ -254,4 +256,33 @@ test("mapInBatches rejeita tamanho de lote inválido", async () => {
   for (const size of [0, -1, 1.5]) {
     await assert.rejects(mapInBatches([1], size, async (x) => x), RangeError, `size ${size}`);
   }
+});
+
+test("elementTagsOf extrai as @tags na ordem do prompt, sem repetir e sem e-mail", () => {
+  assert.deepEqual(elementTagsOf("Use @ana e @bob, depois @ana de novo; mande para x@mail.com"), [
+    "ana",
+    "bob",
+  ]);
+});
+
+test("elementTagsOf sem anexos: @image1 e @video2 são tags de elemento, não mídia", () => {
+  assert.deepEqual(elementTagsOf("@image1 com @video2"), ["image1", "video2"]);
+});
+
+test("elementTagsOf sem @tag devolve lista vazia", () => {
+  assert.deepEqual(elementTagsOf("uma praia ao pôr do sol"), []);
+});
+
+test("missingTagsOf: tag com elemento do usuário sai da lista; a inexistente fica, na ordem", () => {
+  const tags = elementTagsOf("@bob conhece @ana e @carla");
+  assert.deepEqual(missingTagsOf(tags, new Set(["ana"])), ["bob", "carla"]);
+});
+
+test("missingTagsOf compara exatamente, como a geração: caixa diferente não casa", () => {
+  assert.deepEqual(missingTagsOf(["Ana"], new Set(["ana"])), ["Ana"]);
+});
+
+test("missingTagsOf sem tags, ou com todas existentes, devolve lista vazia", () => {
+  assert.deepEqual(missingTagsOf([], new Set(["ana"])), []);
+  assert.deepEqual(missingTagsOf(["ana"], new Set(["ana", "bob"])), []);
 });

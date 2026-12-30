@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
 
+import type { Database } from "../../../types/database.types.ts";
 import type { GenerationItem } from "../../../types/index.ts";
 import type { GenerationSource } from "../../generations.ts";
 import { logError } from "../../safe-log.ts";
@@ -8,6 +9,7 @@ import { listUploads } from "../../uploads.ts";
 import type { McpContext } from "../types.ts";
 
 import { errorResult, MCP_LINK_TTL_S, okResult, READ_ONLY, WRITE } from "./_shared.ts";
+import { updateAssets, type AssetUpdateOutcome, type AssetUpdateStore } from "./asset-update.ts";
 import {
   checkAssetScope,
   checkScopeProject,
@@ -16,12 +18,43 @@ import {
   parsePage,
   resolveAssetScope,
   toUploadAsset,
-  uniqueIds,
   type UploadAsset,
 } from "./pure.ts";
 
 const MAX_ASSETS_PAGE = 50;
 const MAX_UPDATE_IDS = 50;
+
+type GenerationUpdate = Database["public"]["Tables"]["generations"]["Update"];
+
+/** Banco de `update_assets` com o cliente admin. A decisão fica em `asset-update.ts`. */
+const adminAssetUpdateStore: AssetUpdateStore = {
+  async findProject(projectId) {
+    const { createAdminClient } = await import("../../supabase/admin.ts");
+    const { data, error } = await createAdminClient()
+      .from("projects")
+      .select("owner_id, hidden")
+      .eq("id", projectId)
+      .maybeSingle();
+    if (error) throw error;
+    return data;
+  },
+  async updateGenerations({ ids, userId, patch, visibleOnly }) {
+    const { createAdminClient } = await import("../../supabase/admin.ts");
+    const values: GenerationUpdate = {};
+    if (patch.isFavorite !== undefined) values.is_favorite = patch.isFavorite;
+    if (patch.projectId !== undefined) values.project_id = patch.projectId;
+
+    let query = createAdminClient()
+      .from("generations")
+      .update(values)
+      .in("id", [...ids])
+      .eq("user_id", userId);
+    if (visibleOnly) query = query.eq("hidden", false);
+    const { data, error } = await query.select("id");
+    if (error) throw error;
+    return (data ?? []).map((row) => row.id);
+  },
+};
 
 // Colunas de `src/app/api/generations/[id]/route.ts` (GET), sem as de finalização.
 const ASSET_COLUMNS =
@@ -171,35 +204,30 @@ export function registerAssetTools(server: McpServer, ctx: McpContext): void {
   server.registerTool(
     "update_assets",
     {
-      title: "Favoritar gerações",
+      title: "Favoritar ou mover gerações",
       description:
-        "Marca ou desmarca como favoritas gerações do próprio usuário. Só altera isFavorite; não move itens entre projetos.",
+        "Marca ou desmarca como favoritas e/ou move para um projeto gerações do próprio usuário. Informe isFavorite, projectId ou ambos; com os dois, é uma única atualização. Mover exige um projeto do próprio usuário e não oculto: projeto que só é compartilhado com ele não serve. Gerações ocultas não são movidas. Ids que não atualizam voltam em notFound. Uploads não entram.",
       inputSchema: {
         ids: z.array(z.uuid()).min(1).max(MAX_UPDATE_IDS),
-        isFavorite: z.boolean(),
+        isFavorite: z.boolean().optional(),
+        projectId: z.uuid().optional(),
       },
       annotations: WRITE,
     },
-    async ({ ids, isFavorite }) => {
-      const wanted = uniqueIds(ids);
-      const { createAdminClient } = await import("../../supabase/admin.ts");
-      const { data, error } = await createAdminClient()
-        .from("generations")
-        .update({ is_favorite: isFavorite })
-        .in("id", wanted)
-        .eq("user_id", ctx.userId)
-        .select("id");
-
-      if (error) {
+    async ({ ids, isFavorite, projectId }) => {
+      let outcome: AssetUpdateOutcome;
+      try {
+        outcome = await updateAssets(adminAssetUpdateStore, {
+          userId: ctx.userId,
+          ids,
+          isFavorite,
+          projectId,
+        });
+      } catch (error) {
         logError("mcp update_assets: update failed", error);
         return errorResult("Não foi possível atualizar as gerações.");
       }
-      const updated = (data ?? []).map((row) => row.id);
-      if (updated.length === 0) return errorResult("Geração não encontrada.");
-
-      const updatedSet = new Set(updated);
-      const notFound = wanted.filter((id) => !updatedSet.has(id));
-      return okResult({ updated, notFound, isFavorite });
+      return outcome.ok ? okResult(outcome.result) : errorResult(outcome.message);
     },
   );
 

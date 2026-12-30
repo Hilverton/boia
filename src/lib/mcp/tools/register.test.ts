@@ -7,6 +7,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { deriveUploadTicketKey, verifyUploadTicket } from "../../upload-ticket.ts";
 
+import { missingPromptTags } from "./estimate.ts";
 import { registerAllTools } from "./index.ts";
 
 const EXPECTED = [
@@ -266,5 +267,114 @@ test("create_upload devolve comando curl com ticket válido; o filename vira só
       await client.close();
       await server.close();
     }
+  });
+});
+
+/** Texto do erro de uma chamada que deve falhar (lançado pelo SDK ou com isError), ou null se passou. */
+async function failureOf(call: Promise<unknown>): Promise<string | null> {
+  let result: unknown;
+  try {
+    result = await call;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return (result as { isError?: boolean }).isError === true ? textOf(result) : null;
+}
+
+const NO_SUPABASE = { NEXT_PUBLIC_SUPABASE_URL: null, SUPABASE_SERVICE_ROLE_KEY: null };
+const GEN_ID = "44444444-4444-4444-8444-444444444444";
+
+test("estimate: params.ratio é recusado pelo schema; o campo é aspectRatio e prompt é opcional", async () => {
+  const { server, client } = await connect(USER);
+  try {
+    const { tools } = await client.listTools();
+    const estimate = tools.find((tool) => tool.name === "estimate");
+    const props = estimate?.inputSchema.properties as Record<
+      string,
+      { properties?: Record<string, unknown>; additionalProperties?: boolean }
+    >;
+    assert.deepEqual(Object.keys(props.params?.properties ?? {}).sort(), [
+      "aspectRatio",
+      "count",
+      "duration",
+      "quality",
+      "resolution",
+    ]);
+    assert.equal(props.params?.additionalProperties, false);
+    assert.ok("prompt" in props, "prompt entra no schema");
+    assert.deepEqual(estimate?.inputSchema.required, ["model"]);
+
+    const failure = await failureOf(
+      client.callTool({ name: "estimate", arguments: { model: "modelo-x", params: { ratio: "16:9" } } }),
+    );
+    assert.notEqual(failure, null, "ratio precisa ser recusado, não descartado");
+    assert.match(failure ?? "", /ratio/);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
+test("update_assets: isFavorite e projectId são opcionais; ids segue obrigatório", async () => {
+  const { server, client } = await connect(USER);
+  try {
+    const { tools } = await client.listTools();
+    const update = tools.find((tool) => tool.name === "update_assets");
+    assert.deepEqual(update?.inputSchema.required, ["ids"]);
+    const props = update?.inputSchema.properties ?? {};
+    assert.ok("isFavorite" in props && "projectId" in props);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
+test("update_assets sem isFavorite nem projectId falha antes de tocar no banco", async () => {
+  await withEnv(NO_SUPABASE, async () => {
+    const { server, client } = await connect(USER);
+    try {
+      const failure = await failureOf(
+        client.callTool({ name: "update_assets", arguments: { ids: [GEN_ID] } }),
+      );
+      assert.equal(failure, "Informe isFavorite, projectId ou ambos.");
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+});
+
+test("missingPromptTags: prompt sem @tag não consulta elementos", async () => {
+  const result = await missingPromptTags(USER, "uma praia ao pôr do sol", async () => {
+    throw new Error("não deveria consultar");
+  });
+  assert.deepEqual(result, { ok: true, missingTags: [] });
+});
+
+test("missingPromptTags: tag com elemento sai da lista, a inexistente fica; a consulta recebe as tags", async () => {
+  let asked: readonly string[] = [];
+  const result = await missingPromptTags(USER, "Use @ana e @bob, depois @ana de novo", async (handles) => {
+    asked = handles;
+    return new Set(["ana"]);
+  });
+  assert.deepEqual(asked, ["ana", "bob"]);
+  assert.deepEqual(result, { ok: true, missingTags: ["bob"] });
+});
+
+test("missingPromptTags: falha ao consultar vira erro em pt-BR, sem missingTags", async () => {
+  const result = await missingPromptTags(USER, "@ana", async () => {
+    throw new Error("banco fora");
+  });
+  assert.deepEqual(result, {
+    ok: false,
+    message: "Não foi possível consultar os elementos do prompt agora.",
+  });
+});
+
+test("missingPromptTags sem banco configurado falha fechado, sem missingTags", async () => {
+  await withEnv(NO_SUPABASE, async () => {
+    const result = await missingPromptTags(USER, "@ana");
+    assert.equal(result.ok, false);
+    assert.equal("missingTags" in result, false);
   });
 });

@@ -1,6 +1,8 @@
 // Lógica pura das ferramentas MCP: validação de paginação e escopo, filtros e
 // montagem de respostas. Sem `server-only` e sem I/O, para rodar em `node --test`.
 
+import { classifyHandles, type MediaCounts } from "../../media-tags.ts";
+import { extractHandles } from "../../runware/prompt-refs.ts";
 import { toUiModel, type UiModel } from "../../runware/model-adapter.ts";
 import type { RunwareModel, UploadItem } from "../../../types/index.ts";
 
@@ -134,6 +136,25 @@ export function mergeResolutions(...lists: readonly (readonly string[])[]): stri
 /** Remove ids repetidos mantendo a primeira ocorrência. */
 export function uniqueIds(ids: readonly string[]): string[] {
   return [...new Set(ids)];
+}
+
+/** Sem anexos: `estimate` não recebe referências, então nenhuma tag conta como mídia. */
+const NO_ATTACHMENTS: MediaCounts = { image: 0, video: 0, audio: 0 };
+
+/**
+ * As tags de elemento de um prompt, com a extração e a classificação que a geração usa
+ * (`extractHandles` e `classifyHandles`). Sem anexos, toda `@tag` é uma tag de elemento.
+ */
+export function elementTagsOf(prompt: string): string[] {
+  return classifyHandles(extractHandles(prompt), NO_ATTACHMENTS, new Set()).elements;
+}
+
+/**
+ * As tags sem elemento correspondente do usuário, na ordem do prompt. A comparação é exata, como a
+ * da geração. `owned` são os handles de elementos do próprio usuário entre `tags`.
+ */
+export function missingTagsOf(tags: readonly string[], owned: ReadonlySet<string>): string[] {
+  return tags.filter((tag) => !owned.has(tag));
 }
 
 /** Mantém só as entradas com o status pedido. `all` mantém todas; o padrão é `live`. */
