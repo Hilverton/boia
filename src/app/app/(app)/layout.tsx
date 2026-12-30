@@ -7,12 +7,14 @@ import { BillingProvider } from "@/components/billing/BillingProvider";
 import { verifySession } from "@/lib/dal";
 import { createClient } from "@/lib/supabase/server";
 import { LocaleProvider } from "@/i18n/client";
+import { landingMessages } from "@/i18n/messages/app-landing";
 import { metadataMessages } from "@/i18n/messages/app-metadata";
 import { getLocale, getMessages } from "@/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { title, description } = await getMessages(metadataMessages);
-  return { title, description };
+  // The tab title is the landing page's, on every /app route.
+  const [{ description }, landing] = await Promise.all([getMessages(metadataMessages), getMessages(landingMessages)]);
+  return { title: landing.meta.title, description };
 }
 
 // Second line of defense behind src/proxy.ts: verifies the session on the auth

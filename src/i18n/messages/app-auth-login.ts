@@ -1,7 +1,6 @@
 import { defineMessages } from "../define.ts";
 
 const ptBR = {
-  pageTitle: "Entrar · Palette Studio",
   title: "Entrar",
   subtitle: "Acesse seu estúdio.",
   emailLabel: "E-mail",
@@ -18,7 +17,6 @@ const ptBR = {
 
 export const authLoginMessages = defineMessages(ptBR, {
   "en-US": {
-    pageTitle: "Sign in · Palette Studio",
     title: "Sign in",
     subtitle: "Access your studio.",
     emailLabel: "Email",
@@ -33,7 +31,6 @@ export const authLoginMessages = defineMessages(ptBR, {
     confirmFailed: "We couldn't confirm your email. The link may have expired: sign in or create the account again.",
   },
   "es-ES": {
-    pageTitle: "Iniciar sesión · Palette Studio",
     title: "Iniciar sesión",
     subtitle: "Accede a tu estudio.",
     emailLabel: "Correo electrónico",

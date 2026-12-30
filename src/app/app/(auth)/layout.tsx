@@ -1,15 +1,23 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Bricolage_Grotesque, Inter } from "next/font/google";
 
 import { LocaleSwitcher } from "@/components/LocaleSwitcher";
 import { LocaleProvider } from "@/i18n/client";
 import { authLayoutMessages } from "@/i18n/messages/app-auth-layout";
+import { landingMessages } from "@/i18n/messages/app-landing";
 import { getLocale, getMessages } from "@/i18n/server";
 
 // Mesmas famílias da landing, para a entrada do estúdio ter a mesma voz.
 const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-auth-display", display: "swap" });
 const text = Inter({ subsets: ["latin"], variable: "--font-auth-text", display: "swap" });
+
+// The tab title is the landing page's, on every /app route.
+export async function generateMetadata(): Promise<Metadata> {
+  const { meta } = await getMessages(landingMessages);
+  return { title: meta.title };
+}
 
 async function LocalizedContent({ children }: { children: React.ReactNode }) {
   const locale = await getLocale();
