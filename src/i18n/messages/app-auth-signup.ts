@@ -1,7 +1,6 @@
 import { defineMessages } from "../define.ts";
 
 const ptBR = {
-  pageTitle: "Criar conta · Palette Studio",
   title: "Criar conta",
   subtitle: "Use sua própria chave Runware e pague o preço real de cada geração.",
   nameLabel: "Nome",
@@ -22,7 +21,6 @@ const ptBR = {
 
 export const authSignupMessages = defineMessages(ptBR, {
   "en-US": {
-    pageTitle: "Create account · Palette Studio",
     title: "Create account",
     subtitle: "Use your own Runware key and pay the real price of each generation.",
     nameLabel: "Name",
@@ -41,7 +39,6 @@ export const authSignupMessages = defineMessages(ptBR, {
     checkEmailBody: "We sent a confirmation link to the address you entered. Open it to activate your account, then sign in.",
   },
   "es-ES": {
-    pageTitle: "Crear cuenta · Palette Studio",
     title: "Crear cuenta",
     subtitle: "Usa tu propia clave de Runware y paga el precio real de cada generación.",
     nameLabel: "Nombre",

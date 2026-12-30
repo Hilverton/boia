@@ -3,8 +3,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 
 import { DEFAULT_LOCALE, LOCALE_COOKIE, LOCALES, type Locale } from "./config.ts";
-import { authLoginMessages } from "./messages/app-auth-login.ts";
-import { authSignupMessages } from "./messages/app-auth-signup.ts";
 import { landingMessages } from "./messages/app-landing.ts";
 import { metadataMessages } from "./messages/app-metadata.ts";
 
@@ -15,8 +13,6 @@ const SetLocaleContext = createContext<(locale: Locale) => void>(() => {});
 function translateTitle(next: Locale) {
   const titles = [
     LOCALES.map((locale) => [metadataMessages[locale].title, metadataMessages[next].title]),
-    LOCALES.map((locale) => [authLoginMessages[locale].pageTitle, authLoginMessages[next].pageTitle]),
-    LOCALES.map((locale) => [authSignupMessages[locale].pageTitle, authSignupMessages[next].pageTitle]),
     LOCALES.map((locale) => [landingMessages[locale].meta.title, landingMessages[next].meta.title]),
   ].flat();
   const match = titles.find(([current]) => current === document.title);

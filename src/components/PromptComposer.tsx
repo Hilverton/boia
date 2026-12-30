@@ -233,6 +233,9 @@ interface PromptComposerProps {
     referenceVideoFiles?: File[],
   ) => void;
   isGenerating: boolean;
+  /** Model the user chose; held by the parent so it survives a change of page. */
+  pickedModel: UiModel | null;
+  setPickedModel: (model: UiModel | null) => void;
   aspectRatio: AspectRatio;
   setAspectRatio: (ar: AspectRatio) => void;
   quality: ModelQuality;
@@ -515,6 +518,8 @@ function renumberPromptTags(
 export function PromptComposer({
   onGenerate,
   isGenerating,
+  pickedModel,
+  setPickedModel,
   aspectRatio,
   setAspectRatio,
   quality,
@@ -546,7 +551,6 @@ export function PromptComposer({
   const [showAspectMenu, setShowAspectMenu] = useState(false);
   const [showQualityMenu, setShowQualityMenu] = useState(false);
   const [modelSearch, setModelSearch] = useState("");
-  const [pickedModel, setPickedModel] = useState<UiModel | null>(null);
   const [showVideoMenu, setShowVideoMenu] = useState(false);
   const [showVideoModeMenu, setShowVideoModeMenu] = useState(false);
   // Video input is either references (images/videos) or the first and last frame.
