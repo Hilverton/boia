@@ -6,6 +6,8 @@ import {
   filterMentionCandidates,
   findMentionQuery,
   findSlashQuery,
+  insertHandles,
+  splitMentions,
 } from "./mentions.ts";
 
 test("a lone @ at the start of the text is a mention query", () => {
@@ -320,4 +322,20 @@ test("applySlash removes the whole /token being typed", () => {
     text: "olá  mundo",
     caret: 4,
   });
+});
+
+test("splitMentions: marks only known handles, anywhere in the text", () => {
+  const known = (handle: string) => handle === "Jesus01";
+  assert.deepEqual(splitMentions("a @Jesus01 b @nobody x@Jesus01", known), [
+    { text: "a ", mention: false },
+    { text: "@Jesus01", mention: true },
+    { text: " b @nobody x@Jesus01", mention: false },
+  ]);
+});
+
+test("insertHandles: writes at the caret without splitting a word", () => {
+  assert.deepEqual(insertHandles("uma cena linda", ["a"], 5), { text: "uma cena @a linda", caret: 12 });
+  assert.deepEqual(insertHandles("uma cena", ["a"], 4), { text: "uma @a cena", caret: 7 });
+  assert.deepEqual(insertHandles("uma cena", ["a"], 8), { text: "uma cena @a ", caret: 12 });
+  assert.deepEqual(insertHandles("@a cena", ["a"], 7), { text: "@a cena", caret: 7 });
 });

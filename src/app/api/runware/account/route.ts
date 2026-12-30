@@ -5,6 +5,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
 import type { RunwareAccount } from "@/types";
 import { logError } from "@/lib/safe-log";
+import { getMessages } from "@/i18n/server";
+import { apiRunwareMessages } from "@/i18n/messages/app-api-runware";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
@@ -33,10 +35,11 @@ async function updateCredential(
 }
 
 export async function GET() {
+  const t = await getMessages(apiRunwareMessages);
   const user = await requireUser();
   if (!user) {
     return NextResponse.json(
-      { error: "Não autenticado." },
+      { error: t.notAuthenticated },
       { status: 401, headers: NO_STORE },
     );
   }
@@ -44,7 +47,7 @@ export async function GET() {
   const credential = await getRunwareKey(user.userId);
   if (!credential) {
     return NextResponse.json(
-      { error: "Nenhuma chave Runware configurada." },
+      { error: t.noKeyConfigured },
       { status: 404, headers: NO_STORE },
     );
   }
@@ -60,7 +63,7 @@ export async function GET() {
         await updateCredential(user.userId, { status: "invalid" });
       }
       return NextResponse.json(
-        { error: "Chave Runware inválida." },
+        { error: t.invalidKey },
         { status: 422, headers: NO_STORE },
       );
     }
@@ -69,7 +72,7 @@ export async function GET() {
       error,
     );
     return NextResponse.json(
-      { error: "Runware indisponível no momento." },
+      { error: t.runwareUnavailable },
       { status: 502, headers: NO_STORE },
     );
   }
@@ -79,7 +82,7 @@ export async function GET() {
   if (typeof balance !== "number" || !Number.isFinite(balance)) {
     console.error("runware account: invalid balance in response");
     return NextResponse.json(
-      { error: "Runware indisponível no momento." },
+      { error: t.runwareUnavailable },
       { status: 502, headers: NO_STORE },
     );
   }

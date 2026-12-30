@@ -3,8 +3,9 @@
 //
 // O caminho no Storage é sempre `<owner_id>/<upload_id>.<ext>`: o id é gerado aqui,
 // o nome e o tipo declarados pelo cliente nunca chegam ao path nem ao metadata.
-// As operações de banco/Storage carregam o admin client sob demanda para que as
-// funções puras deste módulo possam ser testadas com `node --test`.
+// As operações de banco (admin client do Supabase) e de objeto (R2, via object-storage)
+// são carregadas sob demanda para que as funções puras deste módulo possam ser testadas
+// com `node --test`.
 
 import type { UploadItem } from "@/types";
 import type { Database } from "@/types/database.types";
@@ -17,6 +18,8 @@ import {
 import { logError } from "./safe-log.ts";
 import { validateAudioBytes } from "./runware/audio-references.ts";
 import { validateVideoBytes } from "./runware/video-reference-uploads.ts";
+import type { Locale } from "../i18n/config.ts";
+import { uploadsMessages } from "../i18n/messages/app-lib-uploads.ts";
 
 export const UPLOADS_BUCKET = "uploads";
 export const UPLOADS_SIGNED_URL_TTL_S = 3600;
@@ -31,6 +34,12 @@ export type UploadKind = UploadRow["kind"];
 async function admin() {
   const { createAdminClient } = await import("@/lib/supabase/admin");
   return createAdminClient();
+}
+
+/** The `uploads` bucket in object storage (R2), loaded lazily for the same reason. */
+async function uploadObjects() {
+  const { objectStorage } = await import("@/lib/object-storage");
+  return objectStorage.from(UPLOADS_BUCKET);
 }
 
 export type UploadBytesCheck =
@@ -62,19 +71,25 @@ export function validateUploadBytes(bytes: Uint8Array): UploadBytesCheck {
   return { ok: false, reason: "unsupported" };
 }
 
-const FALLBACK_LABEL: Record<UploadKind, string> = {
-  image: "Imagem",
-  video: "Vídeo",
-  audio: "Áudio",
-};
-
-/** Trims a display label, drops control whitespace, caps at 200 chars and falls back by kind. */
-export function normalizeUploadLabel(raw: unknown, kind: UploadKind): string {
+/**
+ * Trims a display label, drops control whitespace, caps at 200 chars and falls back by kind.
+ * The fallback is written as the stored label, so `locale` is the language of the upload.
+ */
+export function normalizeUploadLabel(
+  raw: unknown,
+  kind: UploadKind,
+  locale: Locale = "pt-BR",
+): string {
   const text =
     typeof raw === "string"
       ? raw.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim()
       : "";
-  if (!text) return FALLBACK_LABEL[kind];
+  if (!text) {
+    const t = uploadsMessages[locale];
+    if (kind === "image") return t.fallbackImage;
+    if (kind === "video") return t.fallbackVideo;
+    return t.fallbackAudio;
+  }
   return Array.from(text).slice(0, MAX_UPLOAD_LABEL_LENGTH).join("");
 }
 
@@ -125,7 +140,7 @@ export async function createUpload(userId: string, input: NewUploadInput): Promi
   const client = await admin();
   const id = input.id ?? crypto.randomUUID();
   const storagePath = `${userId}/${id}.${input.file.ext}`;
-  const storage = client.storage.from(UPLOADS_BUCKET);
+  const storage = await uploadObjects();
 
   const { error: uploadError } = await storage.upload(storagePath, input.file.bytes, {
     contentType: input.file.mime,
@@ -219,7 +234,7 @@ export async function deleteUpload(userId: string, id: string): Promise<boolean>
 
   const storagePath = (data as { storage_path: string }).storage_path;
   if (ownPaths(userId, [storagePath]).length > 0) {
-    const { error: removeError } = await client.storage.from(UPLOADS_BUCKET).remove([storagePath]);
+    const { error: removeError } = await (await uploadObjects()).remove([storagePath]);
     if (removeError) {
       logError("uploads: storage removal failed", removeError);
       throw removeError;

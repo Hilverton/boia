@@ -1,27 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { redirectFor, validNextPath } from "@/lib/auth-routes";
+import { safeNextPath } from "@/lib/safe-next";
 import { updateSession } from "@/lib/supabase/proxy";
-
-// Paths a signed-out visitor may open. /.well-known serves OAuth metadata (RFC 9728).
-const PUBLIC_PATHS = ["/login", "/signup", "/auth", "/.well-known"];
-// Signed-in users have no reason to see these.
-const GUEST_ONLY_PATHS = ["/login", "/signup"];
-// Signed-out visitors are sent to login and brought back here afterwards.
-const CONSENT_PATH = "/oauth/consent";
-
-function matches(pathname: string, path: string) {
-  return pathname === path || pathname.startsWith(`${path}/`);
-}
 
 function redirectTo(
   request: NextRequest,
   pathname: string,
   from: NextResponse,
-  search = "",
+  next: string | null = null,
 ) {
   const url = request.nextUrl.clone();
   url.pathname = pathname;
-  url.search = search;
+  url.search = "";
+  // Only a valid project path or the OAuth consent screen travels as `next`;
+  // every other query string is dropped.
+  if (next) url.searchParams.set("next", next);
   const response = NextResponse.redirect(url);
   // Carry over any session cookies refreshed by updateSession, plus the
   // no-store headers @supabase/ssr attaches to them.
@@ -46,18 +40,17 @@ export async function proxy(request: NextRequest) {
   // public, logout only ends the caller's own session, others call verifySession).
   if (request.headers.has("next-action")) return response;
 
-  const isPublic = PUBLIC_PATHS.some((path) => matches(pathname, path));
-
-  if (!user && !isPublic) {
-    if (matches(pathname, CONSENT_PATH)) {
-      const next = encodeURIComponent(`${pathname}${request.nextUrl.search}`);
-      return redirectTo(request, "/login", response, `?next=${next}`);
-    }
-    return redirectTo(request, "/login", response);
-  }
-
-  if (user && GUEST_ONLY_PATHS.some((path) => matches(pathname, path))) {
-    return redirectTo(request, "/", response);
+  // Public paths (/, /app/login, /app/signup, /auth/*, /.well-known/*) and guest-only
+  // paths are decided in lib/auth-routes.
+  const target = redirectFor(pathname, Boolean(user));
+  if (target) {
+    // A visitor who asked for a project or the OAuth consent screen comes back
+    // to it after logging in.
+    const next =
+      target === "/app/login"
+        ? (safeNextPath(`${pathname}${request.nextUrl.search}`) ?? validNextPath(pathname))
+        : null;
+    return redirectTo(request, target, response, next);
   }
 
   return response;

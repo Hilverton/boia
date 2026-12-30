@@ -1,3 +1,6 @@
+import type { Locale } from "../i18n/config.ts";
+import { referenceFilesMessages } from "../i18n/messages/app-lib-reference-files.ts";
+
 /**
  * Video the user picks as a video reference. MP4 and WebM are accepted, matching the private
  * `uploads` bucket. Uploaded videos are kept in the pool as File + preview URL (never
@@ -11,8 +14,9 @@ export const VIDEO_REFERENCE_MAX_BYTES = 25 * 1024 * 1024;
 /** Most video references in one request, matching the video route schema. */
 export const VIDEO_REFERENCE_HARD_CAP = 8;
 
-export const VIDEO_TYPE_MESSAGE = "Use um vídeo MP4 (.mp4) ou WebM (.webm) como referência.";
-export const VIDEO_SIZE_MESSAGE = "O vídeo passa do limite de 25 MB.";
+// pt-BR texts, kept as named constants for existing importers.
+export const VIDEO_TYPE_MESSAGE = referenceFilesMessages["pt-BR"].videoType;
+export const VIDEO_SIZE_MESSAGE = referenceFilesMessages["pt-BR"].videoSize;
 
 const MP4_NAME = /\.mp4$/i;
 const WEBM_NAME = /\.webm$/i;
@@ -23,11 +27,15 @@ export function isVideoCandidate(file: { name: string; type: string }): boolean 
 }
 
 /** Why the file cannot be a video reference, or null when it can. */
-export function videoFileError(file: { name: string; type: string; size: number }): string | null {
+export function videoFileError(
+  file: { name: string; type: string; size: number },
+  locale: Locale = "pt-BR",
+): string | null {
+  const t = referenceFilesMessages[locale];
   const isMp4 = file.type === "video/mp4" && MP4_NAME.test(file.name);
   const isWebm = file.type === "video/webm" && WEBM_NAME.test(file.name);
-  if (!isMp4 && !isWebm) return VIDEO_TYPE_MESSAGE;
-  if (file.size > VIDEO_REFERENCE_MAX_BYTES) return VIDEO_SIZE_MESSAGE;
+  if (!isMp4 && !isWebm) return t.videoType;
+  if (file.size > VIDEO_REFERENCE_MAX_BYTES) return t.videoSize;
   return null;
 }
 

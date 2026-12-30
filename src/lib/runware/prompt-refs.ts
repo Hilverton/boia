@@ -1,3 +1,5 @@
+import type { MediaTag } from "../media-tags.ts";
+
 export type PromptConvention = "natural" | "atImage" | "imageSpace" | "angle";
 
 export type ElementKind = "personagem" | "local" | "adereco";
@@ -52,7 +54,8 @@ export function extractHandles(prompt: string): string[] {
   return handles;
 }
 
-function bodyLabel(convention: PromptConvention, index: number): string {
+/** The label an image takes in the body of the prompt, in the model's convention (`index` is 1-based). */
+export function bodyLabel(convention: PromptConvention, index: number): string {
   switch (convention) {
     case "atImage":
       return `@Image${index}`;
@@ -132,6 +135,21 @@ export function rewritePrompt(input: {
   });
 
   return `Reference images: ${captions.join(" ; ")}.\n\n${body}`;
+}
+
+/**
+ * What a media tag (`@image2`, `@video1`, `@audio1`) becomes in the body of the prompt. An image takes
+ * the label of the model's convention, numbered after the element images (`imageOffset` of them); a
+ * video and an audio take the words of their sentences ("Video 1", "Audio 1").
+ */
+export function mediaBodyLabel(
+  tag: MediaTag,
+  convention: PromptConvention,
+  imageOffset: number,
+): string {
+  if (tag.kind === "image") return bodyLabel(convention, imageOffset + tag.index);
+  if (tag.kind === "video") return `Video ${tag.index}`;
+  return `Audio ${tag.index}`;
 }
 
 /**

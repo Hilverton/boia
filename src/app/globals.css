@@ -111,3 +111,11 @@ body {
   border-color: var(--line2);
   background: var(--bx-hover);
 }
+
+/* Fundo roxo (tema base), aplicado em toda a aplicação. A classe cobre os componentes que fixam o hexadecimal antigo. */
+:root {
+  --bg: oklch(12.5% 0.027 290);
+}
+.bg-\[\#1C1C1C\] {
+  background-color: var(--bg);
+}

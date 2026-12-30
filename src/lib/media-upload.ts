@@ -6,6 +6,7 @@
 // estejam sob a pasta dele: um path forjado nunca pode expor ou apagar o
 // objeto de outro usuário, mesmo vindo de uma linha do banco.
 
+import type { LogicalBucket } from "./object-storage-rules.ts";
 import { logError } from "./safe-log.ts";
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -25,10 +26,10 @@ const MIME_EXT: Record<string, string> = {
 const DATA_URL_RE = /^data:([A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+);base64,([\s\S]*)$/i;
 const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 
-/** Admin access is lazy so this module stays importable by pure-function tests. */
-async function admin() {
-  const { createAdminClient } = await import("@/lib/supabase/admin");
-  return createAdminClient();
+/** Object storage is lazy so this module stays importable by pure-function tests. */
+async function storage(bucket: LogicalBucket) {
+  const { objectStorage } = await import("@/lib/object-storage");
+  return objectStorage.from(bucket);
 }
 
 function magicBytesMatch(mime: string, bytes: Uint8Array): boolean {
@@ -141,14 +142,14 @@ export function ownPaths(userId: string, paths: readonly string[]): string[] {
 export async function signMediaPaths(
   userId: string,
   paths: readonly string[],
-  bucket: string,
+  bucket: LogicalBucket,
   ttlSeconds: number,
 ): Promise<Map<string, string>> {
   const signed = new Map<string, string>();
   const own = ownPaths(userId, paths);
   if (own.length === 0) return signed;
 
-  const { data, error } = await (await admin()).storage.from(bucket).createSignedUrls(own, ttlSeconds);
+  const { data, error } = await (await storage(bucket)).createSignedUrls(own, ttlSeconds);
   if (error) {
     logError(`${bucket}: sign failed`, error);
     return signed;
@@ -167,15 +168,15 @@ export async function uploadMediaImages(
   userId: string,
   parentId: string,
   images: ParsedDataUrl[],
-  bucket: string,
+  bucket: LogicalBucket,
   prefix = "",
 ): Promise<string[]> {
-  const storage = (await admin()).storage.from(bucket);
+  const objects = await storage(bucket);
   const uploaded: string[] = [];
   try {
     for (const image of images) {
       const path = `${userId}/${parentId}/${prefix}${crypto.randomUUID()}.${image.ext}`;
-      const { error } = await storage.upload(path, image.bytes, {
+      const { error } = await objects.upload(path, image.bytes, {
         contentType: image.mime,
         upsert: false,
       });
@@ -186,7 +187,7 @@ export async function uploadMediaImages(
   } catch (error) {
     const rollback = ownPaths(userId, uploaded);
     if (rollback.length > 0) {
-      const { error: removeError } = await storage.remove(rollback);
+      const { error: removeError } = await objects.remove(rollback);
       if (removeError) logError(`${bucket}: upload rollback failed`, removeError);
     }
     throw error;
@@ -197,10 +198,10 @@ export async function uploadMediaImages(
 export async function removeMediaObjects(
   userId: string,
   paths: readonly string[],
-  bucket: string,
+  bucket: LogicalBucket,
 ): Promise<void> {
   const own = ownPaths(userId, paths);
   if (own.length === 0) return;
-  const { error } = await (await admin()).storage.from(bucket).remove(own);
+  const { error } = await (await storage(bucket)).remove(own);
   if (error) logError(`${bucket}: storage removal failed`, error);
 }

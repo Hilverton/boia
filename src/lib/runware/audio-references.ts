@@ -8,6 +8,8 @@
 // import it.
 
 import type { ModelInputSpec } from "@/types";
+import type { Locale } from "../../i18n/config.ts";
+import { runwareReferencesMessages } from "../../i18n/messages/app-lib-runware-references.ts";
 import { signMediaPaths, uploadMediaImages, type ParsedDataUrl } from "../media-upload.ts";
 
 export const MAX_AUDIO_REFERENCES = 5;
@@ -89,16 +91,15 @@ export type AudioGate = { ok: true; target: AudioTaskTarget } | { ok: false; err
 export function gateAudioReferences(
   inputs: Record<string, ModelInputSpec>,
   count: number,
+  locale: Locale = "pt-BR",
 ): AudioGate {
+  const t = runwareReferencesMessages[locale];
   const target = audioTaskTarget(inputs);
-  if (!target) return { ok: false, error: "Este modelo não aceita áudio de referência." };
+  if (!target) return { ok: false, error: t.noAudio };
   if (target.maxItems !== null && count > target.maxItems) {
     return {
       ok: false,
-      error:
-        target.field === "audio"
-          ? "Este modelo aceita apenas um áudio de referência."
-          : "Muitos áudios de referência para este modelo.",
+      error: target.field === "audio" ? t.onlyOneAudio : t.tooManyAudio,
     };
   }
   return { ok: true, target };

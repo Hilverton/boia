@@ -1,0 +1,50 @@
+import { defineMessages } from "../define.ts";
+
+const ptBR = {
+  notAuthenticated: "Não autenticado.",
+  noKeyConfigured: "Nenhuma chave Runware configurada.",
+  invalidKey: "Chave Runware inválida.",
+  runwareUnavailable: "Runware indisponível no momento.",
+  invalidKeyFormat: "Chave inválida.",
+  credentialSaveFailed: "Não foi possível salvar a chave.",
+  credentialRemoveFailed: "Não foi possível remover a chave.",
+  catalogUnavailable: "Catálogo da Runware indisponível no momento.",
+  invalidStatusParam: "Parâmetro status inválido.",
+  invalidKindParam: "Parâmetro kind inválido.",
+  invalidModel: "Modelo inválido.",
+  modelNotFound: "Modelo não encontrado.",
+  schemaUnavailable: "Schema da Runware indisponível no momento.",
+};
+
+export const apiRunwareMessages = defineMessages(ptBR, {
+  "en-US": {
+    notAuthenticated: "Not signed in.",
+    noKeyConfigured: "No Runware key is set up.",
+    invalidKey: "Invalid Runware key.",
+    runwareUnavailable: "Runware is unavailable right now.",
+    invalidKeyFormat: "Invalid key.",
+    credentialSaveFailed: "Could not save the key.",
+    credentialRemoveFailed: "Could not remove the key.",
+    catalogUnavailable: "The Runware catalog is unavailable right now.",
+    invalidStatusParam: "Invalid status parameter.",
+    invalidKindParam: "Invalid kind parameter.",
+    invalidModel: "Invalid model.",
+    modelNotFound: "Model not found.",
+    schemaUnavailable: "The Runware schema is unavailable right now.",
+  },
+  "es-ES": {
+    notAuthenticated: "No has iniciado sesión.",
+    noKeyConfigured: "No hay ninguna clave de Runware configurada.",
+    invalidKey: "Clave de Runware no válida.",
+    runwareUnavailable: "Runware no está disponible en este momento.",
+    invalidKeyFormat: "Clave no válida.",
+    credentialSaveFailed: "No se pudo guardar la clave.",
+    credentialRemoveFailed: "No se pudo eliminar la clave.",
+    catalogUnavailable: "El catálogo de Runware no está disponible en este momento.",
+    invalidStatusParam: "Parámetro status no válido.",
+    invalidKindParam: "Parámetro kind no válido.",
+    invalidModel: "Modelo no válido.",
+    modelNotFound: "Modelo no encontrado.",
+    schemaUnavailable: "El esquema de Runware no está disponible en este momento.",
+  },
+});

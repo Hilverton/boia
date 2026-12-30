@@ -2,12 +2,14 @@
 
 import { CreateElementModal } from "@/components/CreateElementModal";
 import { ElementFilterMenu } from "@/components/ElementFilterMenu";
+import { useLocale, useMessages } from "@/i18n/client";
+import { elementsViewMessages } from "@/i18n/messages/app-elements-view";
 import {
   applyElementFilters,
   DEFAULT_ELEMENT_FILTERS,
-  ELEMENT_KIND_OPTIONS,
+  elementKindOptions,
   elementStatusColor,
-  elementStatusOf,
+  elementStatusLabel,
   type ElementFilterState,
 } from "@/lib/element-filters";
 import { ElementTag } from "@/types";
@@ -31,14 +33,20 @@ interface ElementsViewProps {
   onDeleteElement?: (id: string) => void;
 }
 
-const KIND_LABELS: Record<string, string> = {
-  personagem: "Personagem",
-  local: "Locação",
-  adereco: "Objeto",
-};
+type ElementsViewMessages = (typeof elementsViewMessages)["pt-BR"];
 
-function getKindLabel(kind: string) {
-  return KIND_LABELS[kind] ?? "Elemento";
+// Singular card labels; the chip labels come from elementKindOptions.
+function getKindLabel(t: ElementsViewMessages, kind: string) {
+  switch (kind) {
+    case "personagem":
+      return t.kindCharacter;
+    case "local":
+      return t.kindLocation;
+    case "adereco":
+      return t.kindObject;
+    default:
+      return t.kindFallback;
+  }
 }
 
 function ElementCard({
@@ -50,6 +58,8 @@ function ElementCard({
   onOpen: () => void;
   onUseElement: (triggerTag: string) => void;
 }) {
+  const t = useMessages(elementsViewMessages);
+  const locale = useLocale();
   const [index, setIndex] = useState(0);
   const cardImages = item.images?.length
     ? item.images.map((img) => img.original)
@@ -87,7 +97,7 @@ function ElementCard({
             onUseElement(item.triggerTag);
           }}
           className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 p-1.5 rounded-lg bg-black/70 backdrop-blur-md text-[#3ECF8E] hover:text-[#1C1C1C] hover:bg-[#3ECF8E] transition-all cursor-pointer"
-          title="Inserir tag no prompt"
+          title={t.insertTag}
         >
           <Tag size={12} />
         </button>
@@ -103,7 +113,7 @@ function ElementCard({
                 );
               }}
               className="absolute left-2 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 p-1.5 rounded-full bg-black/70 backdrop-blur-md text-white hover:bg-[#3ECF8E] transition-all cursor-pointer"
-              aria-label="Imagem anterior"
+              aria-label={t.previousImage}
             >
               <ChevronLeft size={14} />
             </button>
@@ -114,7 +124,7 @@ function ElementCard({
                 setIndex((safeIndex + 1) % cardImages.length);
               }}
               className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 p-1.5 rounded-full bg-black/70 backdrop-blur-md text-white hover:bg-[#3ECF8E] transition-all cursor-pointer"
-              aria-label="Próxima imagem"
+              aria-label={t.nextImage}
             >
               <ChevronRight size={14} />
             </button>
@@ -128,7 +138,7 @@ function ElementCard({
       {/* Card Footer Info (Exactly matching Boia screenshot) */}
       <div className="p-3">
         <span className="text-[11px] text-[#8F8F8F] font-medium block truncate">
-          {getKindLabel(item.kind)} • {item.triggerTag}
+          {getKindLabel(t, item.kind)} • {item.triggerTag}
         </span>
         <h4 className="text-sm font-bold text-[#FFFFFF] truncate mt-0.5 group-hover:text-[#3ECF8E] transition-colors">
           {item.name}
@@ -140,7 +150,7 @@ function ElementCard({
             style={{ backgroundColor: elementStatusColor(item.status) }}
           />
           <span className="text-[10px] text-[#8F8F8F] truncate">
-            {elementStatusOf(item)}
+            {elementStatusLabel(item.status, locale)}
           </span>
         </div>
       </div>
@@ -155,6 +165,8 @@ export function ElementsView({
   onUpdateElement,
   onDeleteElement,
 }: ElementsViewProps) {
+  const t = useMessages(elementsViewMessages);
+  const locale = useLocale();
   const [filters, setFilters] = useState<ElementFilterState>({
     ...DEFAULT_ELEMENT_FILTERS,
   });
@@ -192,7 +204,7 @@ export function ElementsView({
       <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         {/* Chips */}
         <div className="flex flex-wrap items-center gap-1.5 max-w-full p-1 rounded-xl bg-[#242424] border border-[#3A3A3A]">
-          {ELEMENT_KIND_OPTIONS.map((option) => (
+          {elementKindOptions(locale).map((option) => (
             <button
               key={option.value}
               type="button"
@@ -221,7 +233,7 @@ export function ElementsView({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar..."
+              placeholder={t.searchPlaceholder}
               className="w-full sm:w-56 pl-8 pr-3 py-1.5 rounded-xl border border-[#4A4A4A] bg-[#242424] text-xs text-[#EDEDED] placeholder-[#666666] outline-none focus:border-[#3ECF8E]/70 transition-colors"
             />
           </div>
@@ -234,7 +246,7 @@ export function ElementsView({
             className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#3ECF8E] hover:bg-[#24B47E] text-xs font-bold text-[#1C1C1C] shadow-lg shadow-[#3ECF8E]/25 transition-all cursor-pointer"
           >
             <Plus size={15} />
-            <span>Adicionar novo</span>
+            <span>{t.addNew}</span>
           </button>
         </div>
       </div>
@@ -257,11 +269,10 @@ export function ElementsView({
             <Sparkles size={22} className="text-[#3ECF8E]" />
           </div>
           <h3 className="text-sm font-bold text-[#FFFFFF]">
-            Nenhum elemento encontrado
+            {t.emptyTitle}
           </h3>
           <p className="text-xs text-[#8F8F8F] mt-1 max-w-sm mx-auto">
-            Clique em &quot;Adicionar novo&quot; para cadastrar personagens,
-            cenários ou objetos de referência consistente.
+            {t.emptyBody}
           </p>
         </div>
       )}

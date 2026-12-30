@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createAdminClient } from "@/lib/supabase/admin";
+import { objectStorage } from "@/lib/object-storage";
 import { parseDataUrl, type ParsedDataUrl } from "@/lib/elements";
 import { logError } from "@/lib/safe-log";
 
@@ -27,7 +27,7 @@ export async function uploadReferenceAttachments(
   }
   if (parsed.length === 0) return [];
 
-  const storage = createAdminClient().storage.from("generations");
+  const storage = objectStorage.from("generations");
   const uploaded: string[] = [];
   try {
     for (const image of parsed) {
@@ -54,6 +54,6 @@ export async function uploadReferenceAttachments(
 /** Removes the stored reference objects of a generation that will not exist. */
 export async function removeReferenceObjects(paths: string[]): Promise<void> {
   if (paths.length === 0) return;
-  const { error } = await createAdminClient().storage.from("generations").remove(paths);
+  const { error } = await objectStorage.from("generations").remove(paths);
   if (error) logError("references: storage removal failed", error);
 }

@@ -4,6 +4,9 @@
 
 import type { Skill } from "@/types";
 
+import type { Locale } from "../i18n/config.ts";
+import { skillApplyMessages } from "../i18n/messages/app-lib-skill-apply.ts";
+
 export interface SkillPlan {
   prompt: string;
   mode: "image" | "video";
@@ -203,17 +206,18 @@ export function nextUndoState<M>(input: {
  *
  * Devolve `null` quando não há excesso (nada a avisar).
  */
-export function attachmentOverflow(input: {
-  /** Quantas imagens de referência estão anexadas. */
-  count: number;
-  /** Quantas o modelo aceita. */
-  limit: number;
-}): string | null {
+export function attachmentOverflow(
+  input: {
+    /** Quantas imagens de referência estão anexadas. */
+    count: number;
+    /** Quantas o modelo aceita. */
+    limit: number;
+  },
+  locale: Locale = "pt-BR",
+): string | null {
   if (input.count <= input.limit) return null;
-  const plural = (n: number) => (n === 1 ? "1 imagem" : `${n} imagens`);
-  return `Este modelo aceita até ${plural(input.limit)}: remova ${
-    input.count - input.limit
-  } para gerar.`;
+  const t = skillApplyMessages[locale];
+  return t.overflow(t.imageCount(input.limit), input.count - input.limit);
 }
 
 /**

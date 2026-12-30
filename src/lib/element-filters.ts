@@ -1,5 +1,8 @@
 import type { ElementTag } from "@/types";
 
+import type { Locale } from "../i18n/config.ts";
+import { elementFilterMessages } from "../i18n/messages/app-lib-element-filters.ts";
+
 export type ElementKindFilter = "all" | ElementTag["kind"];
 export type ElementStatusFilter = "all" | Exclude<ElementTag["status"], "">;
 
@@ -13,25 +16,50 @@ export const DEFAULT_ELEMENT_FILTERS: ElementFilterState = {
   status: "all",
 };
 
-export const ELEMENT_KIND_OPTIONS = [
-  { value: "all", label: "Todos" },
-  { value: "personagem", label: "Personagens" },
-  { value: "local", label: "Locações" },
-  { value: "adereco", label: "Objetos" },
-] as const satisfies ReadonlyArray<{ value: ElementKindFilter; label: string }>;
+/** Kind filter options, labelled in `locale`. The values are stored keys and never change. */
+export function elementKindOptions(locale: Locale = "pt-BR") {
+  const t = elementFilterMessages[locale];
+  return [
+    { value: "all", label: t.all },
+    { value: "personagem", label: t.kindCharacter },
+    { value: "local", label: t.kindLocation },
+    { value: "adereco", label: t.kindObject },
+  ] as const satisfies ReadonlyArray<{ value: ElementKindFilter; label: string }>;
+}
 
-export const ELEMENT_STATUS_OPTIONS = [
-  { value: "all", label: "Todos", color: "#8F8F8F" },
-  { value: "Sem status", label: "Sem status", color: "#8F8F8F" },
-  { value: "andamento", label: "Em andamento", color: "#3B82F6" },
-  { value: "Precisa de revisão", label: "Precisa de revisão", color: "#F5A524" },
-  { value: "aprovado", label: "Aprovado", color: "#3ECF8E" },
-  { value: "Rejeitado", label: "Rejeitado", color: "#EF4444" },
-] as const satisfies ReadonlyArray<{
-  value: ElementStatusFilter;
-  label: string;
-  color: string;
-}>;
+/** Status filter options, labelled in `locale`. The values are stored keys and never change. */
+export function elementStatusOptions(locale: Locale = "pt-BR") {
+  const t = elementFilterMessages[locale];
+  return [
+    { value: "all", label: t.all, color: "#8F8F8F" },
+    { value: "Sem status", label: t.statusNone, color: "#8F8F8F" },
+    { value: "andamento", label: t.statusInProgress, color: "#3B82F6" },
+    { value: "Precisa de revisão", label: t.statusNeedsReview, color: "#F5A524" },
+    { value: "aprovado", label: t.statusApproved, color: "#3ECF8E" },
+    { value: "Rejeitado", label: t.statusRejected, color: "#EF4444" },
+  ] as const satisfies ReadonlyArray<{
+    value: ElementStatusFilter;
+    label: string;
+    color: string;
+  }>;
+}
+
+export const ELEMENT_KIND_OPTIONS = elementKindOptions("pt-BR");
+export const ELEMENT_STATUS_OPTIONS = elementStatusOptions("pt-BR");
+
+/** Display label of an element's stored kind; the value itself is returned when unknown. */
+export function elementKindLabel(kind: ElementTag["kind"], locale: Locale = "pt-BR"): string {
+  return elementKindOptions(locale).find((option) => option.value === kind)?.label ?? kind;
+}
+
+/** Display label of an element's stored status ("" reads as "Sem status"). */
+export function elementStatusLabel(
+  status: ElementTag["status"],
+  locale: Locale = "pt-BR",
+): string {
+  const value = status || "Sem status";
+  return elementStatusOptions(locale).find((option) => option.value === value)?.label ?? value;
+}
 
 const STATUS_COLOR = new Map<string, string>(
   ELEMENT_STATUS_OPTIONS.map((option) => [option.value, option.color]),

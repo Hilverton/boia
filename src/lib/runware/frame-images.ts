@@ -1,5 +1,8 @@
 import type { ModelInputSpec } from "@/types";
 
+import type { Locale } from "../../i18n/config.ts";
+import { runwareFrameImagesMessages } from "../../i18n/messages/app-lib-runware-frame-images.ts";
+
 /** A video can be pinned by its first and last frame: more than two is not a frame input. */
 export const MAX_FRAME_IMAGES = 2;
 
@@ -20,17 +23,17 @@ export function frameImageLimit(spec: ModelInputSpec | undefined): number {
 export function validateFrameImageCount(
   count: number,
   spec: ModelInputSpec | undefined,
+  locale: Locale = "pt-BR",
 ): string | null {
-  if (count === 0) return "Escolha pelo menos o primeiro quadro.";
+  const t = runwareFrameImagesMessages[locale];
+  if (count === 0) return t.firstFrameRequired;
   const min = spec?.minItems;
   if (min !== undefined && count < min) {
-    return `Este modelo precisa de ${min} quadros.`;
+    return t.modelNeedsFrames(min);
   }
   const limit = frameImageLimit(spec);
   if (count > limit) {
-    return limit === 1
-      ? "Este modelo aceita só o primeiro quadro."
-      : `Máximo de ${limit} quadros para este modelo.`;
+    return limit === 1 ? t.onlyFirstFrame : t.maxFrames(limit);
   }
   return null;
 }
@@ -46,6 +49,7 @@ export function buildFrameImageInputs(
   }));
 }
 
+/** Stored reference label of a frame (pt-BR value, matched on replay). Display text: referenceLabelText. */
 export function frameImageLabel(index: number): string {
   return index === 0 ? "Primeiro quadro" : "Último quadro";
 }

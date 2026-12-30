@@ -5,6 +5,8 @@ import { requireUser } from "@/lib/dal";
 import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/safe-log";
+import { getMessages } from "@/i18n/server";
+import { apiRunwareMessages } from "@/i18n/messages/app-api-runware";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
@@ -20,10 +22,11 @@ const credentialSchema = z.object({
 type CredentialStatus = "active" | "invalid" | "disabled";
 
 export async function GET() {
+  const t = await getMessages(apiRunwareMessages);
   const user = await requireUser();
   if (!user) {
     return NextResponse.json(
-      { error: "Não autenticado." },
+      { error: t.notAuthenticated },
       { status: 401, headers: NO_STORE },
     );
   }
@@ -54,10 +57,11 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const t = await getMessages(apiRunwareMessages);
   const user = await requireUser();
   if (!user) {
     return NextResponse.json(
-      { error: "Não autenticado." },
+      { error: t.notAuthenticated },
       { status: 401, headers: NO_STORE },
     );
   }
@@ -67,7 +71,7 @@ export async function POST(request: Request) {
     body = await request.json();
   } catch {
     return NextResponse.json(
-      { error: "Chave inválida." },
+      { error: t.invalidKeyFormat },
       { status: 400, headers: NO_STORE },
     );
   }
@@ -75,7 +79,7 @@ export async function POST(request: Request) {
   const parsed = credentialSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Chave inválida." },
+      { error: t.invalidKeyFormat },
       { status: 400, headers: NO_STORE },
     );
   }
@@ -91,7 +95,7 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof RunwareApiError && error.status === 401) {
       return NextResponse.json(
-        { error: "Chave Runware inválida." },
+        { error: t.invalidKey },
         { status: 422, headers: NO_STORE },
       );
     }
@@ -100,7 +104,7 @@ export async function POST(request: Request) {
       error,
     );
     return NextResponse.json(
-      { error: "Runware indisponível no momento." },
+      { error: t.runwareUnavailable },
       { status: 502, headers: NO_STORE },
     );
   }
@@ -110,7 +114,7 @@ export async function POST(request: Request) {
   if (typeof balance !== "number" || !Number.isFinite(balance)) {
     console.error("runware credential: invalid balance in response");
     return NextResponse.json(
-      { error: "Runware indisponível no momento." },
+      { error: t.runwareUnavailable },
       { status: 502, headers: NO_STORE },
     );
   }
@@ -126,7 +130,7 @@ export async function POST(request: Request) {
   if (rpcError) {
     logError("runware credential: save failed", rpcError);
     return NextResponse.json(
-      { error: "Não foi possível salvar a chave." },
+      { error: t.credentialSaveFailed },
       { status: 500, headers: NO_STORE },
     );
   }
@@ -146,10 +150,11 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE() {
+  const t = await getMessages(apiRunwareMessages);
   const user = await requireUser();
   if (!user) {
     return NextResponse.json(
-      { error: "Não autenticado." },
+      { error: t.notAuthenticated },
       { status: 401, headers: NO_STORE },
     );
   }
@@ -162,7 +167,7 @@ export async function DELETE() {
   if (error) {
     logError("runware credential: delete failed", error);
     return NextResponse.json(
-      { error: "Não foi possível remover a chave." },
+      { error: t.credentialRemoveFailed },
       { status: 500, headers: NO_STORE },
     );
   }

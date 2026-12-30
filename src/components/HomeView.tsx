@@ -4,6 +4,8 @@ import { Play } from "lucide-react";
 import React from "react";
 
 import { ProjectGrid } from "@/components/ProjectGrid";
+import { useMessages } from "@/i18n/client";
+import { homeMessages } from "@/i18n/messages/app-home";
 import { cn } from "@/lib/utils";
 import { GenerationItem, ProjectItem } from "@/types";
 
@@ -16,13 +18,6 @@ interface HomeViewProps {
   onSelectGeneration: (item: GenerationItem) => void;
   children?: React.ReactNode;
 }
-
-// Editorial scenes shown while the user has no ready generations yet.
-const HERO_FALLBACKS = [
-  { src: "/hero/scene-1.svg", alt: "Paisagem ao pôr do sol" },
-  { src: "/hero/scene-2.svg", alt: "Cidade neon à noite" },
-  { src: "/hero/scene-3.svg", alt: "Aurora sobre montanhas" },
-];
 
 /**
  * The home page: a strip of the latest generations, the headline, the composer
@@ -38,6 +33,13 @@ export function HomeView({
   onSelectGeneration,
   children,
 }: HomeViewProps) {
+  const t = useMessages(homeMessages);
+  // Editorial scenes shown while the user has no ready generations yet.
+  const heroFallbacks = [
+    { src: "/hero/scene-1.svg", alt: t.heroSunset },
+    { src: "/hero/scene-2.svg", alt: t.heroNeonCity },
+    { src: "/hero/scene-3.svg", alt: t.heroAurora },
+  ];
   // The strip shows what the user made last; failures have nothing to show.
   const recent = generations
     .filter((item) => item.status === "ready" && !item.pending)
@@ -46,7 +48,7 @@ export function HomeView({
       return src ? [{ item, src }] : [];
     })
     .slice(0, 3);
-  const fallbacks = HERO_FALLBACKS.slice(0, Math.max(0, 3 - recent.length));
+  const fallbacks = heroFallbacks.slice(0, Math.max(0, 3 - recent.length));
 
   return (
     <div className="flex min-w-0 flex-col gap-10">
@@ -114,7 +116,7 @@ export function HomeView({
       {/* Headline */}
       <div className="text-center">
         <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-[#FFFFFF]">
-          Dê vida às suas histórias
+          {t.headline}
         </h2>
       </div>
 
@@ -125,7 +127,7 @@ export function HomeView({
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold text-[#EDEDED]">
-            Meus projetos
+            {t.myProjects}
           </h3>
           {loading ? (
             <span
@@ -134,7 +136,7 @@ export function HomeView({
             />
           ) : (
             <span className="text-[11px] text-[#666666]">
-              {projects.length} {projects.length === 1 ? "projeto" : "projetos"}
+              {t.projectCount(projects.length)}
             </span>
           )}
         </div>

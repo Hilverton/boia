@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import * as z from "zod";
 
-import { requireUser } from "@/lib/dal";
+import { requireAccess, requireUser } from "@/lib/dal";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/safe-log";
+import { getMessages } from "@/i18n/server";
+import { apiProjectsMessages } from "@/i18n/messages/app-api-projects";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
@@ -26,11 +28,14 @@ export async function POST(
   _request: Request,
   ctx: { params: Promise<{ id: string }> },
 ) {
+  const t = await getMessages(apiProjectsMessages);
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
+  const denied = await requireAccess("project_create");
+  if (denied) return denied;
 
   const { id } = await ctx.params;
-  if (!z.uuid().safeParse(id).success) return jsonError("Projeto inválido.", 400);
+  if (!z.uuid().safeParse(id).success) return jsonError(t.invalidProject, 400);
 
   const admin = createAdminClient();
 
@@ -43,9 +48,9 @@ export async function POST(
     .maybeSingle();
   if (sourceError) {
     logError("projects: duplicate source failed", sourceError);
-    return jsonError("Não foi possível duplicar o projeto.", 500);
+    return jsonError(t.duplicateFailed, 500);
   }
-  if (!source) return jsonError("Projeto não encontrado.", 404);
+  if (!source) return jsonError(t.notFound, 404);
 
   const { data: created, error: createError } = await admin
     .from("projects")
@@ -59,7 +64,7 @@ export async function POST(
     .single();
   if (createError || !created) {
     logError("projects: duplicate insert failed", createError);
-    return jsonError("Não foi possível duplicar o projeto.", 500);
+    return jsonError(t.duplicateFailed, 500);
   }
 
   // The generations point at the same stored media, so the copy is cheap.

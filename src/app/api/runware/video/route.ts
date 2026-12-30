@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 
-import { requireUser } from "@/lib/dal";
+import { requireAccess, requireUser } from "@/lib/dal";
 import { createVideoGeneration } from "@/lib/services/video-generation";
+import { getMessages } from "@/i18n/server";
+import { apiRunwareGenerateMessages } from "@/i18n/messages/app-api-runware-generate";
 
 export const maxDuration = 120;
 
@@ -12,19 +14,22 @@ function jsonError(error: string, status: number) {
 }
 
 export async function POST(request: Request) {
+  const t = await getMessages(apiRunwareGenerateMessages);
   const user = await requireUser();
-  if (!user) return jsonError("Não autenticado.", 401);
+  if (!user) return jsonError(t.notAuthenticated, 401);
+  const denied = await requireAccess("generate");
+  if (denied) return denied;
 
   // Requiring JSON forces a CORS preflight for cross-site callers.
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
-    return jsonError("Dados de geração inválidos.", 415);
+    return jsonError(t.invalidGenerationData, 415);
   }
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return jsonError("Dados de geração inválidos.", 400);
+    return jsonError(t.invalidGenerationData, 400);
   }
 
   return createVideoGeneration(user.userId, body);

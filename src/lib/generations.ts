@@ -2,6 +2,8 @@ import "server-only";
 
 import { activityFlags } from "@/app/api/generations/activity";
 import { ELEMENTS_BUCKET } from "@/lib/elements";
+import { objectStorage } from "@/lib/object-storage";
+import type { LogicalBucket } from "@/lib/object-storage-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type {
   AspectRatio,
@@ -12,6 +14,8 @@ import type {
 } from "@/types";
 import type { Database } from "@/types/database.types";
 import { logError } from "@/lib/safe-log";
+import type { Locale } from "../i18n/config.ts";
+import { generationsMessages } from "../i18n/messages/app-lib-generations.ts";
 
 export const GENERATIONS_BUCKET = "generations";
 export const SIGNED_URL_TTL_S = 3600;
@@ -112,8 +116,8 @@ export async function signPaths(
   const own = paths.filter((path) => path.startsWith(`${userId}/`));
   if (own.length === 0) return signed;
 
-  const { data, error } = await createAdminClient()
-    .storage.from(GENERATIONS_BUCKET)
+  const { data, error } = await objectStorage
+    .from(GENERATIONS_BUCKET)
     .createSignedUrls(own, ttlSeconds);
 
   if (error) {
@@ -211,21 +215,21 @@ export async function signReferencePaths(
   const own = paths.filter((path) => path.startsWith(`${userId}/`));
   if (own.length === 0) return signed;
 
-  const byBucket = new Map<string, string[]>();
+  const byBucket = new Map<LogicalBucket, string[]>();
   for (const path of own) {
     // Element images live under `<userId>/<elementId>/...`; uploads under
     // `<userId>/references/...`. Both start with the owner prefix, so the
     // bucket is resolved by the second segment.
     const segment = path.split("/")[1] ?? "";
-    const bucket = segment === "references" ? GENERATIONS_BUCKET : ELEMENTS_BUCKET;
+    const bucket: LogicalBucket = segment === "references" ? GENERATIONS_BUCKET : ELEMENTS_BUCKET;
     const list = byBucket.get(bucket) ?? [];
     list.push(path);
     byBucket.set(bucket, list);
   }
 
   for (const [bucket, bucketPaths] of byBucket) {
-    const { data, error } = await createAdminClient()
-      .storage.from(bucket)
+    const { data, error } = await objectStorage
+      .from(bucket)
       .createSignedUrls(bucketPaths, ttlSeconds);
     if (error) {
       logError("generations: reference sign failed", error);
@@ -249,10 +253,30 @@ export function bytesBody(bytes: Uint8Array): ArrayBuffer {
   return copy;
 }
 
+/**
+ * The routes store these pt-BR failure texts in params.error. The stored value stays as it is;
+ * only the text shown to the user follows the locale. Any other stored text (Runware's own
+ * detail) is shown as stored.
+ */
+const STORED_FAILURES: Record<string, keyof (typeof generationsMessages)["pt-BR"]["failures"]> = {
+  "Falha na geração.": "generationFailed",
+  "URL de imagem inválida.": "invalidImageUrl",
+  "URL de vídeo inválida.": "invalidVideoUrl",
+  "A geração expirou.": "expired",
+};
+
+function storedFailureText(stored: string, locale: Locale): string {
+  const key = Object.prototype.hasOwnProperty.call(STORED_FAILURES, stored)
+    ? STORED_FAILURES[stored]
+    : undefined;
+  return key ? generationsMessages[locale].failures[key] : stored;
+}
+
 export function toGenerationItem(
   row: GenerationSource,
   urls: ReadonlyMap<string, string>,
   referenceUrls: ReadonlyMap<string, string> = new Map(),
+  locale: Locale = "pt-BR",
 ): GenerationItem {
   const signedImage = row.image_path ? urls.get(row.image_path) : undefined;
   const signedVideo = row.video_path ? urls.get(row.video_path) : undefined;
@@ -293,8 +317,8 @@ export function toGenerationItem(
   }
   if (item.status === "failed") {
     const params = paramsObject(row.params);
-    if (typeof params?.error === "string") item.error = params.error;
-    else if (params?.cancelled === true) item.error = "Geração cancelada.";
+    if (typeof params?.error === "string") item.error = storedFailureText(params.error, locale);
+    else if (params?.cancelled === true) item.error = generationsMessages[locale].cancelled;
   }
   return item;
 }

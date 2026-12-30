@@ -1,4 +1,6 @@
 import type { GenerationItem } from "@/types";
+import type { Locale } from "../i18n/config.ts";
+import { galleryFilterMessages } from "../i18n/messages/studio-gallery-filter.ts";
 
 /** Kinds the Tipo submenu offers. "audio" matches nothing today: no audio generation exists yet. */
 export type GalleryTypeFilter = "all" | "image" | "video" | "audio";
@@ -42,7 +44,10 @@ export function modelKeyOf(item: GenerationItem): string {
 }
 
 /** Distinct models among the items, labelled by model name and sorted for the menu. */
-export function distinctModels(items: GenerationItem[]): Array<{ key: string; label: string }> {
+export function distinctModels(
+  items: GenerationItem[],
+  locale: Locale = "pt-BR",
+): Array<{ key: string; label: string }> {
   const byKey = new Map<string, string>();
   for (const item of items) {
     const key = modelKeyOf(item);
@@ -50,7 +55,7 @@ export function distinctModels(items: GenerationItem[]): Array<{ key: string; la
   }
   return [...byKey.entries()]
     .map(([key, label]) => ({ key, label }))
-    .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+    .sort((a, b) => a.label.localeCompare(b.label, locale));
 }
 
 /** "YYYY-MM-DD" of a date in the local time zone. */
@@ -140,38 +145,32 @@ export function activeFilterCount(state: GalleryFilterState): number {
   ].filter(Boolean).length;
 }
 
-const MONTHS_PT = [
-  "Janeiro",
-  "Fevereiro",
-  "Março",
-  "Abril",
-  "Maio",
-  "Junho",
-  "Julho",
-  "Agosto",
-  "Setembro",
-  "Outubro",
-  "Novembro",
-  "Dezembro",
-];
-
-export function monthNamePt(monthIndex: number): string {
-  return MONTHS_PT[monthIndex] ?? "";
+/** Month name for a 0-based index, in the given locale. */
+export function monthName(monthIndex: number, locale: Locale = "pt-BR"): string {
+  return galleryFilterMessages[locale].monthNames[monthIndex] ?? "";
 }
 
-/** dd/mm/aaaa of a "YYYY-MM-DD" day key, for labels. */
-export function formatDayKeyPt(key: string): string {
+/**
+ * Day of a "YYYY-MM-DD" key, for labels: dd/mm/aaaa, or mm/dd/aaaa in en-US.
+ * Locale defaults to pt-BR, the order the existing labels were written in.
+ */
+export function formatDayKey(key: string, locale: Locale = "pt-BR"): string {
   const [y, m, d] = key.split("-");
-  return `${d}/${m}/${y}`;
+  return locale === "en-US" ? `${m}/${d}/${y}` : `${d}/${m}/${y}`;
+}
+
+/** dd/mm/aaaa of a "YYYY-MM-DD" day key (pt-BR). */
+export function formatDayKeyPt(key: string): string {
+  return formatDayKey(key, "pt-BR");
 }
 
 /**
  * Display text of a stored createdAt. Filters need the raw ISO timestamp, so the
  * state keeps it and only the screen formats it. Non-date text is shown as it is.
  */
-export function formatCreatedAt(iso: string): string {
+export function formatCreatedAt(iso: string, locale: Locale = "pt-BR"): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime())
     ? iso
-    : date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+    : date.toLocaleString(locale, { dateStyle: "short", timeStyle: "short" });
 }
