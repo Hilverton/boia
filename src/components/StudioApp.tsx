@@ -185,6 +185,7 @@ export function StudioApp() {
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>("1:1");
   const [quality, setQuality] = useState<ModelQuality>("1K");
   const [batchCount, setBatchCount] = useState<number>(1);
+  const [pickedModel, setPickedModel] = useState<UiModel | null>(null);
   const [generations, setGenerations] = useState<GenerationItem[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generateError, setGenerateError] = useState<string | null>(null);
@@ -320,7 +321,11 @@ export function StudioApp() {
     setActiveTab(id ? "studio" : "home");
   };
 
-  const handleCreateProject = async (name: string, isPrivate: boolean) => {
+  /** Creates a project on the server and adds it to the list. Null when it fails (the banner says why). */
+  const createProject = async (
+    name: string,
+    isPrivate: boolean,
+  ): Promise<ProjectItem | null> => {
     try {
       const response = await fetch("/api/projects", {
         method: "POST",
@@ -334,15 +339,25 @@ export function StudioApp() {
       if (!response.ok || !data?.project) {
         setGenerateError(billingErrorText(data, t.projectCreateFailed));
         reportBillingDenial(data);
-        return;
+        return null;
       }
       const created = data.project;
       setProjects((prev) => [created, ...prev]);
-      setActiveProjectId(created.id);
-      setActiveTab("studio");
+      return created;
     } catch {
       setGenerateError(t.projectCreateFailed);
+      return null;
     }
+  };
+
+  const openProject = (id: string) => {
+    setActiveProjectId(id);
+    setActiveTab("studio");
+  };
+
+  const handleCreateProject = async (name: string, isPrivate: boolean) => {
+    const created = await createProject(name, isPrivate);
+    if (created) openProject(created.id);
   };
 
   const reloadProjects = async () => {
@@ -1001,7 +1016,7 @@ export function StudioApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingVideoKey, t]);
 
-  const handleGenerate = (
+  const handleGenerate = async (
     promptText: string,
     model: UiModel,
     aspect: AspectRatio,
@@ -1018,7 +1033,19 @@ export function StudioApp() {
     setIsGenerating(true);
     setGenerateError(null);
 
-    const targetProject = activeProjectId ?? projects[0]?.id ?? null;
+    let targetProject = activeProjectId ?? projects[0]?.id ?? null;
+
+    // Generating from the home page always starts a new project and opens it.
+    if (activeTab === "home") {
+      const created = await createProject(t.newProjectName, true);
+      if (!created) {
+        setIsGenerating(false);
+        return;
+      }
+      targetProject = created.id;
+      // Do not pull the user back if they left the home page while it was being created.
+      if (tabFromPath(window.location.pathname) === "home") openProject(created.id);
+    }
 
     if (model.type === "image") {
       if (!targetProject) {
@@ -1338,6 +1365,8 @@ export function StudioApp() {
               compact
               onGenerate={handleGenerate}
               isGenerating={isGenerating}
+              pickedModel={pickedModel}
+              setPickedModel={setPickedModel}
               aspectRatio={aspectRatio}
               setAspectRatio={setAspectRatio}
               quality={quality}
@@ -1377,6 +1406,8 @@ export function StudioApp() {
               }
               onGenerate={handleGenerate}
               isGenerating={isGenerating}
+              pickedModel={pickedModel}
+              setPickedModel={setPickedModel}
               aspectRatio={aspectRatio}
               setAspectRatio={setAspectRatio}
               quality={quality}
