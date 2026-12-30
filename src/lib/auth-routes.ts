@@ -5,7 +5,8 @@
 import { projectIdFromPath, projectPath } from "./project-routes.ts";
 
 // Rotas públicas além da landing. A landing não entra aqui: só a raiz exata é pública (ver redirectFor).
-export const PUBLIC_PATHS = ["/app/login", "/app/signup", "/auth"] as const;
+// /.well-known serve metadados OAuth (RFC 9728).
+export const PUBLIC_PATHS = ["/app/login", "/app/signup", "/auth", "/.well-known"] as const;
 // Quem já entrou não vê estas telas.
 export const GUEST_ONLY_PATHS = ["/app/login", "/app/signup"] as const;
 

@@ -2,6 +2,7 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 
+import { getLocale } from "@/i18n/server";
 import { getRunwareKey } from "@/lib/dal";
 import {
   GENERATIONS_BUCKET,
@@ -16,6 +17,7 @@ import {
   type GenerationSource,
 } from "@/lib/generations";
 import { readLimited } from "@/lib/media-storage";
+import { objectStorage } from "@/lib/object-storage";
 import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/safe-log";
@@ -156,7 +158,8 @@ export async function generationItem(
     referencePathsFromParams(row.params),
     ttlSeconds,
   );
-  const generation = toGenerationItem(row, urls, referenceUrls);
+  const locale = await getLocale();
+  const generation = toGenerationItem(row, urls, referenceUrls, locale);
   if (progress !== undefined) generation.progress = progress;
   return generation;
 }
@@ -196,8 +199,8 @@ async function downloadVideo(
 
   const videoPath = `${userId}/${projectId}/${crypto.randomUUID()}.${extension}`;
   const uploaded = await Promise.race([
-    createAdminClient()
-      .storage.from(GENERATIONS_BUCKET)
+    objectStorage
+      .from(GENERATIONS_BUCKET)
       .upload(videoPath, bytes, {
         contentType: extension === "mp4" ? "video/mp4" : "video/webm",
         upsert: false,
@@ -241,8 +244,8 @@ async function downloadImage(
 
   const path = `${userId}/${projectId}/${crypto.randomUUID()}.${extension}`;
   const uploaded = await Promise.race([
-    createAdminClient()
-      .storage.from(GENERATIONS_BUCKET)
+    objectStorage
+      .from(GENERATIONS_BUCKET)
       .upload(path, bytes, {
         contentType:
           extension === "png" ? "image/png" : extension === "jpg" ? "image/jpeg" : "image/webp",
@@ -268,7 +271,7 @@ function isDefinitiveRunwareError(error: unknown): error is RunwareApiError {
 
 async function removeObject(path: string | undefined): Promise<void> {
   if (!path) return;
-  const { error } = await createAdminClient().storage.from(GENERATIONS_BUCKET).remove([path]);
+  const { error } = await objectStorage.from(GENERATIONS_BUCKET).remove([path]);
   if (error) log("generations: orphan removal failed", error);
 }
 

@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { loginNotice } from "@/lib/auth-confirm";
 import { validNextPath } from "@/lib/auth-routes";
+import { safeNextPath } from "@/lib/safe-next";
 import { authLoginMessages } from "@/i18n/messages/app-auth-login";
 import { getMessages } from "@/i18n/server";
 
@@ -19,7 +20,13 @@ async function LoginContent({
   searchParams: Promise<{ notice?: string | string[]; next?: string | string[] }>;
 }) {
   const { notice, next } = await searchParams;
-  return <LoginForm notice={loginNotice(notice)} next={validNextPath(next)} />;
+  const nextValue = typeof next === "string" ? next : null;
+  return (
+    <LoginForm
+      notice={loginNotice(notice)}
+      next={safeNextPath(nextValue) ?? validNextPath(next)}
+    />
+  );
 }
 
 // searchParams só é lido dentro do Suspense, para a navegação não bloquear.
