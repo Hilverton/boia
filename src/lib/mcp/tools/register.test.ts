@@ -7,6 +7,10 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { deriveUploadTicketKey, verifyUploadTicket } from "../../upload-ticket.ts";
 
+import { ASSET_NOT_FOUND, type AssetImagesOutcome } from "./element-assets.ts";
+import type { ElementStore } from "./element-store.ts";
+import { createFakeStore, ELEMENT, makeElement, makeImage, OTHER, OTHER_ELEMENT } from "./element-test-store.ts";
+import { registerElementTools } from "./elements.ts";
 import { missingPromptTags } from "./estimate.ts";
 import { registerAllTools } from "./index.ts";
 
@@ -14,6 +18,7 @@ const EXPECTED = [
   "create_element",
   "create_project",
   "create_upload",
+  "delete_element",
   "estimate",
   "generate",
   "get_balance",
@@ -24,6 +29,7 @@ const EXPECTED = [
   "list_models",
   "list_projects",
   "update_assets",
+  "update_element",
 ];
 
 const READ_ONLY_TOOLS = [
@@ -43,7 +49,11 @@ const WRITE_TOOLS = [
   "generate",
   "import_media",
   "update_assets",
+  "update_element",
 ];
+
+/** Escrita destrutiva: apaga dados e arquivos, por isso `destructiveHint: true`. */
+const DESTRUCTIVE_TOOLS = ["delete_element"];
 
 const USER = "11111111-1111-4111-8111-111111111111";
 
@@ -81,7 +91,7 @@ async function withEnv(vars: Record<string, string | null>, fn: () => Promise<vo
   }
 }
 
-test("registerAllTools registra exatamente as 13 ferramentas do escopo", async () => {
+test("registerAllTools registra exatamente as 15 ferramentas do escopo", async () => {
   const { server, client } = await connect(USER);
   try {
     const { tools } = await client.listTools();
@@ -103,6 +113,10 @@ test("annotations: leitura com readOnlyHint e escrita sem destructiveHint", asyn
     for (const name of WRITE_TOOLS) {
       assert.equal(byName.get(name)?.annotations?.readOnlyHint, false, name);
       assert.equal(byName.get(name)?.annotations?.destructiveHint, false, name);
+    }
+    for (const name of DESTRUCTIVE_TOOLS) {
+      assert.equal(byName.get(name)?.annotations?.readOnlyHint, false, name);
+      assert.equal(byName.get(name)?.annotations?.destructiveHint, true, name);
     }
   } finally {
     await client.close();
@@ -376,5 +390,317 @@ test("missingPromptTags sem banco configurado falha fechado, sem missingTags", a
     const result = await missingPromptTags(USER, "@ana");
     assert.equal(result.ok, false);
     assert.equal("missingTags" in result, false);
+  });
+});
+
+// ---- Elementos pelo MCP: edição, exclusão e listagem, com o banco e os assets falsos ----
+
+const uuidOf = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const IMG_A = uuidOf(1);
+const IMG_B = uuidOf(2);
+
+/** Liga só as ferramentas de elemento a um cliente, com o banco falso e, se houver, os assets falsos. */
+async function withElementTools<T>(
+  store: ElementStore,
+  fn: (client: Client) => Promise<T>,
+  loadAssetImages?: (userId: string, assetIds: readonly string[]) => Promise<AssetImagesOutcome>,
+): Promise<T> {
+  const server = new McpServer({ name: "boia-test", version: "0.0.0" });
+  registerElementTools(server, { userId: USER }, { store, loadAssetImages });
+  const client = new Client({ name: "boia-test-client", version: "0.0.0" });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  try {
+    return await fn(client);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+}
+
+/** Resposta de sucesso lida como JSON. */
+function jsonOf(result: unknown): Record<string, unknown> {
+  return JSON.parse(textOf(result)) as Record<string, unknown>;
+}
+
+test("update_element sem nenhum campo além de id: erro, sem nenhuma consulta", async () => {
+  const fake = createFakeStore({ images: [makeImage(IMG_A, 0)] });
+  await withElementTools(fake.store, async (client) => {
+    const result = await client.callTool({ name: "update_element", arguments: { id: ELEMENT } });
+    assert.equal(result.isError, true);
+    assert.equal(textOf(result), "Informe pelo menos um campo além de id.");
+  });
+  assert.deepEqual(fake.calls, []);
+});
+
+test("update_element recusa campo desconhecido pelo schema, sem tocar no banco", async () => {
+  const fake = createFakeStore();
+  await withElementTools(fake.store, async (client) => {
+    const failure = await failureOf(
+      client.callTool({ name: "update_element", arguments: { id: ELEMENT, nome: "Bia" } }),
+    );
+    assert.notEqual(failure, null, "campo fora do contrato precisa ser recusado, não descartado");
+    assert.match(failure ?? "", /nome/);
+  });
+  assert.deepEqual(fake.calls, []);
+});
+
+test("update_element: mais de 8 ids em imageIds é recusado pelo schema", async () => {
+  const fake = createFakeStore();
+  await withElementTools(fake.store, async (client) => {
+    const ids = Array.from({ length: 9 }, (_, index) => uuidOf(index + 1));
+    const failure = await failureOf(
+      client.callTool({ name: "update_element", arguments: { id: ELEMENT, imageIds: ids } }),
+    );
+    assert.notEqual(failure, null);
+  });
+  assert.deepEqual(fake.calls, []);
+});
+
+test("update_element: id repetido em imageIds é erro e nada é gravado", async () => {
+  const fake = createFakeStore({ images: [makeImage(IMG_A, 0), makeImage(IMG_B, 1)] });
+  await withElementTools(fake.store, async (client) => {
+    const result = await client.callTool({
+      name: "update_element",
+      arguments: { id: ELEMENT, imageIds: [IMG_A, IMG_A] },
+    });
+    assert.equal(result.isError, true);
+    assert.equal(
+      textOf(result),
+      "imageIds deve listar só imagens atuais deste elemento, sem repetir ids.",
+    );
+  });
+  assert.deepEqual(fake.methods(), ["findOwned", "listImages"]);
+});
+
+test("update_element: imagem de outro elemento em imageIds é erro, sem escrita", async () => {
+  const fake = createFakeStore({
+    images: [makeImage(IMG_A, 0), makeImage(IMG_B, 1, { element_id: OTHER_ELEMENT })],
+  });
+  await withElementTools(fake.store, async (client) => {
+    const result = await client.callTool({
+      name: "update_element",
+      arguments: { id: ELEMENT, imageIds: [IMG_A, IMG_B] },
+    });
+    assert.equal(result.isError, true);
+  });
+  assert.deepEqual(fake.methods(), ["findOwned", "listImages"]);
+});
+
+test("update_element: identificador já usado devolve a mensagem da rota e não grava imagens", async () => {
+  const fake = createFakeStore({
+    images: [makeImage(IMG_A, 0)],
+    updateOutcome: { kind: "handle-taken" },
+  });
+  await withElementTools(fake.store, async (client) => {
+    const result = await client.callTool({
+      name: "update_element",
+      arguments: { id: ELEMENT, handle: "bia", imageIds: [IMG_A] },
+    });
+    assert.equal(result.isError, true);
+    assert.equal(textOf(result), "Já existe um elemento com esse identificador.");
+  });
+  assert.deepEqual(fake.methods(), ["findOwned", "listImages", "updateRow"]);
+  assert.equal(fake.state.images.length, 1);
+});
+
+test("update_element: troca de identificador traz warning com o antigo e o novo", async () => {
+  const fake = createFakeStore({ images: [makeImage(IMG_A, 0)] });
+  await withElementTools(fake.store, async (client) => {
+    const result = await client.callTool({
+      name: "update_element",
+      arguments: { id: ELEMENT, handle: "bia" },
+    });
+    assert.notEqual(result.isError, true);
+    const body = jsonOf(result) as { element: { handle: string }; warning?: string };
+    assert.equal(body.element.handle, "bia");
+    assert.match(body.warning ?? "", /@ana/);
+    assert.match(body.warning ?? "", /@bia/);
+  });
+});
+
+test("update_element sem troca de identificador: sem warning, e os campos pedidos mudam", async () => {
+  const fake = createFakeStore({ images: [makeImage(IMG_A, 0)] });
+  await withElementTools(fake.store, async (client) => {
+    const result = await client.callTool({
+      name: "update_element",
+      arguments: { id: ELEMENT, name: "Bia", status: "aprovado" },
+    });
+    const body = jsonOf(result) as { element: { name: string; status: string } };
+    assert.equal("warning" in body, false);
+    assert.equal(body.element.name, "Bia");
+    assert.equal(body.element.status, "aprovado");
+  });
+});
+
+test("update_element de outro usuário: 'Elemento não encontrado.' e nenhuma escrita", async () => {
+  const fake = createFakeStore({ rows: [makeElement({ owner_id: OTHER })] });
+  await withElementTools(fake.store, async (client) => {
+    const result = await client.callTool({
+      name: "update_element",
+      arguments: { id: ELEMENT, name: "Bia" },
+    });
+    assert.equal(result.isError, true);
+    assert.equal(textOf(result), "Elemento não encontrado.");
+  });
+  assert.deepEqual(fake.methods(), ["findOwned"]);
+});
+
+test("update_element: addAssetIds além do limite de 8 é erro, sem ler os assets", async () => {
+  const fake = createFakeStore({
+    images: Array.from({ length: 8 }, (_, index) => makeImage(uuidOf(100 + index), index)),
+  });
+  let assetReads = 0;
+  await withElementTools(
+    fake.store,
+    async (client) => {
+      const result = await client.callTool({
+        name: "update_element",
+        arguments: { id: ELEMENT, addAssetIds: [IMG_A] },
+      });
+      assert.equal(result.isError, true);
+      assert.equal(textOf(result), "Use no máximo 8 imagens.");
+    },
+    async () => {
+      assetReads += 1;
+      return { ok: false, message: ASSET_NOT_FOUND };
+    },
+  );
+  assert.equal(assetReads, 0);
+});
+
+test("update_element: asset de outro usuário chega com a mensagem de referência, sem escrita", async () => {
+  const fake = createFakeStore({ images: [makeImage(IMG_A, 0)] });
+  await withElementTools(
+    fake.store,
+    async (client) => {
+      const result = await client.callTool({
+        name: "update_element",
+        arguments: { id: ELEMENT, addAssetIds: [IMG_B] },
+      });
+      assert.equal(result.isError, true);
+      assert.equal(textOf(result), ASSET_NOT_FOUND);
+    },
+    async () => ({ ok: false, message: ASSET_NOT_FOUND }),
+  );
+  assert.equal(fake.methods().includes("updateRow"), false);
+});
+
+test("delete_element com confirmHandle errado: erro e nada é excluído", async () => {
+  const fake = createFakeStore({ images: [makeImage(IMG_A, 0)] });
+  await withElementTools(fake.store, async (client) => {
+    const result = await client.callTool({
+      name: "delete_element",
+      arguments: { id: ELEMENT, confirmHandle: "bia" },
+    });
+    assert.equal(result.isError, true);
+    assert.match(textOf(result), /Nada foi excluído/);
+  });
+  assert.equal(fake.state.rows.length, 1);
+  assert.equal(fake.methods().includes("deleteRow"), false);
+  assert.deepEqual(fake.state.removedPaths, []);
+});
+
+test("delete_element com confirmHandle igual (com @) exclui e apaga os arquivos das imagens", async () => {
+  const fake = createFakeStore({ images: [makeImage(IMG_A, 0)] });
+  await withElementTools(fake.store, async (client) => {
+    const result = await client.callTool({
+      name: "delete_element",
+      arguments: { id: ELEMENT, confirmHandle: "@ana" },
+    });
+    assert.notEqual(result.isError, true);
+    assert.deepEqual(jsonOf(result), { ok: true, id: ELEMENT });
+  });
+  assert.equal(fake.state.rows.length, 0);
+  assert.deepEqual(fake.state.removedPaths, [`${USER}/${ELEMENT}/${IMG_A}.png`]);
+});
+
+test("delete_element de outro usuário: 'Elemento não encontrado.' e nada apagado", async () => {
+  const fake = createFakeStore({ rows: [makeElement({ owner_id: OTHER })] });
+  await withElementTools(fake.store, async (client) => {
+    const result = await client.callTool({
+      name: "delete_element",
+      arguments: { id: ELEMENT, confirmHandle: "ana" },
+    });
+    assert.equal(result.isError, true);
+    assert.equal(textOf(result), "Elemento não encontrado.");
+  });
+  assert.equal(fake.state.rows.length, 1);
+});
+
+test("delete_element exige confirmHandle pelo schema, sem tocar no banco", async () => {
+  const fake = createFakeStore();
+  await withElementTools(fake.store, async (client) => {
+    const failure = await failureOf(
+      client.callTool({ name: "delete_element", arguments: { id: ELEMENT } }),
+    );
+    assert.notEqual(failure, null);
+    assert.match(failure ?? "", /confirmHandle/);
+  });
+  assert.deepEqual(fake.calls, []);
+});
+
+test("list_elements: filtros, query e total pelo MCP; limit e offset paginam o que passou", async () => {
+  const fake = createFakeStore({
+    rows: [
+      makeElement({ id: uuidOf(11), name: "Ana", handle: "ana", kind: "personagem", created_at: "2026-01-01T00:00:00.000Z" }),
+      makeElement({ id: uuidOf(12), name: "Ana Beta", handle: "beta", kind: "personagem", created_at: "2026-02-01T00:00:00.000Z" }),
+      makeElement({ id: uuidOf(13), name: "Caio", handle: "caio", kind: "personagem", created_at: "2026-03-01T00:00:00.000Z" }),
+      makeElement({ id: uuidOf(14), name: "Praia Ana", handle: "praia", kind: "local", created_at: "2026-04-01T00:00:00.000Z" }),
+    ],
+  });
+  await withElementTools(fake.store, async (client) => {
+    const first = jsonOf(
+      await client.callTool({
+        name: "list_elements",
+        arguments: { kind: "personagem", query: "ANA", limit: 1 },
+      }),
+    ) as { total: number; elements: Array<{ name: string }> };
+    assert.equal(first.total, 2, "Ana e Ana Beta; Praia Ana é local");
+    assert.deepEqual(first.elements.map((element) => element.name), ["Ana Beta"]);
+
+    const second = jsonOf(
+      await client.callTool({
+        name: "list_elements",
+        arguments: { kind: "personagem", query: "ANA", limit: 1, offset: 1 },
+      }),
+    ) as { total: number; elements: Array<{ name: string }> };
+    assert.equal(second.total, 2);
+    assert.deepEqual(second.elements.map((element) => element.name), ["Ana"]);
+  });
+});
+
+test("list_elements: limit acima de 100 é recusado pelo schema; '%' é texto e não casa tudo", async () => {
+  const fake = createFakeStore();
+  await withElementTools(fake.store, async (client) => {
+    const failure = await failureOf(client.callTool({ name: "list_elements", arguments: { limit: 101 } }));
+    assert.notEqual(failure, null);
+
+    const percent = jsonOf(await client.callTool({ name: "list_elements", arguments: { query: "%" } })) as {
+      total: number;
+    };
+    assert.equal(percent.total, 0);
+  });
+});
+
+test("list_elements: query com mais de 80 caracteres é recusada; 80 passa; @ inicial acha o elemento", async () => {
+  const fake = createFakeStore();
+  await withElementTools(fake.store, async (client) => {
+    const failure = await failureOf(
+      client.callTool({ name: "list_elements", arguments: { query: "a".repeat(81) } }),
+    );
+    assert.notEqual(failure, null, "81 caracteres precisa ser recusado pelo schema");
+
+    const exactly = jsonOf(
+      await client.callTool({ name: "list_elements", arguments: { query: "a".repeat(80) } }),
+    ) as { total: number };
+    assert.equal(exactly.total, 0, "80 caracteres é aceito (e não casa com 'Ana')");
+
+    const withAt = jsonOf(
+      await client.callTool({ name: "list_elements", arguments: { query: "@ana" } }),
+    ) as { total: number; elements: Array<{ name: string }> };
+    assert.equal(withAt.total, 1);
+    assert.deepEqual(withAt.elements.map((element) => element.name), ["Ana"]);
   });
 });
