@@ -1,0 +1,341 @@
+/* Página /mcp: usa os tokens e as classes da landing (conheca.css, prefixo cn-). Só o que é novo nasce aqui (cn-mcp-). */
+
+/* Ritmo vertical da página, sempre com tokens --cn-s*:
+   h1 -> texto: s4 · h2 -> conteúdo: s5 · h3 -> conteúdo: s4 · blocos irmãos: s7 · seções: s8 */
+.conheca .cn-mcp-page .cn-section,
+.conheca .cn-mcp-page .cn-closing {
+  padding-block: var(--cn-s8);
+}
+
+/* Título de seção: mesmo tamanho (cn-h2) em todas as seções; o conteúdo começa a s5 */
+.conheca .cn-mcp-page .cn-container > .cn-h2 {
+  margin-bottom: var(--cn-s5);
+}
+
+/* Título e texto à esquerda; endereço à direita, na altura do título */
+.conheca .cn-mcp-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  column-gap: var(--cn-s7);
+  row-gap: var(--cn-s7);
+  align-items: start;
+}
+
+.conheca .cn-mcp-hero-copy {
+  display: grid;
+  gap: var(--cn-s4);
+}
+
+/* Pré-requisitos embaixo, em toda a largura, com os itens em colunas */
+.conheca .cn-mcp-req {
+  display: grid;
+  gap: var(--cn-s5);
+  margin-top: var(--cn-s7);
+  padding-top: var(--cn-s5);
+  border-top: var(--cn-hairline) solid var(--cn-line);
+}
+
+.conheca .cn-mcp-req-items {
+  display: grid;
+  gap: var(--cn-s6);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.conheca .cn-mcp-address {
+  display: grid;
+  gap: var(--cn-s3);
+  padding: var(--cn-s5);
+  border: var(--cn-hairline) solid var(--cn-line-strong);
+  border-radius: var(--cn-radius);
+  background-color: var(--cn-surface);
+}
+
+.conheca .cn-mcp-label {
+  font-size: var(--cn-t-small);
+  color: var(--cn-muted);
+  font-weight: 500;
+}
+
+.conheca .cn-mcp-code {
+  display: block;
+  margin: 0;
+  padding: var(--cn-s3) var(--cn-s4);
+  border: var(--cn-hairline) solid var(--cn-line);
+  border-radius: var(--cn-radius);
+  background-color: var(--cn-bg);
+  color: var(--cn-text2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--cn-t-small);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.conheca .cn-mcp-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cn-s3);
+}
+
+.conheca .cn-mcp-copy-button,
+.conheca .cn-mcp-tab,
+.conheca .cn-mcp-prompt-copy {
+  font: inherit;
+  cursor: pointer;
+}
+
+.conheca .cn-mcp-copy-button {
+  min-height: 2.75rem;
+  padding-block: var(--cn-s2);
+  padding-inline: var(--cn-s4);
+  font-size: var(--cn-t-small);
+}
+
+/* A região de status existe no DOM para o leitor de tela, mas sem texto não ocupa espaço:
+   fora do fluxo e escondida visualmente, como o padrão de texto só para leitor de tela. */
+.conheca .cn-mcp-status {
+  min-height: 1.5em;
+  font-size: var(--cn-t-small);
+  color: var(--cn-muted);
+}
+
+.conheca .cn-mcp-status:empty {
+  position: absolute;
+  width: var(--cn-hairline);
+  height: var(--cn-hairline);
+  min-height: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.conheca .cn-mcp-unavailable {
+  padding: var(--cn-s4);
+  border: var(--cn-hairline) dashed var(--cn-line-strong);
+  border-radius: var(--cn-radius);
+  color: var(--cn-muted);
+  font-size: var(--cn-t-small);
+}
+
+.conheca .cn-mcp-hint {
+  font-size: var(--cn-t-small);
+  color: var(--cn-muted);
+}
+
+/* Abas de cliente */
+.conheca .cn-mcp-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cn-s2);
+}
+
+.conheca .cn-mcp-tab {
+  min-height: 2.75rem;
+  padding: var(--cn-s2) var(--cn-s5);
+  border-radius: var(--cn-pill);
+  border: var(--cn-hairline) solid var(--cn-line-strong);
+  background-color: transparent;
+  color: var(--cn-text);
+  font-family: var(--cn-font-text);
+  font-size: var(--cn-t-small);
+  font-weight: 500;
+}
+
+.conheca .cn-mcp-tab:hover {
+  background-color: var(--cn-panel);
+}
+
+.conheca .cn-mcp-tab[aria-selected="true"] {
+  border-color: var(--cn-accent);
+  color: var(--cn-accent);
+  background-color: var(--cn-panel);
+}
+
+/* Duas colunas no desktop: passos à esquerda, comando à direita (blocos irmãos) */
+.conheca .cn-mcp-panel {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--cn-s7);
+  margin-top: var(--cn-s6);
+  min-width: 0;
+}
+
+/* Notas (verde) seguem a mesma distância das demais: s4 do conteúdo anterior */
+.conheca .cn-mcp-changes {
+  margin-top: var(--cn-s4);
+}
+
+.conheca .cn-mcp-block {
+  display: grid;
+  gap: var(--cn-s4);
+  min-width: 0;
+}
+
+.conheca .cn-mcp-block > .cn-h3 {
+  font-size: var(--cn-t-h3);
+}
+
+.conheca .cn-mcp-steps {
+  display: grid;
+  gap: var(--cn-s2);
+  margin: 0;
+  padding-left: var(--cn-s5);
+  list-style: decimal outside;
+  color: var(--cn-text2);
+  max-width: var(--cn-measure);
+}
+
+.conheca .cn-mcp-steps li::marker {
+  color: var(--cn-accent);
+  font-weight: 600;
+}
+
+.conheca .cn-mcp-list {
+  display: grid;
+  gap: var(--cn-s1);
+  margin: 0;
+  padding-left: var(--cn-s5);
+  list-style: disc outside;
+  color: var(--cn-text2);
+  max-width: var(--cn-measure);
+}
+
+.conheca .cn-mcp-note {
+  padding: var(--cn-s3) var(--cn-s4);
+  border-left: var(--cn-ring) solid var(--cn-accent);
+  background-color: var(--cn-surface);
+  color: var(--cn-muted);
+  font-size: var(--cn-t-small);
+  max-width: var(--cn-measure);
+  border-radius: 0 var(--cn-radius) var(--cn-radius) 0;
+}
+
+.conheca .cn-mcp-command {
+  display: grid;
+  gap: var(--cn-s3);
+}
+
+/* O que dá para fazer */
+/* O texto de apresentação tem o mesmo espaço até a grade e até o próximo bloco */
+.conheca .cn-mcp-page .cn-container > .cn-body {
+  margin-bottom: var(--cn-s6);
+}
+
+.conheca .cn-mcp-groups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--cn-s6);
+  margin: 0 0 var(--cn-s7);
+}
+
+.conheca .cn-mcp-groups dd {
+  margin-top: var(--cn-s2);
+}
+
+.conheca .cn-mcp-prompts {
+  display: grid;
+  gap: var(--cn-s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conheca .cn-mcp-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cn-s3) var(--cn-s4);
+  padding: var(--cn-s4);
+  border: var(--cn-hairline) solid var(--cn-line);
+  border-radius: var(--cn-radius);
+  background-color: var(--cn-bg);
+}
+
+.conheca .cn-mcp-prompt-text {
+  flex: 1 1 16rem;
+  min-width: 0;
+  color: var(--cn-text2);
+  overflow-wrap: anywhere;
+}
+
+.conheca .cn-mcp-prompt-copy {
+  min-height: 2.75rem;
+  padding: var(--cn-s2) var(--cn-s4);
+  border-radius: var(--cn-pill);
+  border: var(--cn-hairline) solid var(--cn-line-strong);
+  background-color: transparent;
+  color: var(--cn-text);
+  font-family: var(--cn-font-text);
+  font-size: var(--cn-t-small);
+}
+
+.conheca .cn-mcp-prompt-copy:hover {
+  background-color: var(--cn-panel);
+}
+
+/* Perguntas: título à esquerda, itens à direita (mesmo padrão da landing em #perguntas) */
+.conheca .cn-mcp-faq {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--cn-s7);
+  align-items: start;
+}
+
+.conheca .cn-mcp-page .cn-mcp-faq > .cn-h2 {
+  margin-bottom: 0;
+}
+
+/* Fecho: o título segue o tamanho de título de seção, como os outros h2 */
+.conheca .cn-mcp-page .cn-closing-block .cn-h2 {
+  font-size: var(--cn-t-h2);
+  line-height: 1;
+  max-width: 28ch;
+}
+
+.conheca .cn-mcp-faq .cn-faq-item p {
+  max-width: var(--cn-measure);
+}
+
+@media (max-width: 960px) {
+  .conheca .cn-mcp-hero-grid,
+  .conheca .cn-mcp-panel,
+  .conheca .cn-mcp-faq {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .conheca .cn-mcp-hero-grid,
+  .conheca .cn-mcp-panel {
+    gap: var(--cn-s6);
+  }
+
+  .conheca .cn-mcp-faq {
+    gap: var(--cn-s5);
+  }
+
+  .conheca .cn-mcp-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .conheca .cn-mcp-req-items,
+  .conheca .cn-mcp-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .conheca .cn-mcp-address {
+    padding: var(--cn-s4);
+  }
+
+  .conheca .cn-mcp-copy-button,
+  .conheca .cn-mcp-prompt-copy {
+    width: 100%;
+  }
+
+  .conheca .cn-mcp-prompt-copy {
+    justify-content: center;
+  }
+}

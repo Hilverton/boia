@@ -118,6 +118,7 @@ const ptBR = {
   footer: {
     text: "Imagem e vídeo com IA, com o mesmo elenco.",
     navLabel: "Rodapé",
+    mcpLink: "Usar com Claude, ChatGPT ou Gemini",
   },
 };
 
@@ -240,6 +241,7 @@ export const landingMessages = defineMessages(ptBR, {
     footer: {
       text: "AI image and video, with the same cast.",
       navLabel: "Footer",
+      mcpLink: "Use with Claude, ChatGPT or Gemini",
     },
   },
   "es-ES": {
@@ -360,6 +362,7 @@ export const landingMessages = defineMessages(ptBR, {
     footer: {
       text: "Imagen y video con IA, con el mismo elenco.",
       navLabel: "Pie de página",
+      mcpLink: "Usar con Claude, ChatGPT o Gemini",
     },
   },
 });

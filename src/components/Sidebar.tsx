@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useMemo } from "react";
+import Link from "next/link";
 import { createPortal } from "react-dom";
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
 import {
@@ -27,6 +28,7 @@ import {
   EyeOff,
   Pin,
   PinOff,
+  Plug,
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -585,6 +587,17 @@ export function Sidebar({
             <HelpCircle size={16} />
             {!effectiveCollapsed && <span>{t.pricingAndHelp}</span>}
           </button>
+
+          {/* Conectar a IA (MCP): página pública /mcp */}
+          <Link
+            href="/mcp"
+            onClick={closeMobile}
+            title={effectiveCollapsed ? t.connectMcp : undefined}
+            className="w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs transition-all cursor-pointer text-[#666666] hover:bg-[#333333]/60 hover:text-[#8F8F8F]"
+          >
+            <Plug size={16} />
+            {!effectiveCollapsed && <span>{t.connectMcp}</span>}
+          </Link>
         </div>
       </div>
 

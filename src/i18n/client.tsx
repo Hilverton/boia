@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 
 import { DEFAULT_LOCALE, LOCALE_COOKIE, LOCALES, type Locale } from "./config.ts";
 import { landingMessages } from "./messages/app-landing.ts";
+import { mcpMessages } from "./messages/app-mcp.ts";
 import { metadataMessages } from "./messages/app-metadata.ts";
 
 const LocaleContext = createContext<Locale>(DEFAULT_LOCALE);
@@ -14,6 +15,7 @@ function translateTitle(next: Locale) {
   const titles = [
     LOCALES.map((locale) => [metadataMessages[locale].title, metadataMessages[next].title]),
     LOCALES.map((locale) => [landingMessages[locale].meta.title, landingMessages[next].meta.title]),
+    LOCALES.map((locale) => [mcpMessages[locale].meta.title, mcpMessages[next].meta.title]),
   ].flat();
   const match = titles.find(([current]) => current === document.title);
   if (match) document.title = match[1];

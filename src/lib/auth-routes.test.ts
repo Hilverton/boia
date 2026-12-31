@@ -131,3 +131,15 @@ test("authPathWith: login e cadastro levam next só quando ele é um projeto vá
   assert.equal(authPathWith("/app/signup", "//evil.com"), "/app/signup");
   assert.equal(authPathWith("/app/login", null), "/app/login");
 });
+
+test("redirectFor: /mcp é pública, com ou sem sessão, sem redirecionar", () => {
+  assert.equal(redirectFor("/mcp", false), null);
+  assert.equal(redirectFor("/mcp", true), null);
+});
+
+test("redirectFor: prefixo parecido com /mcp continua protegido (/mcpx e /api/mcp não mudam de regra)", () => {
+  assert.equal(redirectFor("/mcpx", false), "/app/login");
+  assert.equal(redirectFor("/mcpx", true), null);
+  assert.equal(redirectFor("/api/mcp", false), "/app/login");
+  assert.equal(redirectFor("/api/mcp", true), null);
+});

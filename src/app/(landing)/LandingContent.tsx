@@ -249,6 +249,9 @@ export function LandingContent() {
             <Link href={ACTIONS_HREF.primary} className="cn-link">
               {t.actions.primary}
             </Link>
+            <Link href="/mcp" className="cn-link">
+              {t.footer.mcpLink}
+            </Link>
           </nav>
         </div>
       </footer>
