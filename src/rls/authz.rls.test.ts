@@ -838,16 +838,14 @@ describe("matriz de autorizacao RLS (F5)", { skip: ENABLED ? false : SKIP_REASON
     assert.ok(ownerRowError, "C conseguiu inserir uma linha de owner no projeto de A");
     assert.equal(ownerRowError.code, "42501");
 
-    // E nem pode se auto-promover via UPDATE: members_update_owner exige
-    // is_project_owner(project_id) no USING, entao C casa 0 linhas e o
-    // Postgres devolve sucesso sem erro, sem afetar nenhuma linha.
+    // E nem pode se auto-promover via UPDATE: a 0016 revogou o privilegio.
     const { data: promoted, error: promoteError } = await member.client
       .from("project_members")
       .update({ role: "owner" })
       .eq("project_id", projectId)
       .eq("user_id", member.id)
       .select("id");
-    assert.equal(promoteError, null, `falha inesperada no UPDATE: ${promoteError?.message}`);
+    assert.equal(promoteError?.code, "42501");
     assert.equal(promoted?.length ?? 0, 0, "C se promoveu a owner");
 
     const { data: rows } = await admin

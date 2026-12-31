@@ -8,10 +8,14 @@ export type SubscriptionLike = {
   status: string;
   customer: string | { id: string } | null;
   ended_at: number | null;
-  latest_invoice: string | { id: string } | null;
+  latest_invoice: string | { id: string; status?: string | null } | null;
   metadata?: Record<string, string> | null;
   items: {
-    data: ReadonlyArray<{ current_period_end: number; price: { id: string } }>;
+    data: ReadonlyArray<{
+      current_period_start?: number;
+      current_period_end: number;
+      price: { id: string };
+    }>;
   };
 };
 
@@ -24,9 +28,12 @@ export type SubscriptionSnapshot = {
   customerId: string | null;
   status: string;
   priceId: string | null;
+  currentPeriodStart: number | null;
   currentPeriodEnd: number | null;
   endedAt: number | null;
   latestInvoiceId: string | null;
+  /** True só quando latest_invoice veio expandida com status "paid". Só um id não prova pagamento. */
+  latestInvoicePaid: boolean;
   metadataUserId: string | null;
 };
 
@@ -38,14 +45,17 @@ export function idOf(value: string | { id: string } | null | undefined): string 
 
 export function snapshotOf(subscription: SubscriptionLike): SubscriptionSnapshot {
   const item = subscription.items.data[0] ?? null;
+  const invoice = subscription.latest_invoice;
   return {
     id: subscription.id,
     customerId: idOf(subscription.customer),
     status: subscription.status,
     priceId: item?.price.id ?? null,
+    currentPeriodStart: item?.current_period_start ?? null,
     currentPeriodEnd: item?.current_period_end ?? null,
     endedAt: subscription.ended_at,
-    latestInvoiceId: idOf(subscription.latest_invoice),
+    latestInvoiceId: idOf(invoice),
+    latestInvoicePaid: typeof invoice === "object" && invoice?.status === "paid",
     metadataUserId: subscription.metadata?.user_id ?? null,
   };
 }

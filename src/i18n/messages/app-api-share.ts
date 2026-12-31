@@ -11,6 +11,7 @@ const ptBR = {
   alreadyMember: "Essa pessoa já participa do projeto.",
   inviteFailed: "Não foi possível convidar a pessoa.",
   removeFailed: "Não foi possível remover a pessoa.",
+  removeForbidden: "Só o dono pode remover outras pessoas.",
   loadMembersFailed: "Não foi possível carregar os participantes.",
   memberFallbackName: "Participante",
 };
@@ -27,6 +28,7 @@ export const apiShareMessages = defineMessages(ptBR, {
     alreadyMember: "This person already takes part in the project.",
     inviteFailed: "Could not invite this person.",
     removeFailed: "Could not remove this person.",
+    removeForbidden: "Only the owner can remove other people.",
     loadMembersFailed: "Could not load the participants.",
     memberFallbackName: "Participant",
   },
@@ -41,6 +43,7 @@ export const apiShareMessages = defineMessages(ptBR, {
     alreadyMember: "Esta persona ya participa en el proyecto.",
     inviteFailed: "No se pudo invitar a esta persona.",
     removeFailed: "No se pudo quitar a esta persona.",
+    removeForbidden: "Solo el propietario puede quitar a otras personas.",
     loadMembersFailed: "No se pudieron cargar los participantes.",
     memberFallbackName: "Participante",
   },

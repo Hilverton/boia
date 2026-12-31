@@ -94,12 +94,14 @@ async function resolvePublic(
 function readResponse(res: IncomingMessage): Promise<Step> {
   const status = res.statusCode ?? 0;
   const location = res.headers.location;
+  // destroy, e não resume: o corpo desses dois ramos não interessa e, drenado, ficaria fora do teto
+  // e do tempo limite. A conexão não é reaproveitada (agent: false).
   if (REDIRECT_STATUSES.has(status) && typeof location === "string") {
-    res.resume();
+    res.destroy();
     return Promise.resolve({ kind: "redirect", location });
   }
   if (status < 200 || status > 299) {
-    res.resume();
+    res.destroy();
     return Promise.resolve({ kind: "error", message: statusMessage(status) });
   }
   const declared = res.headers["content-length"];

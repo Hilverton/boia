@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import * as z from "zod";
 
+import { isSameOrigin } from "@/lib/auth-routes-origin";
 import { requireUser } from "@/lib/dal";
 import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -63,6 +64,22 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: t.notAuthenticated },
       { status: 401, headers: NO_STORE },
+    );
+  }
+
+  // A sibling origin of the same site still sends the cookies: check where the
+  // request comes from, and refuse the types a plain HTML form can send.
+  if (!isSameOrigin(request.headers)) {
+    return NextResponse.json(
+      { error: t.requestRefused },
+      { status: 403, headers: NO_STORE },
+    );
+  }
+  const mediaType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  if (mediaType !== "application/json") {
+    return NextResponse.json(
+      { error: t.requestRefused },
+      { status: 415, headers: NO_STORE },
     );
   }
 
@@ -149,13 +166,20 @@ export async function POST(request: Request) {
   );
 }
 
-export async function DELETE() {
+export async function DELETE(request: Request) {
   const t = await getMessages(apiRunwareMessages);
   const user = await requireUser();
   if (!user) {
     return NextResponse.json(
       { error: t.notAuthenticated },
       { status: 401, headers: NO_STORE },
+    );
+  }
+  // No body here, so no Content-Type rule: a cross-origin DELETE is preflighted.
+  if (!isSameOrigin(request.headers)) {
+    return NextResponse.json(
+      { error: t.requestRefused },
+      { status: 403, headers: NO_STORE },
     );
   }
 

@@ -169,6 +169,10 @@ export async function DELETE(
     .eq("user_id", user.userId)
     .maybeSingle();
   if (!membership) return jsonError(t.notFound, 404);
+  // The admin client skips RLS, so the owner-or-self rule is enforced here.
+  if (membership.role !== "owner" && parsed.data.userId !== user.userId) {
+    return jsonError(t.removeForbidden, 403);
+  }
 
   // The owner is protected by a trigger; removing the owner is refused there.
   const { error } = await admin

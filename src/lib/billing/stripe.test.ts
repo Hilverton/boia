@@ -84,9 +84,11 @@ test("snapshot: cliente, fatura e price vêm de objetos expandidos; fim do perí
     customerId: "cus_1",
     status: "active",
     priceId: "price_completo",
+    currentPeriodStart: null,
     currentPeriodEnd: 1_780_000_000,
     endedAt: null,
     latestInvoiceId: "in_7",
+    latestInvoicePaid: false,
     metadataUserId: "11111111-1111-4111-8111-111111111111",
   });
 });
@@ -164,9 +166,11 @@ function fakeClient(options: {
       },
     },
     subscriptions: {
-      async retrieve(id: string) {
-        calls.push({ method: "subscriptions.retrieve", args: id });
-        return sample({ id });
+      async retrieve(id: string, params?: { expand?: string[] }) {
+        calls.push({ method: "subscriptions.retrieve", args: { id, ...params } });
+        // Como a API: a fatura só vem como objeto quando pedida em expand.
+        const expanded = params?.expand?.includes("latest_invoice");
+        return sample({ id, latest_invoice: expanded ? { id: "in_7", status: "paid" } : "in_7" });
       },
     },
   };
@@ -197,11 +201,30 @@ test("cobrança sem intenção de pagamento, ou sem fatura de assinatura: null",
   assert.equal(await avulsa.chargeSubscription("ch_1"), null);
 });
 
-test("retrieveSubscription: devolve o snapshot da API", async () => {
-  const port = createStripeBillingPort(fakeClient({}).client);
+test("snapshot: latestInvoicePaid só com a fatura expandida e status paid", () => {
+  for (const [latest_invoice, paid] of [
+    [{ id: "in_1", status: "paid" }, true],
+    [{ id: "in_1", status: "open" }, false],
+    [{ id: "in_1", status: "draft" }, false],
+    [{ id: "in_1", status: "void" }, false],
+    [{ id: "in_1", status: "uncollectible" }, false],
+    [{ id: "in_1", status: null }, false],
+    [{ id: "in_1" }, false],
+    ["in_1", false],
+    [null, false],
+  ] as const) {
+    assert.equal(snapshotOf(sample({ latest_invoice })).latestInvoicePaid, paid, JSON.stringify(latest_invoice));
+  }
+});
+
+test("retrieveSubscription: devolve o snapshot da API, com a fatura expandida", async () => {
+  const { client: fake, calls } = fakeClient({});
+  const port = createStripeBillingPort(fake);
   const snapshot = await port.retrieveSubscription("sub_9");
   assert.equal(snapshot.id, "sub_9");
   assert.equal(snapshot.priceId, "price_completo");
+  assert.equal(snapshot.latestInvoicePaid, true);
+  assert.deepEqual(calls[0].args, { id: "sub_9", expand: ["latest_invoice"] });
 });
 
 test("hasLiveSubscription: lê todas as páginas e acha a viva; só terminadas ou incomplete, não", async () => {

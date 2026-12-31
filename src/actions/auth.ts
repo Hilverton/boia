@@ -10,6 +10,7 @@ import { authActionMessages } from "@/i18n/messages/app-auth-actions";
 import { getLocale, getMessages } from "@/i18n/server";
 import { buildEmailRedirectTo } from "@/lib/auth-confirm";
 import { postLoginPath } from "@/lib/auth-routes";
+import { allowAuthAttempt } from "@/lib/rate-limit-auth";
 import { safeNextPath } from "@/lib/safe-next";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -95,6 +96,10 @@ export async function signup(
     host: requestHeaders.get("host"),
   });
 
+  if (!allowAuthAttempt("signup", requestHeaders, email)) {
+    return { error: t.rateLimit, values };
+  }
+
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
     email,
@@ -141,6 +146,10 @@ export async function login(
 
   if (!parsed.success) {
     return { fieldErrors: firstFieldErrors(parsed.error), values };
+  }
+
+  if (!allowAuthAttempt("login", await headers(), parsed.data.email)) {
+    return { error: t.rateLimit, values };
   }
 
   const supabase = await createClient();
@@ -246,11 +255,18 @@ export async function updateProfile(
     return { error: t.profileError };
   }
 
-  const attrs: { data: { name: string }; email?: string; password?: string } = {
-    data: { name },
-  };
+  const attrs: {
+    data: { name: string };
+    email?: string;
+    password?: string;
+    current_password?: string;
+  } = { data: { name } };
   if (emailChanged) attrs.email = email;
-  if (passwordChanged) attrs.password = newPassword;
+  if (passwordChanged) {
+    attrs.password = newPassword;
+    // Exigido pelo Supabase com "require current password" ligado.
+    attrs.current_password = currentPassword;
+  }
 
   const { error: updateError } = await supabase.auth.updateUser(attrs);
   if (updateError) {

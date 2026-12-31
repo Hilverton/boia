@@ -165,7 +165,10 @@ function invoiceRecordOf(invoice: Stripe.Invoice): InvoiceRecord {
 export function createStripeBillingPort(client: Stripe): BillingStripe {
   return {
     async retrieveSubscription(subscriptionId) {
-      return snapshotOf(await client.subscriptions.retrieve(subscriptionId));
+      // latest_invoice expandida: o status dela é a prova de pagamento que o acesso exige.
+      return snapshotOf(
+        await client.subscriptions.retrieve(subscriptionId, { expand: ["latest_invoice"] }),
+      );
     },
 
     async chargeSubscription(chargeId) {

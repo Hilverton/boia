@@ -9,13 +9,15 @@
 import type { ModelQuality } from "@/types";
 
 import type { Locale } from "../../i18n/config.ts";
+import { apiRunwareGenerateMessages } from "../../i18n/messages/app-api-runware-generate.ts";
 import { recreateRequestMessages } from "../../i18n/messages/app-lib-recreate-request.ts";
+import { runwareFrameImagesMessages } from "../../i18n/messages/app-lib-runware-frame-images.ts";
+import { runwareReferencesMessages } from "../../i18n/messages/app-lib-runware-references.ts";
+import { MAX_ATTACHMENT_CHARS, MAX_ATTACHMENTS, MAX_REQUEST_MEDIA_CHARS } from "../attachments.ts";
 import { logError } from "../safe-log.ts";
-import { ownsAudioPaths } from "./audio-references.ts";
-import { frameImageLabel } from "./frame-images.ts";
-import { ownsVideoPaths } from "./video-reference-uploads.ts";
-
-type RecreateMessages = (typeof recreateRequestMessages)[Locale];
+import { MAX_AUDIO_REFERENCES, ownsAudioPaths } from "./audio-references.ts";
+import { frameImageLabel, MAX_FRAME_IMAGES } from "./frame-images.ts";
+import { MAX_VIDEO_REFERENCES, ownsVideoPaths } from "./video-reference-uploads.ts";
 
 // pt-BR texts, kept as named constants for existing importers.
 export const RECREATE_UNSUPPORTED_TYPE_ERROR = recreateRequestMessages["pt-BR"].unsupportedType;
@@ -39,11 +41,12 @@ export interface RecreateSource {
 }
 
 /**
- * The part of a Storage bucket the replay uses. `exists` resolves `data: false` for a missing object
- * and rejects on any other failure; `download` and `copy` report failure in `error`.
+ * The part of a Storage bucket the replay uses. `exists` is a metadata lookup (HEAD, no bytes): `data`
+ * carries the object's size, or is null with `error: null` for a missing object. `exists`, `download`
+ * and `copy` report any other failure in `error`.
  */
 export interface ReplayStorage {
-  exists(path: string): Promise<{ data: boolean; error: unknown }>;
+  exists(path: string): Promise<{ data: { size: number } | null; error: unknown }>;
   download(path: string): Promise<{ data: Blob | null; error: unknown }>;
   copy(fromPath: string, toPath: string): Promise<{ error: unknown }>;
   remove(paths: string[]): Promise<void>;
@@ -164,7 +167,8 @@ function paramsRecord(params: unknown): Record<string, unknown> {
  * Decides what the replay sends from one row, without touching Storage. Element references are not
  * replayed (the route re-resolves the `@handles` of the prompt); a stored attachment that cannot be
  * replayed exactly (a foreign or malformed path, an image type other than png, jpeg or webp) refuses
- * the whole replay rather than dropping it.
+ * the whole replay rather than dropping it. The row is writable by its owner, so a list longer than
+ * the generate and video routes accept (repeats counted) is refused here, before any Storage call.
  */
 export function planRecreate(
   row: RecreateSource,
@@ -185,7 +189,8 @@ export function planRecreate(
 
   const params = paramsRecord(row.params);
   if (row.type === "image") {
-    return planImageRecreate(row, userId, { modelId, prompt, aspectRatio, projectId }, params, t);
+    const common = { modelId, prompt, aspectRatio, projectId };
+    return planImageRecreate(row, userId, common, params, locale);
   }
 
   const storedDuration = params.duration;
@@ -205,6 +210,9 @@ export function planRecreate(
     ) {
       return refuse(t.insufficient);
     }
+    if (storedVideoIds.length > MAX_VIDEO_REFERENCES) {
+      return refuse(apiRunwareGenerateMessages[locale].tooManyReferenceVideos);
+    }
     if (storedVideoIds.length > 0) referenceVideoIds = [...storedVideoIds];
   }
 
@@ -212,6 +220,7 @@ export function planRecreate(
   const audioPaths: string[] = [];
   const videoPaths: string[] = [];
   const frameSlots: { first?: string; last?: string } = {};
+  let frameEntries = 0;
   const references: unknown[] = Array.isArray(params.references) ? params.references : [];
   for (const entry of references) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
@@ -223,9 +232,13 @@ export function planRecreate(
       if (!isOwnStoragePath(userId, path) || imageMimeFromPath(path) === null) {
         return refuse(t.insufficient);
       }
-      if (reference.label === frameImageLabel(0)) frameSlots.first = path;
-      else if (reference.label === frameImageLabel(1)) frameSlots.last = path;
-      else attachmentPaths.push(path);
+      if (reference.label === frameImageLabel(0)) {
+        frameSlots.first = path;
+        frameEntries += 1;
+      } else if (reference.label === frameImageLabel(1)) {
+        frameSlots.last = path;
+        frameEntries += 1;
+      } else attachmentPaths.push(path);
     } else if (reference.kind === "audio") {
       const path = reference.path;
       if (typeof path !== "string" || !ownsAudioPaths(userId, [path])) {
@@ -239,6 +252,19 @@ export function planRecreate(
       }
       videoPaths.push(path);
     }
+  }
+
+  if (attachmentPaths.length > MAX_ATTACHMENTS) {
+    return refuse(runwareReferencesMessages[locale].tooManyAttached);
+  }
+  if (frameEntries > MAX_FRAME_IMAGES) {
+    return refuse(runwareFrameImagesMessages[locale].maxFrames(MAX_FRAME_IMAGES));
+  }
+  if (audioPaths.length > MAX_AUDIO_REFERENCES) {
+    return refuse(runwareReferencesMessages[locale].tooManyAudio);
+  }
+  if (videoPaths.length > MAX_VIDEO_REFERENCES) {
+    return refuse(apiRunwareGenerateMessages[locale].tooManyReferenceVideos);
   }
 
   // A last frame without a first one would reach the video route as the first frame.
@@ -284,8 +310,9 @@ function planImageRecreate(
   userId: string,
   common: { modelId: string; prompt: string; aspectRatio: string; projectId: string },
   params: Record<string, unknown>,
-  t: RecreateMessages,
+  locale: Locale,
 ): RecreatePlanResult {
+  const t = recreateRequestMessages[locale];
   const attachmentPaths: string[] = [];
   const references: unknown[] = Array.isArray(params.references) ? params.references : [];
   for (const entry of references) {
@@ -298,6 +325,9 @@ function planImageRecreate(
       return refuse(t.insufficient);
     }
     attachmentPaths.push(path);
+  }
+  if (attachmentPaths.length > MAX_ATTACHMENTS) {
+    return refuse(runwareReferencesMessages[locale].tooManyAttached);
   }
 
   const negativePrompt = nonEmptyString(row.negative_prompt);
@@ -374,6 +404,30 @@ export function videoRequestBody(
   };
 }
 
+/**
+ * The size of each object, in order, from metadata only; null when any of them is missing. Throws when
+ * a lookup fails or reports no size, since the bytes to be read could then not be bounded.
+ */
+async function objectSizes(storage: ReplayStorage, paths: string[]): Promise<number[] | null> {
+  const found = await Promise.all(paths.map((path) => storage.exists(path)));
+  const sizes: number[] = [];
+  for (const { data, error } of found) {
+    if (error) throw error;
+    if (!data) return null;
+    if (!Number.isFinite(data.size) || data.size < 0) throw new Error("object size unknown");
+    sizes.push(data.size);
+  }
+  return sizes;
+}
+
+/** Length of the `data:` URLs the images would become, the unit the routes limit a request by. */
+function dataUrlChars(paths: string[], sizes: number[]): number {
+  return paths.reduce((total, path, index) => {
+    const prefix = `data:${imageMimeFromPath(path)};base64,`;
+    return total + prefix.length + Math.ceil(sizes[index] / 3) * 4;
+  }, 0);
+}
+
 /** The stored image as a `data:` URL; throws when it cannot be read back. */
 async function imageDataUrl(storage: ReplayStorage, path: string): Promise<string> {
   const mime = imageMimeFromPath(path);
@@ -401,11 +455,15 @@ export async function discardReplayCopies(storage: ReplayStorage, copies: string
 async function buildImageReplay(
   plan: ImageReplayPlan,
   storage: ReplayStorage,
-  t: RecreateMessages,
+  locale: Locale,
 ): Promise<RecreateBuild> {
+  const t = recreateRequestMessages[locale];
   try {
-    const found = await Promise.all(plan.attachmentPaths.map((path) => storage.exists(path)));
-    if (found.some((entry) => !entry.data)) return refuse(t.insufficient);
+    const sizes = await objectSizes(storage, plan.attachmentPaths);
+    if (!sizes) return refuse(t.insufficient);
+    if (dataUrlChars(plan.attachmentPaths, sizes) > MAX_ATTACHMENT_CHARS) {
+      return refuse(apiRunwareGenerateMessages[locale].attachmentsTooLarge);
+    }
   } catch (error) {
     logError("recreate: storage lookup failed", error);
     return refuse(t.lookupFailed, 500);
@@ -448,16 +506,17 @@ export async function buildRecreateRequest(input: {
   const plan = planned.plan;
   const { storage, userId } = input;
 
-  if (plan.kind === "image") return buildImageReplay(plan, storage, t);
+  if (plan.kind === "image") return buildImageReplay(plan, storage, locale);
   const { fields, attachmentPaths, framePaths, audioPaths, videoPaths } = plan;
 
   try {
-    const found = await Promise.all(
-      [...attachmentPaths, ...framePaths, ...audioPaths, ...videoPaths].map((path) =>
-        storage.exists(path),
-      ),
-    );
-    if (found.some((entry) => !entry.data)) return refuse(t.insufficient);
+    // Images come first: theirs are the only bytes read here, audio and video are copied in Storage.
+    const imagePaths = [...attachmentPaths, ...framePaths];
+    const sizes = await objectSizes(storage, [...imagePaths, ...audioPaths, ...videoPaths]);
+    if (!sizes) return refuse(t.insufficient);
+    if (dataUrlChars(imagePaths, sizes.slice(0, imagePaths.length)) > MAX_REQUEST_MEDIA_CHARS) {
+      return refuse(apiRunwareGenerateMessages[locale].attachmentsTooLarge);
+    }
   } catch (error) {
     logError("recreate: storage lookup failed", error);
     return refuse(t.lookupFailed, 500);

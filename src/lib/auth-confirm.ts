@@ -6,10 +6,14 @@
 //   só para localhost). Fora de produção, sem SITE_URL, usa o Host da requisição só se for
 //   localhost/127.0.0.1. Nunca usa X-Forwarded-*: são controlados pelo cliente (F3). Sem origem
 //   confiável, devolve undefined e o Supabase usa a Site URL do painel.
+// - token_hash não está preso ao navegador que pediu o e-mail: o GET só leva à página de
+//   confirmação, e quem chama verifyOtp é um POST de mesma origem (ver app/auth/confirm).
 // - Destino de falha: sempre /app/login com um código fixo (`?notice=confirm-failed`); a tela traduz.
 // - Destino de sucesso: a home da aplicação, /app.
 
 export const CONFIRM_PATH = "/auth/confirm";
+/** Página que pede o clique antes de um `token_hash` virar sessão. */
+export const CONFIRM_REVIEW_PATH = "/auth/confirm/review";
 export const LOGIN_PATH = "/app/login";
 export const HOME_PATH = "/app";
 export const CONFIRM_FAILED_NOTICE = "confirm-failed";

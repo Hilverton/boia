@@ -33,7 +33,7 @@ function jsonError(error: string, status: number) {
 function replayStorage(): ReplayStorage {
   const bucket = objectStorage.from(GENERATIONS_BUCKET);
   return {
-    exists: (path) => bucket.exists(path),
+    exists: (path) => bucket.head(path),
     download: async (path) => {
       const { data, error } = await bucket.download(path);
       return { data, error };

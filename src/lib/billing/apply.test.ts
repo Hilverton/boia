@@ -34,9 +34,11 @@ function snap(overrides: Partial<SubscriptionSnapshot> = {}): SubscriptionSnapsh
     customerId: "cus_1",
     status: "active",
     priceId: "price_essencial",
+    currentPeriodStart: null,
     currentPeriodEnd: PERIOD_END_SECONDS,
     endedAt: null,
     latestInvoiceId: "in_1",
+    latestInvoicePaid: true,
     metadataUserId: USER,
     ...overrides,
   };
@@ -590,4 +592,88 @@ test("linhas manuais (manual:) não são tocadas pelo webhook", async () => {
   await processStripeEvent(deps(store, port), event("evt_1", "customer.subscription.deleted", { id: "sub_1" }));
 
   assert.deepEqual(subs.get("manual:compra-1"), manual);
+});
+
+// ---------------------------------------------------------------------------
+// Renovação: access_until só avança com fatura paga
+// ---------------------------------------------------------------------------
+
+const PAID_UNTIL = "2026-06-01T00:00:00.000Z";
+const unpaidRenewal = (overrides: Partial<SubscriptionSnapshot> = {}) =>
+  snap({ latestInvoiceId: "in_2", latestInvoicePaid: false, ...overrides });
+
+test("renovação sem fatura paga mantém a data anterior, também com trialing e no formato do Postgres", () => {
+  for (const status of ["active", "trialing"]) {
+    for (const previous of [PAID_UNTIL, "2026-06-01T00:00:00+00:00"]) {
+      const next = reduceSubscription(row({ access_until: previous }), unpaidRenewal({ status }), SYNC, CTX);
+      assert.equal(next?.access_until, previous, `${status} ${previous}`);
+      assert.equal(next?.status, "active");
+    }
+  }
+});
+
+test("renovação aberta ganha carência de 24 h a partir do início do período, sem acumular", () => {
+  const start = Date.parse(PAID_UNTIL) / 1000;
+  const grace = "2026-06-02T00:00:00.000Z";
+  const open = unpaidRenewal({ currentPeriodStart: start });
+  const first = reduceSubscription(row({ access_until: PAID_UNTIL }), open, SYNC, CTX);
+  assert.equal(first?.access_until, grace);
+  const again = reduceSubscription(row({ access_until: grace }), open, SYNC, CTX);
+  assert.equal(again?.access_until, grace);
+  assert.equal(reduceSubscription(null, open, SYNC, CTX)?.access_until, null);
+});
+
+test("renovação com a fatura mais recente paga avança: pelo status na API ou pelo invoice.paid dela", () => {
+  const current = row({ access_until: PAID_UNTIL });
+  const fromApi = reduceSubscription(current, snap({ latestInvoiceId: "in_2" }), SYNC, CTX);
+  assert.equal(fromApi?.access_until, PERIOD_END_ISO);
+
+  const fromEvent = reduceSubscription(current, unpaidRenewal(), { type: "paid", invoiceId: "in_2" }, CTX);
+  assert.equal(fromEvent?.access_until, PERIOD_END_ISO);
+});
+
+test("invoice.paid de uma fatura anterior não prova o pagamento do período novo", () => {
+  const next = reduceSubscription(
+    row({ access_until: PAID_UNTIL }),
+    unpaidRenewal(),
+    { type: "paid", invoiceId: "in_1" },
+    CTX,
+  );
+  assert.equal(next?.access_until, PAID_UNTIL);
+});
+
+test("primeira assinatura sem fatura paga não recebe data; com a fatura paga recebe", () => {
+  assert.equal(reduceSubscription(null, unpaidRenewal(), SYNC, CTX)?.access_until, null);
+  assert.equal(reduceSubscription(null, snap(), SYNC, CTX)?.access_until, PERIOD_END_ISO);
+});
+
+test("sem fatura paga a data pode recuar: o fim do período menor que o anterior é aplicado", () => {
+  const next = reduceSubscription(row({ access_until: "2027-06-01T00:00:00.000Z" }), unpaidRenewal(), SYNC, CTX);
+  assert.equal(next?.access_until, PERIOD_END_ISO);
+});
+
+test("renovação que falha: a data não anda; o invoice.paid posterior avança; eventos fora de ordem não desfazem", async () => {
+  const { store, subs } = fakeStore([row({ access_until: PAID_UNTIL })]);
+  const state = { sub_1: unpaidRenewal() };
+  const { port } = fakeStripe(state);
+  const apply = (id: string, type: string, object: unknown) =>
+    processStripeEvent(deps(store, port), event(id, type, object));
+
+  await apply("evt_1", "customer.subscription.updated", { id: "sub_1" });
+  assert.equal(subs.get("sub_1")?.access_until, PAID_UNTIL);
+
+  state.sub_1 = unpaidRenewal({ status: "past_due" });
+  await apply("evt_2", "invoice.payment_failed", invoiceOf("in_2", "sub_1"));
+  assert.equal(subs.get("sub_1")?.status, "late");
+  assert.equal(subs.get("sub_1")?.access_until, PAID_UNTIL);
+
+  state.sub_1 = snap({ latestInvoiceId: "in_2" });
+  await apply("evt_3", "invoice.paid", invoiceOf("in_2", "sub_1"));
+  assert.equal(subs.get("sub_1")?.status, "active");
+  assert.equal(subs.get("sub_1")?.access_until, PERIOD_END_ISO);
+
+  // Entregas atrasadas: a API já mostra a fatura paga, então nada recua.
+  await apply("evt_4", "customer.subscription.updated", { id: "sub_1" });
+  await apply("evt_5", "invoice.paid", invoiceOf("in_1", "sub_1"));
+  assert.equal(subs.get("sub_1")?.access_until, PERIOD_END_ISO);
 });

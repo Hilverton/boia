@@ -2,6 +2,7 @@ import { defineMessages } from "../define.ts";
 
 const ptBR = {
   notAuthenticated: "Não autenticado.",
+  requestRefused: "Requisição recusada.",
   noKeyConfigured: "Nenhuma chave Runware configurada.",
   invalidKey: "Chave Runware inválida.",
   runwareUnavailable: "Runware indisponível no momento.",
@@ -19,6 +20,7 @@ const ptBR = {
 export const apiRunwareMessages = defineMessages(ptBR, {
   "en-US": {
     notAuthenticated: "Not signed in.",
+    requestRefused: "Request refused.",
     noKeyConfigured: "No Runware key is set up.",
     invalidKey: "Invalid Runware key.",
     runwareUnavailable: "Runware is unavailable right now.",
@@ -34,6 +36,7 @@ export const apiRunwareMessages = defineMessages(ptBR, {
   },
   "es-ES": {
     notAuthenticated: "No has iniciado sesión.",
+    requestRefused: "Solicitud rechazada.",
     noKeyConfigured: "No hay ninguna clave de Runware configurada.",
     invalidKey: "Clave de Runware no válida.",
     runwareUnavailable: "Runware no está disponible en este momento.",

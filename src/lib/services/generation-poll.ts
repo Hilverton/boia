@@ -19,6 +19,7 @@ import {
 import { readLimited } from "@/lib/media-storage";
 import { objectStorage } from "@/lib/object-storage";
 import { runwareFetch, RunwareApiError } from "@/lib/runware/client";
+import { createSingleFlight } from "@/lib/services/generation-poll-single-flight";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/safe-log";
 
@@ -294,6 +295,55 @@ async function failRow(row: Row, userId: string, message: string, ttlSeconds?: n
   );
 }
 
+const finalizeOnce = createSingleFlight<Row>();
+
+/** Baixa a mídia de um resultado pronto e marca a linha como ready. Devolve a linha a responder. */
+async function finalizeRow(row: Row, userId: string, mediaUrl: string, item: RawResult): Promise<Row> {
+  // Um poll que leu a linha antes de outro terminar chega aqui com ela já pronta: nada a baixar.
+  const current = await fetchRow(row.id, userId);
+  if (current.error) {
+    log("generations: load failed", current.error);
+    return row;
+  }
+  if (current.row && current.row.status !== "generating") return current.row;
+
+  const isImage = row.type === "image";
+  const storedVideo = isImage ? null : await downloadVideo(mediaUrl, userId, row.project_id);
+  const storedImage = isImage ? await downloadImage(mediaUrl, userId, row.project_id) : null;
+  const storedPath = storedVideo?.videoPath ?? storedImage?.path;
+  const usage = usageOf(item.usage);
+  const { data: updated, error: updateError } = await createAdminClient()
+    .from("generations")
+    .update({
+      status: "ready",
+      ...(isImage
+        ? { image_path: storedImage?.path ?? null, image_url: mediaUrl }
+        : { video_path: storedVideo?.videoPath ?? null, video_url: mediaUrl }),
+      media_synced: (storedVideo?.mediaSynced ?? storedImage?.mediaSynced) ?? false,
+      seed: finiteNumber(item.seed),
+      cost_usd: finiteNumber(item.cost),
+      ...(usage ? { params: mergeParams(row.params, { usage }) } : {}),
+    })
+    .eq("id", row.id)
+    .eq("user_id", userId)
+    .eq("status", "generating")
+    .select(COLUMNS)
+    .maybeSingle();
+
+  if (updateError) {
+    log("generations: finalize failed", updateError);
+    await removeObject(storedPath);
+    return row;
+  }
+  if (!updated) {
+    // Another poller (another instance) finalized first: discard our object, return the winner's row.
+    await removeObject(storedPath);
+    const refreshed = await fetchRow(row.id, userId);
+    return !refreshed.error && refreshed.row ? refreshed.row : row;
+  }
+  return updated as Row;
+}
+
 /**
  * Estado atual de uma geração do usuário: consulta a Runware quando a linha ainda está gerando e
  * finaliza (baixa a mídia e marca como ready, ou marca como failed). Usado pelo GET da rota e pela
@@ -305,14 +355,13 @@ export async function refreshGeneration(
   id: string,
   ttlSeconds?: number,
 ): Promise<Response> {
-  const { row: loaded, error: loadError } = await fetchRow(id, userId);
+  const { row, error: loadError } = await fetchRow(id, userId);
   if (loadError) {
     log("generations: load failed", loadError);
     return jsonError("Não foi possível carregar a geração.", 500);
   }
-  if (!loaded) return jsonError("Geração não encontrada.", 404);
+  if (!row) return jsonError("Geração não encontrada.", 404);
 
-  let row = loaded;
   if (row.status === "generating" && row.task_uuid) {
     const age = Date.now() - new Date(row.created_at).getTime();
     // Expiry is decided only after asking Runware: a result that finished long ago must win.
@@ -357,41 +406,10 @@ export async function refreshGeneration(
         );
       }
       if (mediaUrl && item) {
-        const storedVideo = isImage ? null : await downloadVideo(mediaUrl, userId, row.project_id);
-        const storedImage = isImage ? await downloadImage(mediaUrl, userId, row.project_id) : null;
-        const storedPath = storedVideo?.videoPath ?? storedImage?.path;
-        const usage = usageOf(item.usage);
-        const { data: updated, error: updateError } = await createAdminClient()
-          .from("generations")
-          .update({
-            status: "ready",
-            ...(isImage
-              ? { image_path: storedImage?.path ?? null, image_url: mediaUrl }
-              : { video_path: storedVideo?.videoPath ?? null, video_url: mediaUrl }),
-            media_synced: (storedVideo?.mediaSynced ?? storedImage?.mediaSynced) ?? false,
-            seed: finiteNumber(item.seed),
-            cost_usd: finiteNumber(item.cost),
-            ...(usage ? { params: mergeParams(row.params, { usage }) } : {}),
-          })
-          .eq("id", id)
-          .eq("user_id", userId)
-          .eq("status", "generating")
-          .select(COLUMNS)
-          .maybeSingle();
-
-        if (updateError) {
-          log("generations: finalize failed", updateError);
-          await removeObject(storedPath);
-          return respond(row, userId, undefined, ttlSeconds);
-        }
-        if (!updated) {
-          // Another poller finalized first: discard our object, return the winner's row.
-          await removeObject(storedPath);
-          const refreshed = await fetchRow(id, userId);
-          if (!refreshed.error && refreshed.row) row = refreshed.row;
-          return respond(row, userId, undefined, ttlSeconds);
-        }
-        return respond(updated as Row, userId, undefined, ttlSeconds);
+        // Polls simultâneos da mesma geração dividem um download e um upload. A chave é o id da
+        // linha, não o da URL, que o Postgres aceita em outra grafia.
+        const finished = await finalizeOnce(row.id, () => finalizeRow(row, userId, mediaUrl, item));
+        return respond(finished, userId, undefined, ttlSeconds);
       }
 
       if (expired) return failRow(row, userId, "A geração expirou.", ttlSeconds);

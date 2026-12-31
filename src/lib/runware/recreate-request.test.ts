@@ -93,7 +93,7 @@ function dataUrl(mime: string, bytes: Uint8Array): string {
 /** An in-memory bucket that records every call. `failCopyAt` fails the nth copy; `failDownload` a path. */
 function fakeStorage(
   initial: Array<[string, Uint8Array]>,
-  options: { failCopyAt?: number; failDownload?: string } = {},
+  options: { failCopyAt?: number; failDownload?: string; sizes?: Map<string, number> } = {},
 ) {
   const objects = new Map<string, Uint8Array>(initial);
   const calls = {
@@ -106,7 +106,9 @@ function fakeStorage(
   const storage: ReplayStorage = {
     async exists(path) {
       calls.exists.push(path);
-      return { data: objects.has(path), error: null };
+      const bytes = objects.get(path);
+      const size = options.sizes?.get(path) ?? bytes?.byteLength;
+      return { data: bytes ? { size: size ?? 0 } : null, error: null };
     },
     async download(path) {
       calls.download.push(path);
@@ -740,4 +742,139 @@ test("buildRecreateRequest: an image whose attachment is gone refuses with no do
   assert.deepEqual(failing.calls.copy, []);
   assert.deepEqual(failing.calls.remove, []);
   assert.equal(failing.objects.size, 2);
+});
+
+/** `count` references to the same stored object, as a row written straight to the database can have. */
+function repeated(count: number, label: (index: number) => string, kind: string, path: string) {
+  return Array.from({ length: count }, (_, index) => ref(label(index), kind, "attachment", path));
+}
+
+test("recreate: a list longer than the routes accept is refused before any Storage call, repeats counted", async () => {
+  const image = attachmentPath("png");
+  const audio = audioPath();
+  const video = videoPath();
+  const attached = (count: number) => repeated(count, (i) => `Anexo ${i + 1}`, "image", image);
+  const audios = (count: number) => repeated(count, (i) => `Áudio ${i + 1}`, "audio", audio);
+  const videos = (count: number) => repeated(count, (i) => `Vídeo ${i + 1}`, "video", video);
+  const frames = (count: number) => repeated(count, () => "Primeiro quadro", "image", image);
+  const ids = (count: number) => Array.from({ length: count }, () => randomUUID());
+
+  const cases: Array<[string, RecreateSource, RecreateSource, string]> = [
+    [
+      "video attachments",
+      videoRow({ references: attached(8) }),
+      videoRow({ references: attached(9) }),
+      "Muitas imagens anexadas para este modelo.",
+    ],
+    [
+      "image attachments",
+      imageRow({ references: attached(8) }),
+      imageRow({ references: attached(9) }),
+      "Muitas imagens anexadas para este modelo.",
+    ],
+    [
+      "frames",
+      videoRow({ references: frames(2) }),
+      videoRow({ references: frames(3) }),
+      "Máximo de 2 quadros para este modelo.",
+    ],
+    [
+      "audio",
+      videoRow({ references: audios(5) }),
+      videoRow({ references: audios(6) }),
+      "Muitos áudios de referência para este modelo.",
+    ],
+    [
+      "uploaded videos",
+      videoRow({ references: videos(8) }),
+      videoRow({ references: videos(9) }),
+      "Muitos vídeos de referência para este modelo.",
+    ],
+    [
+      "gallery videos",
+      videoRow({ referenceVideoIds: ids(8) }),
+      videoRow({ referenceVideoIds: ids(9) }),
+      "Muitos vídeos de referência para este modelo.",
+    ],
+  ];
+
+  for (const [name, atLimit, over, error] of cases) {
+    assert.equal(planRecreate(atLimit, USER).ok, true, `${name}: the maximum is accepted`);
+
+    assert.deepEqual(planRecreate(over, USER), { ok: false, status: 422, error }, name);
+    const { storage, calls } = fakeStorage([
+      [image, PNG],
+      [audio, MP3],
+      [video, MP4],
+    ]);
+    const built = await buildRecreateRequest({ row: over, userId: USER, storage });
+    assert.deepEqual(built, { ok: false, status: 422, error }, name);
+    assert.equal(untouched(calls), true, `${name}: no Storage call`);
+  }
+});
+
+test("recreate: images over the route's total size are refused from metadata, with no download or copy", async () => {
+  const first = attachmentPath("png");
+  const second = attachmentPath("png");
+  const audio = audioPath();
+  const error = "Os anexos passam do tamanho máximo.";
+  // Two images of 3.4 MB are about 9.07 million base64 characters, over the 9 million of a request.
+  const over = new Map([
+    [first, 3_400_000],
+    [second, 3_400_000],
+  ]);
+  const under = new Map([
+    [first, 3_300_000],
+    [second, 3_300_000],
+  ]);
+  const objects: Array<[string, Uint8Array]> = [
+    [first, PNG],
+    [second, PNG],
+    [audio, MP3],
+  ];
+  const attachments = [
+    ref("Anexo 1", "image", "attachment", first),
+    ref("Anexo 2", "image", "attachment", second),
+  ];
+  const attachmentAndFrame = [
+    ref("Primeiro quadro", "image", "attachment", first),
+    ref("Anexo 1", "image", "attachment", second),
+    ref("Áudio 1", "audio", "attachment", audio),
+  ];
+
+  for (const row of [
+    imageRow({ references: attachments }),
+    videoRow({ references: attachments }),
+    videoRow({ references: attachmentAndFrame }),
+  ]) {
+    const refused = fakeStorage(objects, { sizes: over });
+    assert.deepEqual(
+      await buildRecreateRequest({ row, userId: USER, storage: refused.storage }),
+      { ok: false, status: 422, error },
+    );
+    assert.deepEqual(refused.calls.download, []);
+    assert.deepEqual(refused.calls.copy, []);
+
+    const accepted = fakeStorage(objects, { sizes: under });
+    const built = await buildRecreateRequest({ row, userId: USER, storage: accepted.storage });
+    assert.equal(built.ok, true);
+  }
+});
+
+test("recreate: a failed or sizeless metadata lookup refuses with no download", async () => {
+  const path = attachmentPath("png");
+  const row = imageRow({ references: [ref("Anexo 1", "image", "attachment", path)] });
+  const answers: Array<Awaited<ReturnType<ReplayStorage["exists"]>>> = [
+    { data: null, error: new Error("storage down") },
+    { data: { size: -1 }, error: null },
+  ];
+  for (const answer of answers) {
+    const { storage, calls } = fakeStorage([[path, PNG]]);
+    storage.exists = async () => answer;
+    const built = await buildRecreateRequest({ row, userId: USER, storage });
+    assert.equal(built.ok, false);
+    if (built.ok) continue;
+    assert.equal(built.status, 500);
+    assert.deepEqual(calls.download, []);
+  }
 });

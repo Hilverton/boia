@@ -13,7 +13,7 @@ import type { Database } from "@/types/database.types";
 import type { SubscriptionAction } from "./events.ts";
 import { toBillingTask } from "./events.ts";
 import type { PlanIds, PlanKey, SubscriptionStatus } from "./plans.ts";
-import { REVOKED_STATUSES, resolvePlan } from "./plans.ts";
+import { REVOKED_STATUSES, resolvePlan, timeOf } from "./plans.ts";
 import type { BillingStripe, SubscriptionSnapshot } from "./subscription.ts";
 
 export type SubscriptionRow = {
@@ -116,7 +116,9 @@ function toWrite(row: SubscriptionRow): SubscriptionWrite {
  *  - sync/paid: a fatura mais recente (latest_invoice) já revogada bloqueia qualquer evento.
  *    Linha revogada só volta com a fatura paga mais recente, não revogada (action paid).
  *  - active/trialing: plano pelo price id e access_until = fim do período do item.
- *    Price id desconhecido lança BillingGrantError.
+ *    access_until só avança com a fatura mais recente paga (status "paid" na API, ou o invoice.paid
+ *    dela); sem a prova fica a data anterior (null em linha nova). Price id desconhecido lança
+ *    BillingGrantError.
  *  - past_due/paused/unpaid: late. access_until nunca aumenta; unpaid vira agora. Plano não muda.
  *  - canceled: canceled, access_until = ended_at. Plano não muda.
  *  - incomplete/incomplete_expired/desconhecido: null.
@@ -124,6 +126,9 @@ function toWrite(row: SubscriptionRow): SubscriptionWrite {
  * order_id = latest_invoice da API (ou a fatura revogada, se a API não tiver fatura).
  * customer_id vem da assinatura. user_id só é preenchido quando a linha ainda não tem um.
  */
+/** Carência de uma renovação aberta e ainda não cobrada. */
+export const RENEWAL_GRACE_MS = 24 * 60 * 60 * 1000;
+
 export function reduceSubscription(
   current: SubscriptionRow | null,
   snapshot: SubscriptionSnapshot,
@@ -170,11 +175,29 @@ export function reduceSubscription(
     case "active": {
       if (planFromPrice === null) throw new BillingGrantError("unknown_price");
       if (snapshot.currentPeriodEnd === null) throw new BillingGrantError("no_access_date");
+      // Na renovação o Stripe já mostra active com o período novo antes de cobrar a fatura.
+      const periodEnd = iso(snapshot.currentPeriodEnd);
+      const paid = snapshot.latestInvoicePaid || (action.type === "paid" && action.invoiceId === latest);
+      const advances = snapshot.currentPeriodEnd * 1000 > (timeOf(base.access_until) ?? 0);
+      let accessUntil: string | null = periodEnd;
+      if (advances && !paid) {
+        accessUntil = base.access_until;
+        // O Stripe só cobra a renovação cerca de 1 h depois de abrir o período: quem já pagava
+        // ganha uma carência ancorada no início do período (não acumula entre eventos).
+        const previous = timeOf(base.access_until);
+        if (previous !== null && snapshot.currentPeriodStart !== null) {
+          const grace = Math.min(
+            snapshot.currentPeriodStart * 1000 + RENEWAL_GRACE_MS,
+            snapshot.currentPeriodEnd * 1000,
+          );
+          if (grace > previous) accessUntil = new Date(grace).toISOString();
+        }
+      }
       return withLinks({
         ...base,
         status: "active",
         plan: planFromPrice,
-        access_until: iso(snapshot.currentPeriodEnd),
+        access_until: accessUntil,
       });
     }
     case "late":
