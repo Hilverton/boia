@@ -8,6 +8,7 @@ import {
   objectPathError,
   r2BucketName,
   r2Endpoint,
+  sizeRefusal,
   uploadRefusal,
 } from "./object-storage-rules.ts";
 
@@ -100,6 +101,17 @@ test("uploadRefusal: parameters after the MIME type are ignored and the case doe
 test("uploadRefusal: a negative or non-finite size is refused", () => {
   assert.equal(uploadRefusal("elements", -1, "image/png")?.statusCode, 400);
   assert.equal(uploadRefusal("elements", Number.NaN, "image/png")?.statusCode, 400);
+});
+
+test("sizeRefusal: the bucket ceiling alone, inclusive; a fraction or a negative size is 400", () => {
+  assert.equal(sizeRefusal("uploads", 50 * MIB), null);
+  assert.equal(sizeRefusal("uploads", 0), null);
+  assert.equal(sizeRefusal("uploads", 50 * MIB + 1)?.statusCode, 413);
+  assert.equal(sizeRefusal("avatars", 5 * MIB + 1)?.statusCode, 413);
+  assert.equal(sizeRefusal("uploads", 1.5)?.statusCode, 400);
+  assert.equal(sizeRefusal("uploads", -1)?.statusCode, 400);
+  assert.equal(sizeRefusal("uploads", Number.MAX_SAFE_INTEGER + 2)?.statusCode, 400);
+  assert.throws(() => sizeRefusal("nope" as never, 1), /unknown storage bucket/);
 });
 
 test("r2Endpoint: the account endpoint in lowercase, and nothing for anything that is not an account id", () => {

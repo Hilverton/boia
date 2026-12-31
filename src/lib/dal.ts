@@ -7,14 +7,9 @@ import type { User } from "@supabase/supabase-js";
 
 import { apiBillingMessages } from "@/i18n/messages/api-billing";
 import { getMessages } from "@/i18n/server";
-import { getAccess } from "@/lib/billing/access";
-import {
-  decideGate,
-  isEnforced,
-  limitFor,
-  type GateAction,
-  type GateCode,
-} from "@/lib/billing/gate";
+import { denialMessage } from "@/lib/billing/enforce";
+import { checkUserAccess } from "@/lib/billing/enforce-server";
+import { isEnforced, type GateAction } from "@/lib/billing/gate";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/safe-log";
@@ -68,53 +63,10 @@ export const requireUser = cache(
 const NO_STORE = { "Cache-Control": "no-store" };
 
 /**
- * Recursos do dono que contam para o teto do plano. Projeto arquivado não conta (N1): arquivar
- * libera vaga. Ocultos (excluídos) não contam. Elementos: todos os do dono.
- */
-async function countOwned(action: GateAction, userId: string): Promise<number> {
-  const admin = createAdminClient();
-  if (action === "project_create") {
-    const { count, error } = await admin
-      .from("projects")
-      .select("id", { count: "exact", head: true })
-      .eq("owner_id", userId)
-      .eq("hidden", false)
-      .eq("archived", false);
-    if (error) throw error;
-    if (count === null) throw new Error("gate: project count unavailable");
-    return count;
-  }
-  if (action === "element_create") {
-    const { count, error } = await admin
-      .from("elements")
-      .select("id", { count: "exact", head: true })
-      .eq("owner_id", userId);
-    if (error) throw error;
-    if (count === null) throw new Error("gate: element count unavailable");
-    return count;
-  }
-  throw new Error(`gate: no count for ${action}`);
-}
-
-type BillingMessages = (typeof apiBillingMessages)["pt-BR"];
-
-function denialMessage(code: GateCode, action: GateAction, t: BillingMessages): string {
-  switch (code) {
-    case "subscription_required":
-      return t.subscriptionRequired;
-    case "plan_required":
-      return t.planRequired;
-    case "plan_limit": {
-      const limit = limitFor(action, "essencial") ?? 0;
-      return action === "element_create" ? t.planLimitElements(limit) : t.planLimitProjects(limit);
-    }
-  }
-}
-
-/**
  * Bloqueio por plano para uma ação protegida. Devolve null se pode seguir, ou a resposta
  * pronta: 402 com {error, code} quando o plano não permite; 500 quando o acesso não pôde
  * ser lido (nega, nunca libera). Sem a flag BILLING_ENFORCEMENT=on não consulta nada.
+ * A decisão por usuário é a mesma do MCP (src/lib/billing/enforce.ts).
  */
 export async function requireAccess(action: GateAction): Promise<Response | null> {
   if (!isEnforced(process.env)) return null;
@@ -125,23 +77,16 @@ export async function requireAccess(action: GateAction): Promise<Response | null
     return NextResponse.json({ error: t.notAuthenticated }, { status: 401, headers: NO_STORE });
   }
 
-  let decision;
-  try {
-    const access = await getAccess(user);
-    const limit = limitFor(action, access.plan);
-    const count = limit === null ? undefined : await countOwned(action, user.id);
-    decision = decideGate({ enforced: true, plan: access.plan, action, count });
-  } catch (error) {
-    logError("billing gate: check failed", error);
+  const check = await checkUserAccess(user, action);
+  if (check.status === "unavailable") {
     return NextResponse.json(
       { error: t.unavailable, code: "billing_unavailable" },
       { status: 500, headers: NO_STORE },
     );
   }
-
-  if (decision.allowed) return null;
+  if (check.status === "allowed") return null;
   return NextResponse.json(
-    { error: denialMessage(decision.code, action, t), code: decision.code },
+    { error: denialMessage(check.code, action, t), code: check.code },
     { status: 402, headers: NO_STORE },
   );
 }

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { redirectFor, validNextPath } from "@/lib/auth-routes";
+import { safeNextPath } from "@/lib/safe-next";
 import { updateSession } from "@/lib/supabase/proxy";
 
 function redirectTo(
@@ -12,7 +13,8 @@ function redirectTo(
   const url = request.nextUrl.clone();
   url.pathname = pathname;
   url.search = "";
-  // Only a valid project path travels as `next`; every other query string is dropped.
+  // Only a valid project path or the OAuth consent screen travels as `next`;
+  // every other query string is dropped.
   if (next) url.searchParams.set("next", next);
   const response = NextResponse.redirect(url);
   // Carry over any session cookies refreshed by updateSession, plus the
@@ -38,11 +40,16 @@ export async function proxy(request: NextRequest) {
   // public, logout only ends the caller's own session, others call verifySession).
   if (request.headers.has("next-action")) return response;
 
-  // Public paths (/, /app/login, /app/signup, /auth/*) and guest-only paths are decided in lib/auth-routes.
+  // Public paths (/, /app/login, /app/signup, /auth/*, /.well-known/*) and guest-only
+  // paths are decided in lib/auth-routes.
   const target = redirectFor(pathname, Boolean(user));
   if (target) {
-    // A visitor who asked for a project comes back to it after logging in.
-    const next = target === "/app/login" ? validNextPath(pathname) : null;
+    // A visitor who asked for a project or the OAuth consent screen comes back
+    // to it after logging in.
+    const next =
+      target === "/app/login"
+        ? (safeNextPath(`${pathname}${request.nextUrl.search}`) ?? validNextPath(pathname))
+        : null;
     return redirectTo(request, target, response, next);
   }
 

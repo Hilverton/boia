@@ -22,6 +22,7 @@ import {
   objectKey,
   objectPathError,
   r2Endpoint,
+  sizeRefusal,
   uploadRefusal,
   assertLogicalBucket,
   type LogicalBucket,
@@ -107,12 +108,26 @@ export interface ListedEntry {
   metadata: { size: number } | null;
 }
 
+export interface SignedUploadOptions {
+  /** Exact length of the object in bytes. The signature covers it, so R2 refuses any other length. */
+  sizeBytes: number;
+  /** Seconds the link stays valid: an integer from 1 to 7 days. */
+  expiresIn: number;
+}
+
 /** The Supabase-shaped methods of one logical bucket. */
 export interface ObjectBucket {
   upload(path: string, body: Uint8Array, options?: UploadOptions): Promise<StorageResult<{ path: string }>>;
   remove(paths: string[]): Promise<StorageResult<{ name: string }[]>>;
   createSignedUrls(paths: string[], expiresIn: number): Promise<StorageResult<SignedUrlEntry[]>>;
+  /**
+   * Presigned PUT for one object of exactly `sizeBytes`. The signed headers include Content-Length
+   * (the command carries it), so a body of another length does not match the signature.
+   */
+  createSignedUploadUrl(path: string, options: SignedUploadOptions): Promise<StorageResult<{ signedUrl: string }>>;
   download(path: string): Promise<StorageResult<Blob>>;
+  /** Size from the object's metadata (HEAD), never its bytes. `data` is null when it is missing. */
+  head(path: string): Promise<{ data: { size: number } | null; error: StorageError | null }>;
   /** `data` is false when the object is missing, and also when the lookup failed (see `error`). */
   exists(path: string): Promise<{ data: boolean; error: StorageError | null }>;
   copy(fromPath: string, toPath: string): Promise<StorageResult<{ path: string }>>;
@@ -344,6 +359,37 @@ export function createObjectStore(options: StoreOptions): ObjectStore {
           }
         }
         return { data, error: null };
+      },
+
+      async createSignedUploadUrl(path, signOptions) {
+        const pathError = objectPathError(path);
+        if (pathError) return fail(new StorageError(pathError, 400));
+        const { sizeBytes, expiresIn } = signOptions;
+        const refusal = sizeRefusal(bucket, sizeBytes);
+        if (refusal) return fail(new StorageError(refusal.message, refusal.statusCode));
+        if (!Number.isInteger(expiresIn) || expiresIn < 1 || expiresIn > MAX_SIGNED_URL_TTL_S) {
+          return fail(new StorageError(`expiresIn must be an integer from 1 to ${MAX_SIGNED_URL_TTL_S}`, 400));
+        }
+        try {
+          // ContentLength on the command puts the header in SignedHeaders: the SDK signs every header
+          // that is not on its unsignable list, and Content-Length is not on it.
+          const signedUrl = await getSignedUrl(
+            client,
+            new PutObjectCommand({ Bucket: bucketName, Key: objectKey(bucket, path), ContentLength: sizeBytes }),
+            { expiresIn },
+          );
+          return { data: { signedUrl }, error: null };
+        } catch (error) {
+          return fail(toStorageError(error));
+        }
+      },
+
+      async head(path) {
+        try {
+          return { data: await statObject(client, bucketName, bucket, path), error: null };
+        } catch (error) {
+          return { data: null, error: toStorageError(error) };
+        }
       },
 
       async download(path) {

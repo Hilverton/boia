@@ -10,6 +10,7 @@ import { authActionMessages } from "@/i18n/messages/app-auth-actions";
 import { getLocale, getMessages } from "@/i18n/server";
 import { buildEmailRedirectTo } from "@/lib/auth-confirm";
 import { postLoginPath } from "@/lib/auth-routes";
+import { safeNextPath } from "@/lib/safe-next";
 import { createClient } from "@/lib/supabase/server";
 import {
   createLoginSchema,
@@ -162,7 +163,9 @@ export async function login(
     };
   }
 
-  redirect(postLoginPath(next));
+  // `next` pode ser a tela de consentimento OAuth ou um caminho de projeto válido;
+  // qualquer outro valor cai no destino padrão (postLoginPath).
+  redirect(safeNextPath(next) ?? postLoginPath(next));
 }
 
 export async function logout(): Promise<void> {

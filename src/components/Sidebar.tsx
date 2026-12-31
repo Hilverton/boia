@@ -27,6 +27,7 @@ import {
   EyeOff,
   Pin,
   PinOff,
+  Plug,
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -65,6 +66,8 @@ interface SidebarProps {
   collapsed: boolean;
   setCollapsed: (c: boolean) => void;
   openConfigModal: () => void;
+  /** Opens the "Conectar IA (MCP)" modal. */
+  onOpenMcp: () => void;
   balance: number | null;
   balanceState: "loading" | "ready" | "no-key" | "invalid" | "unauthenticated" | "error";
   projects: ProjectItem[];
@@ -91,6 +94,7 @@ export function Sidebar({
   collapsed,
   setCollapsed,
   openConfigModal,
+  onOpenMcp,
   balance,
   balanceState,
   projects,
@@ -584,6 +588,21 @@ export function Sidebar({
           >
             <HelpCircle size={16} />
             {!effectiveCollapsed && <span>{t.pricingAndHelp}</span>}
+          </button>
+
+          {/* Conectar a IA (MCP): abre o modal com endereço e passos */}
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => {
+              onOpenMcp();
+              closeMobile();
+            }}
+            title={effectiveCollapsed ? t.connectMcp : undefined}
+            className="w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs transition-all cursor-pointer text-[#666666] hover:bg-[#333333]/60 hover:text-[#8F8F8F]"
+          >
+            <Plug size={16} />
+            {!effectiveCollapsed && <span>{t.connectMcp}</span>}
           </button>
         </div>
       </div>

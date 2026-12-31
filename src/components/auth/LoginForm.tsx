@@ -17,7 +17,7 @@ export function LoginForm({
   next = null,
 }: {
   notice?: typeof CONFIRM_FAILED_NOTICE | null;
-  /** Validated project path to return to after login (see validNextPath). */
+  /** Validated project path, or the OAuth consent screen, to return to after login. */
   next?: string | null;
 }) {
   const t = useMessages(authLoginMessages);

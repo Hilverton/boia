@@ -10,6 +10,7 @@ import {
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 import {
   NO_OVERWRITE_COPY_HEADER,
@@ -483,4 +484,91 @@ test("createR2Client: the jurisdiction reaches the host of the signed URL", asyn
     .from("generations")
     .createSignedUrls([OBJECT_PATH], 60);
   assert.equal(new URL(data![0].signedUrl!).hostname, `${ACCOUNT_ID}.us.r2.cloudflarestorage.com`);
+});
+
+const PENDING_PATH = `pending/${USER}/33333333-3333-4333-8333-333333333333`;
+const UPLOADS_CEILING_BYTES = 50 * 1024 * 1024;
+
+test("head: the size of an existing object, data null when missing, other failures are errors", async () => {
+  const path = `pending/${USER}/a`;
+  const found = await storeWith(new FakeS3(() => ({ ContentLength: 42 }))).from("uploads").head(path);
+  assert.deepEqual(found, { data: { size: 42 }, error: null });
+
+  const missing = await storeWith(
+    new FakeS3(() => {
+      throw awsError("NotFound", 404);
+    }),
+  )
+    .from("uploads")
+    .head(path);
+  assert.deepEqual(missing, { data: null, error: null });
+
+  const broken = await storeWith(
+    new FakeS3(() => {
+      throw awsError("Forbidden", 403);
+    }),
+  )
+    .from("uploads")
+    .head(path);
+  assert.equal(broken.data, null);
+  assert.equal(broken.error?.statusCode, 403);
+});
+
+test("head: a hostile path is refused before any request", async () => {
+  const fake = new FakeS3();
+  const result = await storeWith(fake).from("uploads").head("../x");
+  assert.equal(result.data, null);
+  assert.equal(result.error?.statusCode, 400);
+  assert.equal(fake.sent.length, 0);
+});
+
+test("createSignedUploadUrl: a PUT to the path-style key for the TTL, with Content-Length among the signed headers", async () => {
+  const store = createObjectStore({ client: createR2Client(CREDENTIALS), bucketName: BUCKET_NAME }).from("uploads");
+  const result = await store.createSignedUploadUrl(PENDING_PATH, { sizeBytes: 1234, expiresIn: 600 });
+  assert.equal(result.error, null);
+  const url = new URL(result.data?.signedUrl ?? "");
+  assert.equal(url.origin, `https://${ACCOUNT_ID}.r2.cloudflarestorage.com`);
+  assert.equal(url.pathname, `/${BUCKET_NAME}/uploads/${PENDING_PATH}`);
+  assert.equal(url.searchParams.get("X-Amz-Expires"), "600");
+  const signedHeaders = (url.searchParams.get("X-Amz-SignedHeaders") ?? "").split(";");
+  assert.ok(signedHeaders.includes("content-length"), `SignedHeaders=${signedHeaders.join(";")}`);
+  assert.ok(signedHeaders.includes("host"));
+  assert.ok(url.searchParams.get("X-Amz-Signature"));
+  // Checksums stay off: R2 would reject a CRC header the curl client does not send.
+  assert.equal([...url.searchParams.keys()].some((name) => /checksum/i.test(name)), false);
+});
+
+test("createSignedUploadUrl: the length is part of the signature (same key, date and TTL; another size gives another signature)", async () => {
+  const signingDate = new Date("2026-12-30T12:00:00Z");
+  const presign = (ContentLength: number) =>
+    getSignedUrl(
+      createR2Client(CREDENTIALS),
+      new PutObjectCommand({ Bucket: BUCKET_NAME, Key: `uploads/${PENDING_PATH}`, ContentLength }),
+      { expiresIn: 600, signingDate },
+    );
+  const declared = new URL(await presign(1234));
+  const other = new URL(await presign(1235));
+  assert.equal(declared.searchParams.get("X-Amz-Date"), other.searchParams.get("X-Amz-Date"));
+  assert.equal(declared.searchParams.get("X-Amz-SignedHeaders"), other.searchParams.get("X-Amz-SignedHeaders"));
+  assert.ok(declared.searchParams.get("X-Amz-SignedHeaders")?.includes("content-length"));
+  assert.notEqual(declared.searchParams.get("X-Amz-Signature"), other.searchParams.get("X-Amz-Signature"));
+});
+
+test("createSignedUploadUrl: a size above the bucket ceiling, a fraction, a bad TTL or a hostile path is refused with no URL", async () => {
+  const store = createObjectStore({ client: createR2Client(CREDENTIALS), bucketName: BUCKET_NAME }).from("uploads");
+  const refused: [string, { sizeBytes: number; expiresIn: number }, number][] = [
+    [PENDING_PATH, { sizeBytes: UPLOADS_CEILING_BYTES + 1, expiresIn: 600 }, 413],
+    [PENDING_PATH, { sizeBytes: 1.5, expiresIn: 600 }, 400],
+    [PENDING_PATH, { sizeBytes: -1, expiresIn: 600 }, 400],
+    [PENDING_PATH, { sizeBytes: 10, expiresIn: 0 }, 400],
+    [PENDING_PATH, { sizeBytes: 10, expiresIn: 604801 }, 400],
+  ];
+  for (const [path, options, status] of refused) {
+    const result = await store.createSignedUploadUrl(path, options);
+    assert.equal(result.data, null, JSON.stringify(options));
+    assert.equal(result.error?.statusCode, status, JSON.stringify(options));
+  }
+  const hostile = await store.createSignedUploadUrl("../x", { sizeBytes: 10, expiresIn: 600 });
+  assert.equal(hostile.data, null);
+  assert.equal(hostile.error?.statusCode, 400);
 });

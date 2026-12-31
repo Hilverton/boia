@@ -128,6 +128,8 @@ export interface NewUploadInput {
   file: ParsedDataUrl;
   label: string;
   durationSeconds: number | null;
+  /** Id reservado antes do envio (ticket do MCP); sem ele, um UUID novo. */
+  id?: string;
 }
 
 /**
@@ -136,7 +138,7 @@ export interface NewUploadInput {
  */
 export async function createUpload(userId: string, input: NewUploadInput): Promise<UploadRow> {
   const client = await admin();
-  const id = crypto.randomUUID();
+  const id = input.id ?? crypto.randomUUID();
   const storagePath = `${userId}/${id}.${input.file.ext}`;
   const storage = await uploadObjects();
 
@@ -170,8 +172,14 @@ export async function createUpload(userId: string, input: NewUploadInput): Promi
   return data as UploadRow;
 }
 
-/** Lists the caller's uploads (newest first) with freshly signed URLs. */
-export async function listUploads(userId: string): Promise<UploadItem[]> {
+/**
+ * Lists the caller's uploads (newest first) with freshly signed URLs. `ttlSeconds` defaults to the
+ * web's 1 h; the MCP passes its own validity.
+ */
+export async function listUploads(
+  userId: string,
+  ttlSeconds: number = UPLOADS_SIGNED_URL_TTL_S,
+): Promise<UploadItem[]> {
   const client = await admin();
   const { data, error } = await client
     .from("uploads")
@@ -188,7 +196,7 @@ export async function listUploads(userId: string): Promise<UploadItem[]> {
     userId,
     rows.map((row) => row.storage_path),
     UPLOADS_BUCKET,
-    UPLOADS_SIGNED_URL_TTL_S,
+    ttlSeconds,
   );
   const items: UploadItem[] = [];
   for (const row of rows) {
