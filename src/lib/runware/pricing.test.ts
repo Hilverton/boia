@@ -220,6 +220,20 @@ test("computeSecond rate recalculates when quality changes among matching exampl
   });
   const low = estimateConfiguredPrice(model, { count: 1, quality: "1K" });
   const high = estimateConfiguredPrice(model, { count: 1, quality: "4K" });
-  assert.ok(Math.abs(low.usd - 0.02) < 1e-9);
-  assert.ok(Math.abs(high.usd - 0.08) < 1e-9);
+  assert.ok("usd" in low && Math.abs(low.usd - 0.02) < 1e-9);
+  assert.ok("usd" in high && Math.abs(high.usd - 0.08) < 1e-9);
+});
+
+test("a shared aspect ratio or a longer tier name does not hide the selected quality", () => {
+  const model = pricing([rate(0.002, "computeSecond")], {
+    examples: [
+      { configuration: "1K output, 1:1", price: 0.02 },
+      { configuration: "4K output, 1:1", price: 0.08 },
+      { configuration: "14K frames, 11:10", price: 0.5 },
+    ],
+  });
+  for (const [quality, usd] of [["1K", 0.02], ["4K", 0.08]] as const) {
+    const result = estimateConfiguredPrice(model, { count: 1, quality, aspectRatio: "1:1" });
+    assert.ok("usd" in result && Math.abs(result.usd - usd) < 1e-9);
+  }
 });

@@ -44,25 +44,37 @@ function baseRate(
 }
 
 /**
- * Averages published examples, preferring ones whose free-text `configuration`
- * mentions the selected quality/resolution/aspect ratio so changing those
- * settings moves the estimate; falls back to every example when none match.
+ * Narrows published examples to those whose free-text `configuration` mentions
+ * the selected settings. Each setting narrows the previous set and is skipped
+ * when nothing matches it, so aspect ratio (applied last) cannot undo quality
+ * or resolution. Labels match whole tokens: "2K" does not match "12K".
  */
+export function matchExamples<T extends { configuration: string }>(
+  samples: T[],
+  config: PriceEstimateConfig,
+): T[] {
+  let matching = samples;
+  for (const label of [
+    config.resolutionTier,
+    config.resolution,
+    config.quality,
+    config.aspectRatio,
+  ]) {
+    if (!label) continue;
+    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pattern = new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, "i");
+    const narrowed = matching.filter((sample) => pattern.test(sample.configuration));
+    if (narrowed.length > 0) matching = narrowed;
+  }
+  return matching;
+}
+
+/** Averages the published examples that best match the selected settings. */
 function averageExampleUsd(pricing: ModelPricing, config: PriceEstimateConfig): number | null {
   const examples = pricing.examples ?? pricing.measured ?? [];
   if (examples.length === 0) return null;
 
-  const labels = [config.resolutionTier, config.resolution, config.quality, config.aspectRatio]
-    .filter((value): value is string => !!value)
-    .map((value) => value.toLowerCase());
-  const matching =
-    labels.length > 0
-      ? examples.filter((sample) =>
-          labels.some((label) => sample.configuration.toLowerCase().includes(label)),
-        )
-      : [];
-
-  const prices = (matching.length > 0 ? matching : examples)
+  const prices = matchExamples(examples, config)
     .map((sample) => sample.price)
     .filter((price) => Number.isFinite(price) && price >= 0);
   if (prices.length === 0) return null;

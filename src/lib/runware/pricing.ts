@@ -1,6 +1,6 @@
 import type { ModelPricing } from "@/types";
 
-import { estimateTokenPrice } from "./token-pricing.ts";
+import { estimateTokenPrice, matchExamples } from "./token-pricing.ts";
 
 export type PriceEstimate = { kind: "from"; usd: number; unit: string } | { kind: "unknown" };
 
@@ -62,9 +62,8 @@ function normalizeLabel(label: string): string {
 
 /**
  * Compute seconds implied by published example prices at a per-second rate.
- * Prefers examples whose free-text `configuration` mentions the selected
- * quality/resolution/aspect ratio, so the estimate moves when they change;
- * falls back to every example when none match.
+ * Uses the examples that best match the selected settings (`matchExamples`), so
+ * the estimate moves when they change.
  */
 function impliedComputeSeconds(
   pricing: ModelPricing,
@@ -74,17 +73,7 @@ function impliedComputeSeconds(
   if (!Number.isFinite(rateAmount) || rateAmount <= 0) return undefined;
   const samples = [...(pricing.examples ?? []), ...(pricing.measured ?? [])];
 
-  const labels = [config.resolutionTier, config.resolution, config.quality, config.aspectRatio]
-    .filter((value): value is string => !!value)
-    .map((value) => value.toLowerCase());
-  const matching =
-    labels.length > 0
-      ? samples.filter((sample) =>
-          labels.some((label) => sample.configuration.toLowerCase().includes(label)),
-        )
-      : [];
-
-  const seconds = (matching.length > 0 ? matching : samples)
+  const seconds = matchExamples(samples, config)
     .map((sample) => sample.price / rateAmount)
     .filter((value) => Number.isFinite(value) && value > 0);
   if (seconds.length === 0) return undefined;
