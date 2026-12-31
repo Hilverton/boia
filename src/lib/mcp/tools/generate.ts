@@ -2,10 +2,12 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import * as z from "zod";
 
+import type { getCatalog } from "../../runware/catalog.ts";
 import { logError } from "../../safe-log.ts";
 import type { McpContext } from "../types.ts";
 
 import { errorResult, MCP_LINK_TTL_S, okResult } from "./_shared.ts";
+import { gateOf, type ToolGate } from "./deps.ts";
 import {
   ASPECT_RATIOS,
   buildImageBody,
@@ -64,8 +66,22 @@ const generateInputSchema = z.strictObject({
 
 type GenerateRequest = z.infer<typeof generateInputSchema>;
 
+type Catalog = Awaited<ReturnType<typeof getCatalog>>;
+type CreateGeneration = (userId: string, body: unknown) => Promise<Response>;
+
+/** Dependências trocáveis nos testes; sem elas, valem o bloqueio, o catálogo e os serviços reais. */
+export type GenerateToolDeps = {
+  gate?: ToolGate;
+  catalog?: () => Promise<Catalog>;
+  loadCreate?: (kind: ModelKind) => Promise<CreateGeneration>;
+};
+
 /** Ferramenta `generate`: cria imagem ou vídeo gastando créditos da Runware do usuário. */
-export function registerGenerateTools(server: McpServer, ctx: McpContext): void {
+export function registerGenerateTools(
+  server: McpServer,
+  ctx: McpContext,
+  deps: GenerateToolDeps = {},
+): void {
   server.registerTool(
     "generate",
     {
@@ -75,12 +91,16 @@ export function registerGenerateTools(server: McpServer, ctx: McpContext): void 
       inputSchema: generateInputSchema,
       annotations: GENERATE_ANNOTATIONS,
     },
-    async (input) => generate(ctx.userId, input),
+    async (input) => generate(ctx.userId, input, deps),
   );
 }
 
-async function generate(userId: string, input: GenerateRequest) {
-  const model = await modelKindOf(input.model);
+async function generate(userId: string, input: GenerateRequest, deps: GenerateToolDeps) {
+  // Mesmo bloqueio da rota web (runware/generate e runware/video), antes de qualquer efeito.
+  const denied = await gateOf(deps)(userId, "generate");
+  if (denied) return errorResult(denied);
+
+  const model = await modelKindOf(input.model, deps.catalog);
   if (!model.ok) return errorResult(model.message);
   const kind = model.kind;
 
@@ -89,7 +109,7 @@ async function generate(userId: string, input: GenerateRequest) {
   if (!paramsCheck.ok) return errorResult(paramsCheck.message);
 
   // Carregado antes de qualquer reenvio de arquivo: uma falha aqui não deixa objetos para trás.
-  const create = await loadCreate(kind);
+  const create = await (deps.loadCreate ?? loadCreate)(kind);
 
   const resolved = await resolveRefs(userId, input.refs ?? [], kind);
   if (!resolved.ok) return errorResult(resolved.message);
@@ -134,8 +154,9 @@ async function generate(userId: string, input: GenerateRequest) {
 /** Tipo do modelo pelo catálogo: `image` ou `video`. Outros modelos (áudio, etc.) não são geráveis aqui. */
 async function modelKindOf(
   modelId: string,
+  injected?: () => Promise<Catalog>,
 ): Promise<{ ok: true; kind: ModelKind } | { ok: false; message: string }> {
-  const { getCatalog } = await import("../../runware/catalog.ts");
+  const getCatalog = injected ?? (await import("../../runware/catalog.ts")).getCatalog;
   let catalog;
   try {
     catalog = await getCatalog();

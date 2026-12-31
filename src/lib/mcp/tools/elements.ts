@@ -23,6 +23,7 @@ import { logError } from "../../safe-log.ts";
 import type { McpContext } from "../types.ts";
 
 import { errorResult, MCP_LINK_TTL_S, okResult, READ_ONLY, WRITE } from "./_shared.ts";
+import { adminOf, gateOf, type AdminFactory, type ToolGate } from "./deps.ts";
 import { loadAssetImages } from "./element-assets.ts";
 import { deleteElement, type ElementDeleteError } from "./element-delete.ts";
 import { listElementPage } from "./element-list.ts";
@@ -43,6 +44,10 @@ const DESTRUCTIVE: ToolAnnotations = { readOnlyHint: false, destructiveHint: tru
 export type ElementToolDeps = {
   store?: ElementStore;
   loadAssetImages?: typeof loadAssetImages;
+  /** Bloqueio por plano de `create_element`; padrão: o da rota web de elementos. */
+  gate?: ToolGate;
+  /** Cliente do banco de `create_element`; padrão: o admin real. */
+  admin?: AdminFactory;
 };
 
 /** Ferramentas de elementos: `list_elements`, `update_element`, `delete_element` e `create_element`. */
@@ -191,6 +196,10 @@ export function registerElementTools(
       annotations: WRITE,
     },
     async ({ name, version, handle: rawHandle, kind, status, description, assetIds, images }) => {
+      // Mesmo bloqueio da rota web (POST /api/elements), antes de qualquer leitura ou gravação.
+      const denied = await gateOf(deps)(ctx.userId, "element_create");
+      if (denied) return errorResult(denied);
+
       const handle = rawHandle ?? defaultHandle(name);
       if (!isValidHandle(handle)) return errorResult("Identificador inválido.");
 
@@ -203,7 +212,7 @@ export function registerElementTools(
       // Todos os assets são conferidos antes de criar o elemento.
       let prepared = fromData;
       try {
-        const fromAssets = await loadAssetImages(ctx.userId, assetIds);
+        const fromAssets = await assetsOf(ctx.userId, assetIds);
         if (!fromAssets.ok) return errorResult(fromAssets.message);
         prepared = [...fromAssets.images, ...fromData];
       } catch (error) {
@@ -211,8 +220,7 @@ export function registerElementTools(
         return errorResult("Não foi possível ler as referências.");
       }
 
-      const { createAdminClient } = await import("../../supabase/admin.ts");
-      const admin = createAdminClient();
+      const admin = await adminOf(deps);
       const { data: created, error: insertError } = await admin
         .from("elements")
         .insert({

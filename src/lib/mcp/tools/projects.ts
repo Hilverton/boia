@@ -1,13 +1,26 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
 
+import type { toProjectItem } from "../../generations.ts";
 import { logError } from "../../safe-log.ts";
 import type { McpContext } from "../types.ts";
 
 import { errorResult, MCP_LINK_TTL_S, okResult, READ_ONLY, WRITE } from "./_shared.ts";
+import { adminOf, gateOf, type AdminFactory, type ToolGate } from "./deps.ts";
+
+/** Dependências trocáveis nos testes; sem elas, valem o bloqueio, o banco e `toProjectItem` reais. */
+export type ProjectToolDeps = {
+  gate?: ToolGate;
+  admin?: AdminFactory;
+  toProjectItem?: typeof toProjectItem;
+};
 
 /** Ferramentas de projetos: `list_projects` e `create_project`. Lógica de `src/app/api/projects/route.ts`. */
-export function registerProjectTools(server: McpServer, ctx: McpContext): void {
+export function registerProjectTools(
+  server: McpServer,
+  ctx: McpContext,
+  deps: ProjectToolDeps = {},
+): void {
   server.registerTool(
     "list_projects",
     {
@@ -88,9 +101,13 @@ export function registerProjectTools(server: McpServer, ctx: McpContext): void {
       annotations: WRITE,
     },
     async ({ name, isPrivate }) => {
-      const { toProjectItem } = await import("../../generations.ts");
-      const { createAdminClient } = await import("../../supabase/admin.ts");
-      const { data, error } = await createAdminClient()
+      // Mesmo bloqueio da rota web (POST /api/projects), antes de qualquer gravação.
+      const denied = await gateOf(deps)(ctx.userId, "project_create");
+      if (denied) return errorResult(denied);
+
+      const toItem = deps.toProjectItem ?? (await import("../../generations.ts")).toProjectItem;
+      const admin = await adminOf(deps);
+      const { data, error } = await admin
         .from("projects")
         .insert({ owner_id: ctx.userId, name, is_private: isPrivate })
         .select("id, name, is_private, created_at, updated_at")
@@ -100,7 +117,7 @@ export function registerProjectTools(server: McpServer, ctx: McpContext): void {
         logError("mcp create_project: create failed", error);
         return errorResult("Não foi possível criar o projeto.");
       }
-      return okResult({ project: toProjectItem({ ...data, generation_count: 0 }) });
+      return okResult({ project: toItem({ ...data, generation_count: 0 }) });
     },
   );
 }
