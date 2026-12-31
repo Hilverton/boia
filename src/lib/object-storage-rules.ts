@@ -96,6 +96,19 @@ export function normalizeMime(contentType: string | undefined): string | null {
 }
 
 /**
+ * The refusal that the bucket's size limit gives to an object of `size` bytes: 400 when it is not a
+ * size, 413 above the limit, null when it fits. Shared by the upload path and the signed PUT.
+ */
+export function sizeRefusal(bucket: LogicalBucket, size: number): UploadRefusal | null {
+  const rule = BUCKET_RULES[assertLogicalBucket(bucket)];
+  if (!Number.isSafeInteger(size) || size < 0) return { statusCode: 400, message: "invalid object size" };
+  if (size > rule.fileSizeLimit) {
+    return { statusCode: 413, message: "The object exceeded the maximum allowed size" };
+  }
+  return null;
+}
+
+/**
  * The refusal (413 for size, 415 for MIME) that the bucket's limits give to an upload, or null
  * when the upload may proceed. Messages follow the ones Supabase Storage returned.
  */
@@ -104,11 +117,9 @@ export function uploadRefusal(
   size: number,
   contentType: string | undefined,
 ): UploadRefusal | null {
+  const sized = sizeRefusal(bucket, size);
+  if (sized) return sized;
   const rule = BUCKET_RULES[assertLogicalBucket(bucket)];
-  if (!Number.isFinite(size) || size < 0) return { statusCode: 400, message: "invalid object size" };
-  if (size > rule.fileSizeLimit) {
-    return { statusCode: 413, message: "The object exceeded the maximum allowed size" };
-  }
   const mime = normalizeMime(contentType);
   if (mime === null || !rule.allowedMimeTypes.includes(mime)) {
     return { statusCode: 415, message: `mime type ${mime ?? "(missing)"} is not supported` };

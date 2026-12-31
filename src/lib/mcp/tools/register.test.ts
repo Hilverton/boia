@@ -5,7 +5,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
-import { deriveUploadTicketKey, verifyUploadTicket } from "../../upload-ticket.ts";
+import { deriveUploadTicketKey, signUploadTicket, verifyUploadTicket } from "../../upload-ticket.ts";
 
 import { ASSET_NOT_FOUND, type AssetImagesOutcome } from "./element-assets.ts";
 import type { ElementStore } from "./element-store.ts";
@@ -13,8 +13,12 @@ import { createFakeStore, ELEMENT, makeElement, makeImage, OTHER, OTHER_ELEMENT 
 import { registerElementTools } from "./elements.ts";
 import { missingPromptTags } from "./estimate.ts";
 import { registerAllTools } from "./index.ts";
+import { registerMediaTools } from "./media.ts";
+import { COMPLETE_MESSAGES, type UploadPorts } from "./upload-complete.ts";
+import { FakeUploadPorts, pngBytes } from "./upload-test-ports.ts";
 
 const EXPECTED = [
+  "complete_upload",
   "create_element",
   "create_project",
   "create_upload",
@@ -43,6 +47,7 @@ const READ_ONLY_TOOLS = [
 ];
 
 const WRITE_TOOLS = [
+  "complete_upload",
   "create_element",
   "create_project",
   "create_upload",
@@ -56,11 +61,25 @@ const WRITE_TOOLS = [
 const DESTRUCTIVE_TOOLS = ["delete_element"];
 
 const USER = "11111111-1111-4111-8111-111111111111";
+const STRANGER = "99999999-9999-4999-8999-999999999999";
+const UUID_RE = /^[0-9a-f-]{36}$/;
+const MAX_UPLOAD = 25 * 1024 * 1024;
 
 /** Liga um McpServer real a um cliente em memória e devolve os dois para o teste fechar. */
 async function connect(userId: string) {
   const server = new McpServer({ name: "boia-test", version: "0.0.0" });
   registerAllTools(server, { userId });
+  const client = new Client({ name: "boia-test-client", version: "0.0.0" });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  return { server, client };
+}
+
+/** Como `connect`, mas só com as ferramentas de mídia e portas falsas no lugar do Supabase e do R2. */
+async function connectMedia(userId: string, ports: UploadPorts) {
+  const server = new McpServer({ name: "boia-test", version: "0.0.0" });
+  registerMediaTools(server, { userId }, ports);
   const client = new Client({ name: "boia-test-client", version: "0.0.0" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
@@ -91,7 +110,7 @@ async function withEnv(vars: Record<string, string | null>, fn: () => Promise<vo
   }
 }
 
-test("registerAllTools registra exatamente as 15 ferramentas do escopo", async () => {
+test("registerAllTools registra exatamente as 16 ferramentas do escopo", async () => {
   const { server, client } = await connect(USER);
   try {
     const { tools } = await client.listTools();
@@ -217,13 +236,15 @@ test("import_media recusa link http e IP interno sem nenhuma conexão", async ()
   }
 });
 
-test("create_upload sem a chave de serviço falha fechado, sem devolver comando", async () => {
-  await withEnv({ SUPABASE_SERVICE_ROLE_KEY: null, NEXT_PUBLIC_SITE_URL: "https://app.example.test" }, async () => {
-    const { server, client } = await connect(USER);
+test("create_upload sem a chave de serviço falha fechado, sem assinar nada", async () => {
+  const ports = new FakeUploadPorts();
+  await withEnv({ SUPABASE_SERVICE_ROLE_KEY: null }, async () => {
+    const { server, client } = await connectMedia(USER, ports);
     try {
-      const result = await client.callTool({ name: "create_upload", arguments: {} });
+      const result = await client.callTool({ name: "create_upload", arguments: { sizeBytes: 100 } });
       assert.equal(result.isError, true);
       assert.equal(textOf(result).includes("curl"), false);
+      assert.deepEqual(ports.calls, []);
     } finally {
       await client.close();
       await server.close();
@@ -231,57 +252,266 @@ test("create_upload sem a chave de serviço falha fechado, sem devolver comando"
   });
 });
 
-test("create_upload sem origem pública falha fechado, sem devolver comando", async () => {
-  await withEnv({ SUPABASE_SERVICE_ROLE_KEY: "service-role-key-for-tests-A", NEXT_PUBLIC_SITE_URL: null }, async () => {
-    const { server, client } = await connect(USER);
-    try {
-      const result = await client.callTool({ name: "create_upload", arguments: {} });
-      assert.equal(result.isError, true);
-      assert.equal(textOf(result).includes("curl"), false);
-    } finally {
-      await client.close();
-      await server.close();
-    }
-  });
-});
-
-test("create_upload devolve comando curl com ticket válido; o filename vira só rótulo", async () => {
+test("create_upload devolve curl para a URL assinada e um ticket com o tamanho e o id do provisório do servidor", async () => {
   const secret = "service-role-key-for-tests-A";
-  await withEnv({ SUPABASE_SERVICE_ROLE_KEY: secret, NEXT_PUBLIC_SITE_URL: "https://app.example.test/" }, async () => {
-    const { server, client } = await connect(USER);
+  const ports = new FakeUploadPorts();
+  await withEnv({ SUPABASE_SERVICE_ROLE_KEY: secret }, async () => {
+    const { server, client } = await connectMedia(USER, ports);
     try {
       const result = await client.callTool({
         name: "create_upload",
-        arguments: { filename: 'rel "final";rm -rf.png' },
+        arguments: { filename: 'rel "final";rm -rf.png', sizeBytes: 2048 },
       });
       assert.notEqual(result.isError, true);
       const body = JSON.parse(textOf(result)) as {
         assetId: string;
         command: string;
+        ticket: string;
         expiresInSeconds: number;
       };
       assert.equal(body.expiresInSeconds, 600);
-      assert.match(body.assetId, /^[0-9a-f-]{36}$/);
+      assert.match(body.assetId, UUID_RE);
+      // O curl leva a URL assinada devolvida pelo armazenamento, e só ela; o filename não entra nele.
+      assert.equal(
+        body.command,
+        `curl --fail -X PUT --upload-file "<ARQUIVO>" "https://storage.test/pending/${USER}/${body.assetId}?size=2048&expires=600"`,
+      );
+      assert.equal(body.command.includes("rm -rf"), false);
+      // A chave do provisório é do servidor: userId da sessão e id do próprio ticket.
+      assert.deepEqual(ports.calls, [`signPending pending/${USER}/${body.assetId} 2048 600`]);
 
-      const prefix = 'curl --fail -X PUT --upload-file "<ARQUIVO>" "https://app.example.test/api/mcp/upload?ticket=';
-      assert.ok(body.command.startsWith(prefix), body.command);
-      assert.ok(body.command.endsWith('"'), body.command);
-      assert.equal(body.command.includes("rm -rf"), false, "o filename não entra no comando");
-      assert.equal(body.command.includes(";"), false);
-
-      const ticket = body.command.slice(prefix.length, -1);
-      const checked = verifyUploadTicket(ticket, deriveUploadTicketKey(secret)!, Math.floor(Date.now() / 1000));
+      const checked = verifyUploadTicket(body.ticket, deriveUploadTicketKey(secret)!, Math.floor(Date.now() / 1000));
       assert.equal(checked.ok, true);
       if (checked.ok) {
         assert.equal(checked.payload.userId, USER);
         assert.equal(checked.payload.uploadId, body.assetId);
         assert.equal(checked.payload.label, 'rel "final";rm -rf.png');
+        assert.equal(checked.payload.sizeBytes, 2048);
       }
     } finally {
       await client.close();
       await server.close();
     }
   });
+});
+
+test("create_upload: sizeBytes ausente, zero, fracionário, texto ou acima de 25 MB é recusado pelo schema; 25 MB exatos passam", async () => {
+  const ports = new FakeUploadPorts();
+  const refused: Record<string, unknown>[] = [{}, { sizeBytes: 0 }, { sizeBytes: 1.5 }, { sizeBytes: MAX_UPLOAD + 1 }, { sizeBytes: "100" }];
+  await withEnv({ SUPABASE_SERVICE_ROLE_KEY: "service-role-key-for-tests-A" }, async () => {
+    const { server, client } = await connectMedia(USER, ports);
+    try {
+      for (const args of refused) {
+        const failure = await failureOf(client.callTool({ name: "create_upload", arguments: args }));
+        assert.notEqual(failure, null, JSON.stringify(args));
+      }
+      assert.deepEqual(ports.calls, [], "nenhum provisório foi assinado");
+      const control = await client.callTool({ name: "create_upload", arguments: { sizeBytes: MAX_UPLOAD } });
+      assert.notEqual(control.isError, true);
+      assert.equal(ports.calls.length, 1);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+});
+
+test("create_upload: falha ao assinar vira erro fechado, sem ticket nem comando", async () => {
+  const ports = new FakeUploadPorts();
+  ports.failures.set("signPending", new Error("no credentials"));
+  await withEnv({ SUPABASE_SERVICE_ROLE_KEY: "service-role-key-for-tests-A" }, async () => {
+    const { server, client } = await connectMedia(USER, ports);
+    try {
+      const result = await client.callTool({ name: "create_upload", arguments: { sizeBytes: 100 } });
+      assert.equal(result.isError, true);
+      const text = textOf(result);
+      assert.equal(text.includes("curl"), false);
+      assert.equal(text.includes("ticket"), false);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+});
+
+test("complete_upload recusa ticket de outro usuário, expirado ou assinado por outra chave, sem tocar em nada", async () => {
+  const secret = "service-role-key-for-tests-A";
+  const ports = new FakeUploadPorts();
+  await withEnv({ SUPABASE_SERVICE_ROLE_KEY: secret }, async () => {
+    const key = deriveUploadTicketKey(secret)!;
+    const now = Math.floor(Date.now() / 1000);
+    const base = { uploadId: crypto.randomUUID(), label: "a.png", sizeBytes: 10 };
+    const cases: [string, string][] = [
+      [COMPLETE_MESSAGES.notFound, signUploadTicket({ userId: STRANGER, ...base, exp: now + 600 }, key)],
+      [COMPLETE_MESSAGES.expired, signUploadTicket({ userId: USER, ...base, exp: now - 1 }, key)],
+      [COMPLETE_MESSAGES.invalidTicket, signUploadTicket({ userId: USER, ...base, exp: now + 600 }, deriveUploadTicketKey("outra-chave-de-teste")!)],
+    ];
+    const { server, client } = await connectMedia(USER, ports);
+    try {
+      for (const [message, ticket] of cases) {
+        const result = await client.callTool({ name: "complete_upload", arguments: { ticket } });
+        assert.equal(result.isError, true, message);
+        assert.equal(textOf(result), message);
+      }
+      assert.deepEqual(ports.calls, [], "nenhuma porta foi chamada");
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+});
+
+test("complete_upload sem a chave de serviço falha fechado, sem tocar em nada", async () => {
+  const ports = new FakeUploadPorts();
+  await withEnv({ SUPABASE_SERVICE_ROLE_KEY: null }, async () => {
+    const { server, client } = await connectMedia(USER, ports);
+    try {
+      const result = await client.callTool({ name: "complete_upload", arguments: { ticket: "a.b" } });
+      assert.equal(result.isError, true);
+      assert.equal(textOf(result), "Envio por link indisponível no momento.");
+      assert.deepEqual(ports.calls, []);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+});
+
+test("complete_upload: ticket vazio ou acima de 2048 caracteres é recusado pelo schema", async () => {
+  const ports = new FakeUploadPorts();
+  await withEnv({ SUPABASE_SERVICE_ROLE_KEY: "service-role-key-for-tests-A" }, async () => {
+    const { server, client } = await connectMedia(USER, ports);
+    try {
+      for (const ticket of ["", "a".repeat(2049)]) {
+        const failure = await failureOf(client.callTool({ name: "complete_upload", arguments: { ticket } }));
+        assert.notEqual(failure, null, `ticket de ${ticket.length} caracteres`);
+      }
+      assert.deepEqual(ports.calls, []);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+});
+
+test("complete_upload pelo MCP: sem objeto pede o curl; com o objeto, grava e devolve assetId, kind e label", async () => {
+  const secret = "service-role-key-for-tests-A";
+  const ports = new FakeUploadPorts();
+  await withEnv({ SUPABASE_SERVICE_ROLE_KEY: secret }, async () => {
+    const key = deriveUploadTicketKey(secret)!;
+    const now = Math.floor(Date.now() / 1000);
+    const uploadId = crypto.randomUUID();
+    const ticket = signUploadTicket(
+      { userId: USER, uploadId, label: "foto.png", sizeBytes: 64, exp: now + 600 },
+      key,
+    );
+    const path = `pending/${USER}/${uploadId}`;
+    const { server, client } = await connectMedia(USER, ports);
+    try {
+      const early = await client.callTool({ name: "complete_upload", arguments: { ticket } });
+      assert.equal(early.isError, true);
+      assert.equal(textOf(early), COMPLETE_MESSAGES.missing);
+
+      ports.objects.set(path, pngBytes(64));
+      const done = await client.callTool({ name: "complete_upload", arguments: { ticket } });
+      assert.notEqual(done.isError, true);
+      assert.deepEqual(JSON.parse(textOf(done)), { assetId: uploadId, kind: "image", label: "foto.png" });
+      assert.equal(ports.objects.has(path), false, "o provisório foi apagado");
+
+      const again = await client.callTool({ name: "complete_upload", arguments: { ticket } });
+      assert.deepEqual(JSON.parse(textOf(again)), { assetId: uploadId, kind: "image", label: "foto.png" });
+      assert.equal(ports.rows.size, 1, "a segunda chamada não duplica");
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+});
+
+const UPLOAD_LIMIT_MESSAGE = "Muitos envios em pouco tempo. Tente novamente em instantes.";
+
+test("create_upload: 20 envios por minuto por usuário; o 21º é recusado antes de assinar nada", async () => {
+  const ports = new FakeUploadPorts();
+  const user = crypto.randomUUID();
+  await withEnv({ SUPABASE_SERVICE_ROLE_KEY: "service-role-key-for-tests-A" }, async () => {
+    const { server, client } = await connectMedia(user, ports);
+    try {
+      for (let sent = 1; sent <= 20; sent += 1) {
+        const result = await client.callTool({ name: "create_upload", arguments: { sizeBytes: 100 } });
+        assert.notEqual(result.isError, true, `envio ${sent}`);
+      }
+      assert.equal(ports.calls.length, 20);
+      const refused = await client.callTool({ name: "create_upload", arguments: { sizeBytes: 100 } });
+      assert.equal(refused.isError, true);
+      assert.equal(textOf(refused), UPLOAD_LIMIT_MESSAGE);
+      assert.equal(ports.calls.length, 20, "o 21º não assina nada");
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+});
+
+test("complete_upload: 20 chamadas por minuto por usuário; a 21ª é recusada antes de olhar o ticket", async () => {
+  const ports = new FakeUploadPorts();
+  const user = crypto.randomUUID();
+  await withEnv({ SUPABASE_SERVICE_ROLE_KEY: "service-role-key-for-tests-A" }, async () => {
+    const { server, client } = await connectMedia(user, ports);
+    try {
+      for (let sent = 1; sent <= 20; sent += 1) {
+        const result = await client.callTool({ name: "complete_upload", arguments: { ticket: "lixo" } });
+        assert.equal(textOf(result), COMPLETE_MESSAGES.invalidTicket, `chamada ${sent}`);
+      }
+      const refused = await client.callTool({ name: "complete_upload", arguments: { ticket: "lixo" } });
+      assert.equal(refused.isError, true);
+      assert.equal(textOf(refused), UPLOAD_LIMIT_MESSAGE);
+      assert.deepEqual(ports.calls, [], "nenhuma porta foi chamada");
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+});
+
+test("create_upload e complete_upload têm contadores separados, e o limite vale por usuário", async () => {
+  const ports = new FakeUploadPorts();
+  const user = crypto.randomUUID();
+  const other = crypto.randomUUID();
+  await withEnv({ SUPABASE_SERVICE_ROLE_KEY: "service-role-key-for-tests-A" }, async () => {
+    const mine = await connectMedia(user, ports);
+    const theirs = await connectMedia(other, ports);
+    try {
+      for (let sent = 1; sent <= 20; sent += 1) {
+        await mine.client.callTool({ name: "create_upload", arguments: { sizeBytes: 100 } });
+      }
+      const refused = await mine.client.callTool({ name: "create_upload", arguments: { sizeBytes: 100 } });
+      assert.equal(textOf(refused), UPLOAD_LIMIT_MESSAGE, "criar está esgotado");
+
+      const complete = await mine.client.callTool({ name: "complete_upload", arguments: { ticket: "lixo" } });
+      assert.equal(textOf(complete), COMPLETE_MESSAGES.invalidTicket, "completar tem contador próprio");
+
+      const otherCreate = await theirs.client.callTool({ name: "create_upload", arguments: { sizeBytes: 100 } });
+      assert.notEqual(otherCreate.isError, true, "outro usuário não herda o limite");
+    } finally {
+      await mine.client.close();
+      await mine.server.close();
+      await theirs.client.close();
+      await theirs.server.close();
+    }
+  });
+});
+
+test("create_upload: a descrição manda usar curl.exe no Windows PowerShell", async () => {
+  const { server, client } = await connect(USER);
+  try {
+    const { tools } = await client.listTools();
+    const description = tools.find((tool) => tool.name === "create_upload")?.description ?? "";
+    assert.match(description, /PowerShell/);
+    assert.match(description, /curl\.exe/);
+  } finally {
+    await client.close();
+    await server.close();
+  }
 });
 
 /** Texto do erro de uma chamada que deve falhar (lançado pelo SDK ou com isError), ou null se passou. */

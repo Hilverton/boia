@@ -7,7 +7,7 @@ import { BlockList, isIP } from "node:net";
 import { MAX_VIDEO_BYTES } from "./runware/video-reference-uploads.ts";
 import type { UploadBytesCheck } from "./uploads.ts";
 
-/** Teto do corpo, tanto do download por link quanto do PUT do envio por link. */
+/** Teto do arquivo: o download por link e o tamanho declarado em create_upload (sizeBytes) não passam dele. */
 export const MAX_UPLOAD_BYTES = MAX_VIDEO_BYTES;
 /** Tempo total de uma importação: DNS, redirecionamentos e leitura do corpo somados. */
 export const IMPORT_TIMEOUT_MS = 30_000;

@@ -3,7 +3,7 @@ import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import * as z from "zod";
 
 import { downloadPublicMedia } from "../../media-import.ts";
-import { uploadRejection } from "../../media-import-pure.ts";
+import { MAX_UPLOAD_BYTES, uploadRejection } from "../../media-import-pure.ts";
 import { rateLimit } from "../../rate-limit.ts";
 import { logError } from "../../safe-log.ts";
 import {
@@ -15,7 +15,6 @@ import {
 import {
   cleanUploadLabel,
   deriveUploadTicketKey,
-  publicOrigin,
   signUploadTicket,
   UPLOAD_TICKET_TTL_S,
   uploadCommand,
@@ -23,6 +22,9 @@ import {
 import type { McpContext } from "../types.ts";
 
 import { errorResult, okResult, WRITE } from "./_shared.ts";
+import { completeUpload, type UploadPorts } from "./upload-complete.ts";
+import { pendingUploadPath } from "./upload-pending.ts";
+import { liveUploadPorts } from "./upload-ports.ts";
 
 /** `import_media` baixa um link público: escreve um upload novo e fala com a internet. */
 const IMPORT_ANNOTATIONS: ToolAnnotations = {
@@ -32,10 +34,24 @@ const IMPORT_ANNOTATIONS: ToolAnnotations = {
 };
 
 const IMPORT_RATE_LIMIT = 10;
+/** Envios por usuário e por minuto em cada ferramenta de envio: `create_upload` e `complete_upload` têm contadores separados. */
+const UPLOAD_RATE_LIMIT = 20;
 const RATE_WINDOW_MS = 60_000;
+const UNAVAILABLE = "Envio por link indisponível no momento.";
+const UPLOAD_LIMITED = "Muitos envios em pouco tempo. Tente novamente em instantes.";
+/** Teto do ticket que `complete_upload` aceita: no pior caso (rótulo de 200 letras em UTF-8) passa de 1,3 mil. */
+const TICKET_MAX_CHARS = 2048;
 
-/** Ferramentas de mídia: `import_media` (link público) e `create_upload` (envio por curl). */
-export function registerMediaTools(server: McpServer, ctx: McpContext): void {
+/**
+ * Ferramentas de mídia: `import_media` (link público) e o envio por link, em duas etapas:
+ * `create_upload` reserva o envio e devolve um curl para a URL assinada do R2; `complete_upload`
+ * confere o arquivo que chegou e o grava. `ports` liga as duas ao Supabase e ao R2 (os testes trocam).
+ */
+export function registerMediaTools(
+  server: McpServer,
+  ctx: McpContext,
+  ports: UploadPorts = liveUploadPorts,
+): void {
   server.registerTool(
     "import_media",
     {
@@ -84,35 +100,83 @@ export function registerMediaTools(server: McpServer, ctx: McpContext): void {
     {
       title: "Criar envio de arquivo",
       description:
-        "Gera um comando curl para enviar um arquivo local aos uploads do usuário. O link vale 600 s e serve para um único envio. Troque <ARQUIVO> pelo caminho do arquivo. Devolve assetId (o mesmo id que o upload terá em list_assets), command e expiresInSeconds. filename é só o rótulo do upload.",
+        "Reserva um envio de arquivo local aos uploads do usuário e gera um comando curl que o envia direto ao armazenamento, sem passar pelo servidor. Informe sizeBytes com o tamanho exato do arquivo em bytes (1 até 25 MB): o armazenamento recusa qualquer outro tamanho. Troque <ARQUIVO> pelo caminho do arquivo no comando. Depois do curl, chame complete_upload com o ticket. No Windows PowerShell, use curl.exe no lugar de curl no comando: ali curl é alias de outro comando. O link vale 600 s. Devolve assetId (o mesmo id que o upload terá em list_assets), command, ticket e expiresInSeconds. filename é só o rótulo do upload.",
       inputSchema: {
         filename: z.string().max(255).optional(),
+        sizeBytes: z.number().int().min(1).max(MAX_UPLOAD_BYTES),
       },
       annotations: WRITE,
     },
-    async ({ filename }) => {
+    async ({ filename, sizeBytes }) => {
+      const limited = rateLimit({
+        key: `mcp-create-upload:${ctx.userId}`,
+        limit: UPLOAD_RATE_LIMIT,
+        windowMs: RATE_WINDOW_MS,
+      });
+      if (!limited.ok) return errorResult(UPLOAD_LIMITED);
+
       const key = deriveUploadTicketKey(process.env.SUPABASE_SERVICE_ROLE_KEY);
       if (!key) {
         logError("mcp create_upload: ticket key unavailable", new Error("chave de ticket ausente"));
-        return errorResult("Envio por link indisponível no momento.");
-      }
-      const origin = publicOrigin(process.env.NEXT_PUBLIC_SITE_URL || ctx.origin);
-      if (origin === null) {
-        logError("mcp create_upload: public origin unavailable", new Error("origem pública ausente ou inválida"));
-        return errorResult("Envio por link indisponível no momento.");
+        return errorResult(UNAVAILABLE);
       }
 
+      // O id e o caminho do provisório saem do servidor: o cliente só diz o tamanho e o rótulo.
       const uploadId = crypto.randomUUID();
       const exp = Math.floor(Date.now() / 1000) + UPLOAD_TICKET_TTL_S;
       const ticket = signUploadTicket(
-        { userId: ctx.userId, uploadId, label: cleanUploadLabel(filename), exp },
+        { userId: ctx.userId, uploadId, label: cleanUploadLabel(filename), sizeBytes, exp },
         key,
       );
-      return okResult({
-        assetId: uploadId,
-        command: uploadCommand(origin, ticket),
-        expiresInSeconds: UPLOAD_TICKET_TTL_S,
+      try {
+        const signedUrl = await ports.signPending(
+          pendingUploadPath(ctx.userId, uploadId),
+          sizeBytes,
+          UPLOAD_TICKET_TTL_S,
+        );
+        return okResult({
+          assetId: uploadId,
+          command: uploadCommand(signedUrl),
+          ticket,
+          expiresInSeconds: UPLOAD_TICKET_TTL_S,
+        });
+      } catch (error) {
+        logError("mcp create_upload: signing failed", error);
+        return errorResult(UNAVAILABLE);
+      }
+    },
+  );
+
+  server.registerTool(
+    "complete_upload",
+    {
+      title: "Concluir envio de arquivo",
+      description:
+        "Confere o arquivo que o comando de create_upload enviou e o grava como upload do usuário. Chame depois do curl, com o ticket devolvido por create_upload, antes do prazo de expiresInSeconds. Devolve assetId, kind e label; o arquivo aparece em list_assets com scope \"uploads\". Chamar de novo com o mesmo ticket devolve o mesmo upload, sem gravar outro.",
+      inputSchema: {
+        ticket: z.string().min(1).max(TICKET_MAX_CHARS),
+      },
+      annotations: WRITE,
+    },
+    async ({ ticket }) => {
+      const limited = rateLimit({
+        key: `mcp-complete-upload:${ctx.userId}`,
+        limit: UPLOAD_RATE_LIMIT,
+        windowMs: RATE_WINDOW_MS,
       });
+      if (!limited.ok) return errorResult(UPLOAD_LIMITED);
+
+      const key = deriveUploadTicketKey(process.env.SUPABASE_SERVICE_ROLE_KEY);
+      if (!key) {
+        logError("mcp complete_upload: ticket key unavailable", new Error("chave de ticket ausente"));
+        return errorResult(UNAVAILABLE);
+      }
+      const result = await completeUpload(
+        { ticket, userId: ctx.userId, key, nowS: Math.floor(Date.now() / 1000) },
+        ports,
+      );
+      if (!result.ok) return errorResult(result.message);
+      return okResult({ assetId: result.assetId, kind: result.kind, label: result.label });
     },
   );
 }

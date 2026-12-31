@@ -58,10 +58,8 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // api/mcp/upload stays out: the proxy buffers at most 10 MB of a body and silently
-    // truncates the rest, and that route takes 25 MB with its own ticket instead of a session.
-    // Everything else except Next internals and static assets. /api is included on
+    // Everything except Next internals and static assets. /api is included on
     // purpose: the proxy must refresh the Supabase session cookies there too.
-    "/((?!_next/static|_next/image|favicon.ico|api/mcp/upload(?:/|$)|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

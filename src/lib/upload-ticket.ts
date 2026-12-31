@@ -1,11 +1,14 @@
-// Ticket de envio por link (`create_upload`): token assinado que autoriza um único PUT do arquivo
-// em `/api/mcp/upload` para um upload já reservado. Puro: a chave entra por parâmetro, e só
-// `deriveUploadTicketKey` a monta a partir da chave de serviço, sem nunca registrá-la.
+// Ticket do envio por link (`create_upload`): token assinado que liga um envio já reservado ao dono,
+// ao id, ao rótulo e ao tamanho declarado, até `exp`. O arquivo não passa por aqui: vai direto ao
+// armazenamento por uma URL assinada, e `complete_upload` prova a posse do ticket para gravá-lo.
+// Puro: a chave entra por parâmetro, e só `deriveUploadTicketKey` a monta a partir da chave de
+// serviço, sem nunca registrá-la.
 //
-// Formato: base64url(JSON {userId, uploadId, label, exp}) + "." + HMAC-SHA256(chave, parte_1) em base64url.
+// Formato: base64url(JSON {userId, uploadId, label, sizeBytes, exp}) + "." + HMAC-SHA256(chave, parte_1) em base64url.
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+import { MAX_UPLOAD_BYTES } from "./media-import-pure.ts";
 import { MAX_UPLOAD_LABEL_LENGTH } from "./uploads.ts";
 
 export const UPLOAD_TICKET_TTL_S = 600;
@@ -19,6 +22,8 @@ export interface UploadTicketPayload {
   userId: string;
   uploadId: string;
   label: string;
+  /** Tamanho exato do arquivo em bytes: o mesmo que a URL assinada leva no Content-Length. */
+  sizeBytes: number;
   /** Instante de expiração, em segundos desde a época Unix. */
   exp: number;
 }
@@ -40,7 +45,7 @@ function signPart(encoded: string, key: Buffer): string {
   return createHmac("sha256", key).update(encoded).digest("base64url");
 }
 
-/** Emite o ticket de um payload. Quem chama garante a validade e o rótulo já limpos. */
+/** Emite o ticket de um payload. Quem chama garante a validade, o rótulo e o tamanho já checados. */
 export function signUploadTicket(payload: UploadTicketPayload, key: Buffer): string {
   const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
   return `${encoded}.${signPart(encoded, key)}`;
@@ -84,6 +89,14 @@ export function verifyUploadTicket(ticket: string, key: Buffer, nowS: number): U
   if (typeof data.label !== "string" || Array.from(data.label).length > MAX_UPLOAD_LABEL_LENGTH) {
     return { ok: false, reason: "malformed" };
   }
+  if (
+    typeof data.sizeBytes !== "number" ||
+    !Number.isSafeInteger(data.sizeBytes) ||
+    data.sizeBytes < 1 ||
+    data.sizeBytes > MAX_UPLOAD_BYTES
+  ) {
+    return { ok: false, reason: "malformed" };
+  }
   if (typeof data.exp !== "number" || !Number.isSafeInteger(data.exp)) {
     return { ok: false, reason: "malformed" };
   }
@@ -95,6 +108,7 @@ export function verifyUploadTicket(ticket: string, key: Buffer, nowS: number): U
       userId: data.userId,
       uploadId: data.uploadId,
       label: data.label,
+      sizeBytes: data.sizeBytes,
       exp: data.exp,
     },
   };
@@ -112,25 +126,9 @@ export function isTicketReuseError(error: unknown): boolean {
   );
 }
 
-/**
- * Origem pública do comando de envio, a partir de `NEXT_PUBLIC_SITE_URL`: só http(s), reduzida
- * a origem (sem caminho, query ou credenciais). Ausente ou inválida devolve null.
- */
-export function publicOrigin(raw: string | undefined): string | null {
-  if (!raw) return null;
-  let url: URL;
-  try {
-    url = new URL(raw.trim());
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
-  return url.origin;
-}
-
-/** Comando curl de envio. `<ARQUIVO>` é literal: quem usa troca pelo caminho do arquivo. */
-export function uploadCommand(origin: string, ticket: string): string {
-  return `curl --fail -X PUT --upload-file "<ARQUIVO>" "${origin}/api/mcp/upload?ticket=${ticket}"`;
+/** Comando curl que envia o arquivo à URL assinada. `<ARQUIVO>` é literal: quem usa troca pelo caminho. */
+export function uploadCommand(signedUrl: string): string {
+  return `curl --fail -X PUT --upload-file "<ARQUIVO>" "${signedUrl}"`;
 }
 
 /**

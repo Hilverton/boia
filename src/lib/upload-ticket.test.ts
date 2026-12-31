@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import test from "node:test";
 
+import { MAX_UPLOAD_BYTES } from "./media-import-pure.ts";
 import {
   cleanUploadLabel,
   deriveUploadTicketKey,
   isTicketReuseError,
-  publicOrigin,
   signUploadTicket,
   UPLOAD_TICKET_TTL_S,
   uploadCommand,
@@ -21,7 +21,14 @@ const KEY_A = deriveUploadTicketKey("service-role-key-for-tests-A")!;
 const KEY_B = deriveUploadTicketKey("service-role-key-for-tests-B")!;
 
 function payload(overrides: Partial<UploadTicketPayload> = {}): UploadTicketPayload {
-  return { userId: USER, uploadId: UPLOAD, label: "foto.png", exp: NOW + UPLOAD_TICKET_TTL_S, ...overrides };
+  return {
+    userId: USER,
+    uploadId: UPLOAD,
+    label: "foto.png",
+    sizeBytes: 2048,
+    exp: NOW + UPLOAD_TICKET_TTL_S,
+    ...overrides,
+  };
 }
 
 /** Assina um texto JSON qualquer com a chave dada, para montar tickets com payload hostil. */
@@ -43,7 +50,7 @@ test("deriveUploadTicketKey segue a fórmula HMAC com o domínio fixo e muda com
   assert.notDeepEqual(KEY_A, KEY_B);
 });
 
-test("ticket válido: ida e volta devolve o mesmo payload", () => {
+test("ticket válido: ida e volta devolve o mesmo payload, tamanho incluído", () => {
   const ticket = signUploadTicket(payload(), KEY_A);
   assert.deepEqual(verifyUploadTicket(ticket, KEY_A, NOW), { ok: true, payload: payload() });
 });
@@ -62,6 +69,16 @@ test("ticket com a parte do payload adulterada é recusado por assinatura", () =
   });
   const otherLast = signature.endsWith("A") ? "B" : "A";
   assert.deepEqual(verifyUploadTicket(`${encoded}.${signature.slice(0, -1)}${otherLast}`, KEY_A, NOW), {
+    ok: false,
+    reason: "bad-signature",
+  });
+});
+
+test("tamanho declarado adulterado no payload é recusado por assinatura", () => {
+  const ticket = signUploadTicket(payload({ sizeBytes: 2048 }), KEY_A);
+  const [, signature] = ticket.split(".");
+  const forged = Buffer.from(JSON.stringify(payload({ sizeBytes: 1 })), "utf8").toString("base64url");
+  assert.deepEqual(verifyUploadTicket(`${forged}.${signature}`, KEY_A, NOW), {
     ok: false,
     reason: "bad-signature",
   });
@@ -114,17 +131,30 @@ test("formato inválido é recusado antes de qualquer leitura do payload", () =>
 
 test("payload malformado com assinatura válida é recusado como malformado", () => {
   const cases: Record<string, unknown>[] = [
-    { userId: "not-a-uuid", uploadId: UPLOAD, label: "a", exp: NOW + 60 },
-    { userId: USER, uploadId: "nope", label: "a", exp: NOW + 60 },
-    { userId: USER, uploadId: UPLOAD, label: 42, exp: NOW + 60 },
-    { userId: USER, uploadId: UPLOAD, label: "x".repeat(201), exp: NOW + 60 },
-    { userId: USER, uploadId: UPLOAD, label: "a", exp: "1800000060" },
-    { userId: USER, uploadId: UPLOAD, label: "a", exp: 1.5 },
-    { userId: USER, uploadId: UPLOAD, label: "a" },
+    { userId: "not-a-uuid", uploadId: UPLOAD, label: "a", sizeBytes: 10, exp: NOW + 60 },
+    { userId: USER, uploadId: "nope", label: "a", sizeBytes: 10, exp: NOW + 60 },
+    { userId: USER, uploadId: UPLOAD, label: 42, sizeBytes: 10, exp: NOW + 60 },
+    { userId: USER, uploadId: UPLOAD, label: "x".repeat(201), sizeBytes: 10, exp: NOW + 60 },
+    { userId: USER, uploadId: UPLOAD, label: "a", sizeBytes: 10, exp: "1800000060" },
+    { userId: USER, uploadId: UPLOAD, label: "a", sizeBytes: 10, exp: 1.5 },
+    { userId: USER, uploadId: UPLOAD, label: "a", sizeBytes: 10 },
+    { userId: USER, uploadId: UPLOAD, label: "a", exp: NOW + 60 },
   ];
   for (const body of cases) {
     const ticket = signRaw(JSON.stringify(body), KEY_A);
     assert.deepEqual(verifyUploadTicket(ticket, KEY_A, NOW), { ok: false, reason: "malformed" }, JSON.stringify(body));
+  }
+});
+
+test("sizeBytes fora de 1 até o limite, ou que não é inteiro, é malformado", () => {
+  const sizes: unknown[] = [0, -1, 1.5, MAX_UPLOAD_BYTES + 1, "10", null, Number.NaN, Number.MAX_SAFE_INTEGER + 2];
+  for (const sizeBytes of sizes) {
+    const ticket = signRaw(JSON.stringify({ userId: USER, uploadId: UPLOAD, label: "a", sizeBytes, exp: NOW + 60 }), KEY_A);
+    assert.deepEqual(verifyUploadTicket(ticket, KEY_A, NOW), { ok: false, reason: "malformed" }, String(sizeBytes));
+  }
+  for (const sizeBytes of [1, MAX_UPLOAD_BYTES]) {
+    const ticket = signUploadTicket(payload({ sizeBytes }), KEY_A);
+    assert.equal(verifyUploadTicket(ticket, KEY_A, NOW).ok, true, String(sizeBytes));
   }
 });
 
@@ -141,12 +171,14 @@ test("JSON que não é objeto, ou não é JSON, com assinatura válida é malfor
 test("label com 200 caracteres ainda é aceito; campos extras são descartados", () => {
   const label = "á".repeat(200);
   const ticket = signRaw(
-    JSON.stringify({ userId: USER, uploadId: UPLOAD, label, exp: NOW + 60, extra: "x" }),
+    JSON.stringify({ userId: USER, uploadId: UPLOAD, label, sizeBytes: 77, exp: NOW + 60, extra: "x" }),
     KEY_A,
   );
   const checked = verifyUploadTicket(ticket, KEY_A, NOW);
   assert.equal(checked.ok, true);
-  if (checked.ok) assert.deepEqual(checked.payload, { userId: USER, uploadId: UPLOAD, label, exp: NOW + 60 });
+  if (checked.ok) {
+    assert.deepEqual(checked.payload, { userId: USER, uploadId: UPLOAD, label, sizeBytes: 77, exp: NOW + 60 });
+  }
 });
 
 test("isTicketReuseError reconhece chave repetida e objeto já existente", () => {
@@ -165,19 +197,11 @@ test("isTicketReuseError não confunde outros erros com reuso", () => {
   assert.equal(isTicketReuseError({ status: 500, statusCode: "500" }), false);
 });
 
-test("publicOrigin reduz NEXT_PUBLIC_SITE_URL à origem e recusa o que não é http(s)", () => {
-  assert.equal(publicOrigin(undefined), null);
-  assert.equal(publicOrigin(""), null);
-  assert.equal(publicOrigin("não é url"), null);
-  assert.equal(publicOrigin("ftp://example.com"), null);
-  assert.equal(publicOrigin("https://app.example.com/caminho?x=1"), "https://app.example.com");
-  assert.equal(publicOrigin("  http://localhost:3000/  "), "http://localhost:3000");
-});
-
-test("uploadCommand monta o curl com <ARQUIVO> literal e o ticket na query", () => {
+test("uploadCommand monta o curl com <ARQUIVO> literal e a URL assinada entre aspas", () => {
+  const signed = "https://acc.r2.cloudflarestorage.com/palette/uploads/pending/u/i?X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=abc";
   assert.equal(
-    uploadCommand("https://app.example.com", "abc.def-_"),
-    'curl --fail -X PUT --upload-file "<ARQUIVO>" "https://app.example.com/api/mcp/upload?ticket=abc.def-_"',
+    uploadCommand(signed),
+    `curl --fail -X PUT --upload-file "<ARQUIVO>" "${signed}"`,
   );
 });
 
