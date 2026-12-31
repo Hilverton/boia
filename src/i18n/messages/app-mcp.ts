@@ -161,6 +161,10 @@ const ptBR = {
     text: "Imagem e vídeo com IA, com o mesmo elenco.",
     navLabel: "Rodapé",
   },
+  app: {
+    requirements: "Precisa de uma chave Runware configurada e de um plano pago (Essencial ou Completo).",
+    close: "Fechar",
+  },
 };
 
 export const mcpMessages = defineMessages(ptBR, {
@@ -322,6 +326,10 @@ export const mcpMessages = defineMessages(ptBR, {
       text: "AI image and video, with the same cast.",
       navLabel: "Footer",
     },
+    app: {
+      requirements: "Needs a Runware key set up and a paid plan (Essential or Complete).",
+      close: "Close",
+    },
   },
   "es-ES": {
     meta: {
@@ -480,6 +488,10 @@ export const mcpMessages = defineMessages(ptBR, {
     footer: {
       text: "Imagen y vídeo con IA, con el mismo reparto.",
       navLabel: "Pie de página",
+    },
+    app: {
+      requirements: "Necesitas una clave de Runware configurada y un plan de pago (Esencial o Completo).",
+      close: "Cerrar",
     },
   },
 });

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useMemo } from "react";
-import Link from "next/link";
 import { createPortal } from "react-dom";
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
 import {
@@ -67,6 +66,8 @@ interface SidebarProps {
   collapsed: boolean;
   setCollapsed: (c: boolean) => void;
   openConfigModal: () => void;
+  /** Opens the "Conectar IA (MCP)" modal. */
+  onOpenMcp: () => void;
   balance: number | null;
   balanceState: "loading" | "ready" | "no-key" | "invalid" | "unauthenticated" | "error";
   projects: ProjectItem[];
@@ -93,6 +94,7 @@ export function Sidebar({
   collapsed,
   setCollapsed,
   openConfigModal,
+  onOpenMcp,
   balance,
   balanceState,
   projects,
@@ -588,16 +590,20 @@ export function Sidebar({
             {!effectiveCollapsed && <span>{t.pricingAndHelp}</span>}
           </button>
 
-          {/* Conectar a IA (MCP): página pública /mcp */}
-          <Link
-            href="/mcp"
-            onClick={closeMobile}
+          {/* Conectar a IA (MCP): abre o modal com endereço e passos */}
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => {
+              onOpenMcp();
+              closeMobile();
+            }}
             title={effectiveCollapsed ? t.connectMcp : undefined}
             className="w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-xs transition-all cursor-pointer text-[#666666] hover:bg-[#333333]/60 hover:text-[#8F8F8F]"
           >
             <Plug size={16} />
             {!effectiveCollapsed && <span>{t.connectMcp}</span>}
-          </Link>
+          </button>
         </div>
       </div>
 

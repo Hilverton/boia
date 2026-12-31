@@ -19,6 +19,7 @@ import { MediaGallery } from "@/components/MediaGallery";
 import { NewProjectModal } from "@/components/NewProjectModal";
 import { PromptComposer } from "@/components/PromptComposer";
 import { RunwareConfigModal } from "@/components/RunwareConfigModal";
+import { McpConnectModal } from "@/components/mcp/McpConnectModal";
 import { ShareProjectModal } from "@/components/ShareProjectModal";
 import { cn } from "@/lib/utils";
 import { NavTab, Sidebar } from "@/components/Sidebar";
@@ -134,6 +135,7 @@ export function StudioApp() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
+  const [isMcpModalOpen, setIsMcpModalOpen] = useState(false);
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
   const [renamingProject, setRenamingProject] = useState<ProjectItem | null>(
     null,
@@ -1199,6 +1201,7 @@ export function StudioApp() {
         collapsed={sidebarCollapsed}
         setCollapsed={setSidebarCollapsed}
         openConfigModal={() => setIsConfigModalOpen(true)}
+        onOpenMcp={() => setIsMcpModalOpen(true)}
         balance={account.balance}
         balanceState={account.state}
         projects={projects}
@@ -1510,6 +1513,9 @@ export function StudioApp() {
           balanceState={account.state}
           onChanged={account.refresh}
         />
+
+        {/* Conectar IA (MCP) Modal */}
+        <McpConnectModal open={isMcpModalOpen} onOpenChange={setIsMcpModalOpen} />
 
         {/* New / Rename Project Modal */}
         <NewProjectModal
