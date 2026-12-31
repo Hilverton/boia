@@ -43,10 +43,26 @@ function baseRate(
   );
 }
 
-function averageExampleUsd(pricing: ModelPricing): number | null {
+/**
+ * Averages published examples, preferring ones whose free-text `configuration`
+ * mentions the selected quality/resolution/aspect ratio so changing those
+ * settings moves the estimate; falls back to every example when none match.
+ */
+function averageExampleUsd(pricing: ModelPricing, config: PriceEstimateConfig): number | null {
   const examples = pricing.examples ?? pricing.measured ?? [];
   if (examples.length === 0) return null;
-  const prices = examples
+
+  const labels = [config.resolutionTier, config.resolution, config.quality, config.aspectRatio]
+    .filter((value): value is string => !!value)
+    .map((value) => value.toLowerCase());
+  const matching =
+    labels.length > 0
+      ? examples.filter((sample) =>
+          labels.some((label) => sample.configuration.toLowerCase().includes(label)),
+        )
+      : [];
+
+  const prices = (matching.length > 0 ? matching : examples)
     .map((sample) => sample.price)
     .filter((price) => Number.isFinite(price) && price >= 0);
   if (prices.length === 0) return null;
@@ -91,7 +107,7 @@ export function estimateTokenPrice(
     };
   }
 
-  const exampleUsd = averageExampleUsd(pricing);
+  const exampleUsd = averageExampleUsd(pricing, config);
   if (exampleUsd === null) return { kind: "unknown" };
   return { kind: "from", usd: exampleUsd, unit: "token" };
 }

@@ -60,11 +60,31 @@ function normalizeLabel(label: string): string {
   return label.trim().toLowerCase().replace(/[\s_-]/g, "");
 }
 
-/** Compute seconds implied by published example prices at a per-second rate. */
-function impliedComputeSeconds(pricing: ModelPricing, rateAmount: number): number | undefined {
+/**
+ * Compute seconds implied by published example prices at a per-second rate.
+ * Prefers examples whose free-text `configuration` mentions the selected
+ * quality/resolution/aspect ratio, so the estimate moves when they change;
+ * falls back to every example when none match.
+ */
+function impliedComputeSeconds(
+  pricing: ModelPricing,
+  rateAmount: number,
+  config: PriceEstimateConfig,
+): number | undefined {
   if (!Number.isFinite(rateAmount) || rateAmount <= 0) return undefined;
   const samples = [...(pricing.examples ?? []), ...(pricing.measured ?? [])];
-  const seconds = samples
+
+  const labels = [config.resolutionTier, config.resolution, config.quality, config.aspectRatio]
+    .filter((value): value is string => !!value)
+    .map((value) => value.toLowerCase());
+  const matching =
+    labels.length > 0
+      ? samples.filter((sample) =>
+          labels.some((label) => sample.configuration.toLowerCase().includes(label)),
+        )
+      : [];
+
+  const seconds = (matching.length > 0 ? matching : samples)
     .map((sample) => sample.price / rateAmount)
     .filter((value) => Number.isFinite(value) && value > 0);
   if (seconds.length === 0) return undefined;
@@ -126,7 +146,7 @@ export function estimateConfiguredPrice(
     if (config.durationSeconds === undefined) perSecond = true;
     else quantity = Math.max(1, config.durationSeconds);
   } else if (unit === "computeSecond") {
-    const seconds = config.computeSeconds ?? impliedComputeSeconds(pricing, chosen.amount);
+    const seconds = config.computeSeconds ?? impliedComputeSeconds(pricing, chosen.amount, config);
     if (seconds === undefined) perSecond = true;
     else quantity = Math.max(1, seconds) * Math.max(1, config.count ?? 1);
   } else {

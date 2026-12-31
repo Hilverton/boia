@@ -189,3 +189,37 @@ test("unknown token models fall back to published examples", () => {
   });
   assert.deepEqual(result, { kind: "from", usd: 0.03, unit: "token" });
 });
+
+test("unknown token models recalculate when quality changes among matching examples", () => {
+  const model = gptImagePricing({
+    examples: [
+      { configuration: "1K output", price: 0.02 },
+      { configuration: "4K output", price: 0.08 },
+    ],
+  });
+  const low = estimateConfiguredPrice(model, {
+    prompt: "A cat",
+    modelId: "unknown-token-model",
+    quality: "1K",
+  });
+  const high = estimateConfiguredPrice(model, {
+    prompt: "A cat",
+    modelId: "unknown-token-model",
+    quality: "4K",
+  });
+  assert.deepEqual(low, { kind: "from", usd: 0.02, unit: "token" });
+  assert.deepEqual(high, { kind: "from", usd: 0.08, unit: "token" });
+});
+
+test("computeSecond rate recalculates when quality changes among matching examples", () => {
+  const model = pricing([rate(0.002, "computeSecond")], {
+    examples: [
+      { configuration: "1K output", price: 0.02 },
+      { configuration: "4K output", price: 0.08 },
+    ],
+  });
+  const low = estimateConfiguredPrice(model, { count: 1, quality: "1K" });
+  const high = estimateConfiguredPrice(model, { count: 1, quality: "4K" });
+  assert.ok(Math.abs(low.usd - 0.02) < 1e-9);
+  assert.ok(Math.abs(high.usd - 0.08) < 1e-9);
+});
